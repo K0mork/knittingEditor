@@ -523,3 +523,30 @@ v1.0の公開後、審査中に`main`へ入った変更をまとめたv1.1を提
 - アップロードした1.2 (1)のアーカイブに、Icon Composerのアイコン（ライト・ダーク・色合い）が入っていることを確かめた。1.1のアーカイブはPNGのアイコンだけだった。
 - 同じ日に利用者の判断で、提出前の実機確認は条件に当たる版だけ行い、公開前の機内モードの確認はやめることにした。[#501](https://github.com/K0mork/knittingEditor/issues/501)の確認は行わずに閉じた（[#508](https://github.com/K0mork/knittingEditor/pull/508)）。
 - 残り: #389の決定、スクリーンショットの撮り直し（#503）、審査への提出。
+
+## 2026-11-30 v1.2 (2)のアーカイブ作成と提出
+
+1.2 (1)のあとに入った#515（編集画面の文字サイズをAX1で止める。#389は対応しないと決めた）と#519（狭い画面で記号名「表目」を1行に収める）を入れて、ビルド2を作り、提出した。
+
+| 項目 | 記録 |
+|---|---|
+| 実施日 | 2026-11-30 |
+| 実施者 | Claude Code（アーカイブ、検査、アップロード、App Store Connectでの確認と提出。提出はClaude in Chromeで、利用者の指示による）、利用者（サインイン、提出の判断） |
+| Git commit | `89bea39`（`main`） |
+| Xcode / SDK | Xcode 27.2 (27B52) / iphoneos27.2 |
+| 版・ビルド | 1.2 (2) |
+| アーカイブ | `~/Library/Developer/Xcode/Archives/2026-11-30/knittingEditor 1.2 89bea39.xcarchive` |
+| タグ | `ios-v1.2-build2`（`89bea39`） |
+| 提出 | 2026-11-30 19:38頃（JST）、手動公開 |
+
+- `89bea39`で、`CI and deploy Pages`のrun [46354961752](https://github.com/K0mork/knittingEditor/actions/runs/46354961752)と、`Full iOS validation`のrun [46354961760](https://github.com/K0mork/knittingEditor/actions/runs/46354961760)（全6ジョブが1回目で成功）が成功した。
+- アーカイブのアプリは`CFBundleShortVersionString=1.2`、`CFBundleVersion=2`、`DTSDKName=iphoneos27.2`、`DTXcodeBuild=27B52`、`ITSAppUsesNonExemptEncryption=false`。`ios/scripts/check-release-assets.sh`が成功し、1.2 (1)と同じ方法でアップロードした。TestFlightで提出準備完了になってから、タグを付けた。iPhone Duoの外側のスクリーンショットを`89bea39`の画面で撮り直して差し替えた（[`docs/dev-log/2026-11-30-duo-screenshots-1.2-build2.md`](../../docs/dev-log/2026-11-30-duo-screenshots-1.2-build2.md)）。
+- 提出前の実機確認は、`89bea39`では行っていない。1.2は[提出前](DEVICE_TESTING.md#提出前)の条件に当たらないため（実機でしか確かめられない項目は#501ごとやめた（#508）。提出に使ったXcodeは1.1と同じ27.2）、利用者の判断で実機確認なしで提出した。実機の一覧のUIテストは、`89bea39`の`Full iOS validation`でiPhone SE (3rd generation)のSimulatorで成功している。
+- 提出の前に確かめたこと:
+  - Appleの開発者ニュース（`https://developer.apple.com/news/`）に、年末年始の審査の休止の告知は無かった（最新は2026-11-18の記事）。
+  - 1.2の版のビルドは1.2 (2)、公開方法は「このバージョンを手動でリリースする」、自動アップデートは「すべてのユーザ向けに今すぐ」（段階的リリースは使わない）、評価は「既存の評価を維持」だった。
+  - 審査メモは、[`APP_REVIEW_NOTES.md`](APP_REVIEW_NOTES.md)の転記範囲（3951文字）と文字単位で一致した（両方で同じチェックサムを計算した）。プロモーションテキスト、キーワード、「このバージョンの新機能」、著作権は[`APP_STORE_METADATA.md`](APP_STORE_METADATA.md)と一致した。アプリ情報のサブタイトル（「無料で編み図を作成・PDF印刷」）とカテゴリ（グラフィック／デザイン、ライフスタイル）も一致した。ヘッダと検索結果は0/1のままだった（#507）。
+  - 提出の下書きに出たビルド1.2 (2)のアイコンは、#433で描き直したもの（中央の輪がオレンジ）だった。
+- 「審査用に追加」で、変更したサブタイトルも一緒に送ると表示され、続けて「審査へ提出」で提出した。版の状態は「審査待ち」になった。
+- App Store Connectに、年齢制限の質問票に「位置情報の共有」と「出会い系」の質問が加わったと表示された。新しいアプリの提出か、その節の回答を変えるとき以外は、2027-01-15まで回答しなくてよい。今回は回答していない。
+- 残り: 審査の結果、承認後の手動公開、[公開後](DEVICE_TESTING.md#公開後)の確認。
