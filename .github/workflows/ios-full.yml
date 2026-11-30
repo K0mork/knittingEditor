@@ -25,7 +25,7 @@ on:
 permissions:
   contents: read
 
-# マージのたびに6つのmacOSジョブを積むと、PRのCIの順番待ちが増える。同じブランチでは最新の
+# マージのたびに5つのmacOSジョブを積むと、PRのCIの順番待ちが増える。同じブランチでは最新の
 # 実行だけを残し、古い実行は取り消す。最新のコミットはそれ以前の変更をすべて含む。
 concurrency:
   group: ios-full-${{ github.ref }}
@@ -34,7 +34,44 @@ concurrency:
 # `main`で失敗したときの再実行とIssueの作成は、終わってからios-full-failure.ymlが行う。
 
 jobs:
+  # 夜間は、同じコミットをすでに検証していれば走らせない。GitHubは夜間の開始を数時間
+  # 遅らせることがあり、日中のPRとmacOSランナーを取り合うため。判定できないときは走らせる。
+  decide:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.decide.outputs.run }}
+    steps:
+      - name: Decide whether this run is needed
+        id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" != schedule ]]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # 同じコミットの検証を夜間に繰り返さない。スキップされた夜間も、同じコミットの
+          # 成功した実行があるときだけスキップされているので、この判定で問題ない。
+          if ! total="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ios-full.yml/runs?head_sha=$GITHUB_SHA&status=success&per_page=1" --jq '.total_count')"; then
+            echo "could not check previous runs; running the validation" >&2
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [[ "$total" =~ ^[0-9]+$ ]] && (( total >= 1 )); then
+            echo "commit $GITHUB_SHA was already validated; skipping this nightly run"
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "commit $GITHUB_SHA has not been validated; running"
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
   ios_full:
+    needs: decide
+    if: needs.decide.outputs.run == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -44,14 +81,15 @@ jobs:
           # 小さい画面のiPhoneでは、全テストではなく`device-ui-tests.txt`の一覧だけを流す。
           - device: 'iPhone SE (3rd generation)'
             ui_list: ios/UITests/device-ui-tests.txt
-    runs-on: macos-26
-    # App Store提出に要るiOS 26 SDKを持ち、イメージにあるSimulatorのランタイムと版が揃うXcodeに固定する。
-    # イメージの既定Xcodeが替わってもビルドとテストのXcodeが変わらないよう、明示的に選ぶ。
+    runs-on: xcode-27
+    # ci.ymlの`ios`ジョブと同じく、提出用のアーカイブを作る手元のXcodeと同じ27.2に固定する。
+    # イメージにiPhone SE (3rd generation)の端末は無いが、boot-simulator.shがiOS 27.2のランタイムから作る。
     env:
-      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     # 遅いランナーではUIテストが一様に延び、全テストが成功したあとに45分で取り消された
-    # ことがある（#447）。止まったテストは、テストごとの上限（最大240秒）で先に打ち切られる。
-    timeout-minutes: 60
+    # ことがある（#447）。Xcode 27.2のイメージではUIテストが全体に遅く、iPadは58.6分かかった（#289）。
+    # 止まったテストは、テストごとの上限（最大360秒）で先に打ち切られる。
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       # Xcodeのビルドフェーズ（ios/scripts/build-web.sh）がnpmとViteを実行する。ランナーに
@@ -105,8 +143,8 @@ jobs:
             -retry-tests-on-failure \
             -test-iterations 2 \
             -test-timeouts-enabled YES \
-            -default-test-execution-time-allowance 150 \
-            -maximum-test-execution-time-allowance 240 \
+            -default-test-execution-time-allowance 300 \
+            -maximum-test-execution-time-allowance 360 \
             $only \
             CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$RUNNER_TEMP/ios-tests.log"
           # 一覧の`-only-testing`が1件も一致しないと、xcodebuildは0件で終わることがある。
@@ -143,16 +181,19 @@ jobs:
         run: ios/scripts/check-app-bundle.sh "$RUNNER_TEMP/DerivedData/Build/Products/Debug-iphonesimulator/knittingEditor.app"
 
   app_update:
+    needs: decide
+    if: needs.decide.outputs.run == 'true'
     strategy:
       fail-fast: false
       matrix:
+        # 前の版のデータが更新後に残るかは端末の形に依存しないので、iPhoneだけで確かめる。
+        # macOSの同時実行枠（5台）に全ジョブを収める。
         device:
           - 'iPhone 17'
-          - 'iPad (A16)'
-    runs-on: macos-26
+    runs-on: xcode-27
     # `ios`ジョブと同じXcodeに固定する。
     env:
-      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     # 前のリリースのアプリも作るため、実作業は15分ほど。ランナーの後片付けが5分以上
     # かかって、検証が全部成功しているのにcancelled扱いになったことがある。
     timeout-minutes: 40
@@ -218,10 +259,12 @@ jobs:
           if-no-files-found: ignore
 
   release_archive:
-    runs-on: macos-26
+    needs: decide
+    if: needs.decide.outputs.run == 'true'
+    runs-on: xcode-27
     # `ios`ジョブと同じXcodeに固定する。
     env:
-      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       # `ios_full`ジョブと同じ理由で、`.node-version`の版のNodeを使う。
