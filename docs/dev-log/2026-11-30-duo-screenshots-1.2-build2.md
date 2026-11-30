@@ -13,4 +13,7 @@
   - `sh ios/scripts/check-release-assets.sh <上のReleaseの.app>`: 成功。
   - `node scripts/check-pr-smoke-ui-tests.mjs`、`git diff --check`: 成功。
   - `npm test -- scripts`: 24ファイル・333件成功。
-- デプロイ影響: なし。文書と画像だけで、Pagesの配信物もアプリも変わらない。
+  - 1.2 (2): 利用者の判断で、#519を1.2に入れ、ビルド2を`89bea39`から作った。ビルド1（`8bc5ad9`）のあとの#515（iOS版の文字サイズをAX1で止める）なども入る。`89bea39`で`CI and deploy Pages`（`ci-gate`・`deploy`・`smoke`を含む）と`Full iOS validation`（全6ジョブが1回目で成功）が成功した。Xcode 27.2（27B52）のReleaseで汎用のiOS実機向けにアーカイブを作り（`CURRENT_PROJECT_VERSION=2`）、`ios/scripts/check-release-assets.sh`が成功した。アーカイブのアプリは`CFBundleShortVersionString=1.2`、`CFBundleVersion=2`、`DTSDKName=iphoneos27.2`、`DTXcodeBuild=27B52`。`xcodebuild -exportArchive`（`method`が`app-store-connect`、`destination`が`upload`、Automatic署名、`manageAppVersionAndBuildNumber`をオン）で1.2 (2)としてアップロードし、TestFlightで提出準備完了になったのを確かめてから、タグ`ios-v1.2-build2`を`89bea39`に付けた。
+  - App Store Connectの1.2の版: 「iPhone Duo」の欄の5枚を撮り直した外側の5枚に入れ替え、読み込み直して5枚が順に登録されていることを確かめた。デバイスプレビューのiPhone Duoの製品ページで、1・2・4・5枚目に新しい画像が出て、「表目」が1行で、説明文と枠が切れていないことを確かめた。ビルドを1.2 (2)に替えて保存し、読み込み直して確かめた。審査には出していない。
+  - 実機の提出前の確認（`ios/docs/DEVICE_TESTING.md`の提出前）は、まだ`89bea39`で行っていない。提出の前に行う。
+- デプロイ影響: Pagesの配信物は変わらない。App Store Connectの1.2の版は、ビルドが1.2 (2)、iPhone Duoの画像が今回の5枚になった。
