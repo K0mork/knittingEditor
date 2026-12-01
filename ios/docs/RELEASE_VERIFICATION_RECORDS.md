@@ -460,3 +460,112 @@ v1.0の公開後、審査中に`main`へ入った変更をまとめたv1.1を提
 - 日本の製品ページ（`trackViewUrl`）をcurlで取得し、版が1.1であること、バージョン履歴の1.1の文が[`APP_STORE_METADATA.md`](APP_STORE_METADATA.md)の「1.1」の「このバージョンの新機能」と一致することを確かめた。
 - 製品ページの「アクセシビリティ」に、「サポートされている機能」としてダークインターフェイス・カラーだけによらない区別（回答の「カラー以外で区別」）・十分なコントラスト・視差効果を減らすの4つが出ていることを確かめた（2026-11-11に公開、#438のコメント）。
 - 端末は使っていない。#438は、App Storeから入れた1.1で主要フローを確かめることを求めていたが、今の[実機確認の標準手順](DEVICE_TESTING.md#公開後)は、公開後には端末で確かめない。App Storeで配るのは提出したビルドと同じで、タグ`ios-v1.1-build1`のビルドから`main`への更新で編み図が残ることはCIの`app_update`がSimulatorで確かめている。主要フローは、1.2の[提出前](DEVICE_TESTING.md#提出前)の実機UIテストと[公開前](DEVICE_TESTING.md)の機内モードでの確認で行う（2026-11-21の利用者の決定）。1.2で直したIssueのうち実機でしか確かめられない項目は、#501にまとめた。
+
+## 2026-11-21 v1.2の提出前の確認（Simulator）
+
+1.2で直した`needs-device`のIssueを、2026-11-21の利用者の決定に沿って確かめた。Simulatorで足りる部分はSimulatorで確かめてIssueを閉じ、実機でしか確かめられない項目は#501にまとめた。
+
+| 項目 | 記録 |
+|---|---|
+| 実施日 | 2026-11-21 |
+| 実施者 | Claude Code |
+| 端末とOSの版 | KE verify iPhone（iPhone 17）、KE verify iPad（iPad (A16)）、iOS 27.2のSimulator、Xcode 27.2 (27B52) |
+| 実機 | 使っていない |
+
+| Issue | 確かめたこと | 結果 |
+|---|---|---|
+| #336 | WebContentの終了中に共有シート・保存画面・VoiceOverの表示が保たれる（#504） | 4件のUIテストが成功。閉じた |
+| #474 | 共有シートの「ファイルに保存」「コピー」にファイルだけが渡る（#500） | 成功。メール・メッセージ・AirDropは#501へ。閉じた |
+| #387 | ダウンロードされていないiCloud Driveの`.knit`の文言 | Simulatorで再現できないため、すべて#501へ。閉じた |
+| #303 | ハードウェアキーボードのショートカットが1回目で効く（#505） | 起動直後の⌘Oが24回中22回、ほかは毎回1回目で効いた。実機は#501へ。閉じた |
+| #389 | AX3・AX5で主な操作を一巡（#506） | iPadはAX3・AX5、iPhoneはAX3で全段階が通った。iPhoneのAX5で貼付中に盤面が見えない問題があり、直し方を決めるまで開いたまま |
+
+- [提出前](DEVICE_TESTING.md#提出前)の実機の手順（`run-device-ui-tests.sh`と、#501の確認）は行っていない。提出の前に行う。
+- 残り: 実機の提出前の確認、#389の直し方の決定、スクリーンショットの撮り直し（#503）。
+
+## 2026-11-21 v1.2のアーカイブ作成とアップロード
+
+| 項目 | 記録 |
+|---|---|
+| 実施日 | 2026-11-21 |
+| 実施者 | Claude Code（アーカイブ、検査、アップロード、App Store Connectの入力） |
+| Git commit | `8bc5ad9`（`main`） |
+| Xcode / SDK | Xcode 27.2 (27B52) / iphoneos27.2 |
+| 版・ビルド | 1.2 (1) |
+| アーカイブ | `~/Library/Developer/Xcode/Archives/2026-11-21/knittingEditor 1.2 8bc5ad9.xcarchive` |
+| タグ | `ios-v1.2-build1`（`8bc5ad9`） |
+| 提出 | 未提出（実機の提出前の確認が残る） |
+
+- `8bc5ad9`で、`CI and deploy Pages`のrun [44866639186](https://github.com/K0mork/knittingEditor/actions/runs/44866639186)（`ci-gate`が成功。iOSとテストだけの変更のため`deploy`・`smoke`はskip）と、`Full iOS validation`のrun [44866639279](https://github.com/K0mork/knittingEditor/actions/runs/44866639279)（iPhone 17・iPad (A16)の全テスト、両端末のapp_update、release_archive）が成功した。
+- Xcode 27.2のReleaseで、汎用のiOS実機向けにアーカイブを作り、`ios/scripts/check-release-assets.sh`が成功した。アーカイブのアプリは`CFBundleShortVersionString=1.2`、`CFBundleVersion=1`、`DTSDKName=iphoneos27.2`、`DTXcodeBuild=27B52`、`CFBundlePackageType=APPL`、`ITSAppUsesNonExemptEncryption=false`。
+- `xcodebuild -exportArchive`（`method`が`app-store-connect`、`destination`が`upload`、Automatic署名、`manageAppVersionAndBuildNumber`をオン）でアップロードした。キーチェーンの確認は出なかった。TestFlightで1.2 (1)が処理済み（提出準備完了）になり、内部テストのグループに入った。
+- App Store Connectの1.2の版で、ビルドに1.2 (1)を選んで保存した。審査には出していない。
+- 1.2の版に登録した枠付きのスクリーンショットを「プレビュー」で確かめた。製品ページのiPhone（縦）、iPad（縦・横）、iPhone Duo（外側・内側）で、説明文の切れや枠の欠けはなかった（#434を閉じた）。ヘッダ画像は、検索結果で左端の文字が切れ、見出しに製品名が入っているため、#507で直し方を決める。
+- 残り: 実機の提出前の確認（`run-device-ui-tests.sh`と#501）、#389と#507の決定、スクリーンショットの撮り直し（#503）、審査への提出。
+
+## 2026-11-21 v1.2の提出前の確認（実機）
+
+| 項目 | 記録 |
+|---|---|
+| 実施日 | 2026-11-21 |
+| 実施者 | Claude Code（`run-device-ui-tests.sh`の実行と判定）、利用者（端末の接続と設定） |
+| Git commit | `8bc5ad9`（1.2 (1)と同じ） |
+| 端末とOSの版 | iPhone 13 mini（iOS 27.2.1）、iPad Air 第5世代（iPadOS 27.2.1）。どちらもケーブル接続 |
+| Xcode | 27.2 (27B52) |
+
+- iPhoneは、利用者の指示で、[手順](DEVICE_TESTING.md#提出前)のiPhone 17ではなくiPhone 13 miniを使った。2台を同時に流した。
+- iPad Air 第5世代: 14件すべてが1回目で成功した。
+- iPhone 13 mini: 14件中13件が成功した。`testAccessibilityExtraExtraExtraLargeKeepsSelectionActionsSeparate`は再試行を含めて2回とも失敗した。AX5で範囲を選ぶと盤面の高さが36pt（テストは120pt以上）になり、目盛りだけが残ってマスが見えない。1.1のコミット（`1fc015f`）でも同じテストが同じ36ptで失敗したので、1.2で悪くなったものではない。[#389](https://github.com/K0mork/knittingEditor/issues/389)の症状で、画面がiPhone 17より62pt低い分、大きく出る。手順3の判定（すべて成功）を満たさないので、#389の判断に含める。
+- iPhone 13 miniの`testAccessibilityExtraExtraExtraLargeKeepsLandscapeHeaderInWindow`は、1回目で横向きの配置に変わる前に待ち時間が切れ、再試行で成功した。同じ時間に、同じMacでiPad用のビルドを流していた。
+- 画面写真: iPadは、文字の切れや重なりがなかった。iPhone 13 miniは、AX5の盤面のほかに問題はなかった。共有シートの画面写真には連絡先などが写るので、記録には載せない。
+- テストのあと、両端末に`8bc5ad9`の開発ビルドを入れ直した。[#501](https://github.com/K0mork/knittingEditor/issues/501)の確認は行っていない。
+- 利用者の判断で、1.2の版の「ヘッダ」と「検索結果」から画像を外した（[#507](https://github.com/K0mork/knittingEditor/issues/507)）。再読み込み後もどちらも0/1で、検索結果にはスクリーンショットが出る。
+- アップロードした1.2 (1)のアーカイブに、Icon Composerのアイコン（ライト・ダーク・色合い）が入っていることを確かめた。1.1のアーカイブはPNGのアイコンだけだった。
+- 同じ日に利用者の判断で、提出前の実機確認は条件に当たる版だけ行い、公開前の機内モードの確認はやめることにした。[#501](https://github.com/K0mork/knittingEditor/issues/501)の確認は行わずに閉じた（[#508](https://github.com/K0mork/knittingEditor/pull/508)）。
+- 残り: #389の決定、スクリーンショットの撮り直し（#503）、審査への提出。
+
+## 2026-11-30 v1.2 (2)のアーカイブ作成と提出
+
+1.2 (1)のあとに入った#515（編集画面の文字サイズをAX1で止める。#389は対応しないと決めた）と#519（狭い画面で記号名「表目」を1行に収める）を入れて、ビルド2を作り、提出した。
+
+| 項目 | 記録 |
+|---|---|
+| 実施日 | 2026-11-30 |
+| 実施者 | Claude Code（アーカイブ、検査、アップロード、App Store Connectでの確認と提出。提出はClaude in Chromeで、利用者の指示による）、利用者（サインイン、提出の判断） |
+| Git commit | `89bea39`（`main`） |
+| Xcode / SDK | Xcode 27.2 (27B52) / iphoneos27.2 |
+| 版・ビルド | 1.2 (2) |
+| アーカイブ | `~/Library/Developer/Xcode/Archives/2026-11-30/knittingEditor 1.2 89bea39.xcarchive` |
+| タグ | `ios-v1.2-build2`（`89bea39`） |
+| 提出 | 2026-11-30 19:38頃（JST）、手動公開 |
+
+- `89bea39`で、`CI and deploy Pages`のrun [46354961752](https://github.com/K0mork/knittingEditor/actions/runs/46354961752)と、`Full iOS validation`のrun [46354961760](https://github.com/K0mork/knittingEditor/actions/runs/46354961760)（全6ジョブが1回目で成功）が成功した。
+- アーカイブのアプリは`CFBundleShortVersionString=1.2`、`CFBundleVersion=2`、`DTSDKName=iphoneos27.2`、`DTXcodeBuild=27B52`、`ITSAppUsesNonExemptEncryption=false`。`ios/scripts/check-release-assets.sh`が成功し、1.2 (1)と同じ方法でアップロードした。TestFlightで提出準備完了になってから、タグを付けた。iPhone Duoの外側のスクリーンショットを`89bea39`の画面で撮り直して差し替えた（[`docs/dev-log/2026-11-30-duo-screenshots-1.2-build2.md`](../../docs/dev-log/2026-11-30-duo-screenshots-1.2-build2.md)）。
+- 提出前の実機確認は、`89bea39`では行っていない。1.2は[提出前](DEVICE_TESTING.md#提出前)の条件に当たらないため（実機でしか確かめられない項目は#501ごとやめた（#508）。提出に使ったXcodeは1.1と同じ27.2）、利用者の判断で実機確認なしで提出した。実機の一覧のUIテストは、`89bea39`の`Full iOS validation`でiPhone SE (3rd generation)のSimulatorで成功している。
+- 提出の前に確かめたこと:
+  - Appleの開発者ニュース（`https://developer.apple.com/news/`）に、年末年始の審査の休止の告知は無かった（最新は2026-11-18の記事）。
+  - 1.2の版のビルドは1.2 (2)、公開方法は「このバージョンを手動でリリースする」、自動アップデートは「すべてのユーザ向けに今すぐ」（段階的リリースは使わない）、評価は「既存の評価を維持」だった。
+  - 審査メモは、[`APP_REVIEW_NOTES.md`](APP_REVIEW_NOTES.md)の転記範囲（3951文字）と文字単位で一致した（両方で同じチェックサムを計算した）。プロモーションテキスト、キーワード、「このバージョンの新機能」、著作権は[`APP_STORE_METADATA.md`](APP_STORE_METADATA.md)と一致した。アプリ情報のサブタイトル（「無料で編み図を作成・PDF印刷」）とカテゴリ（グラフィック／デザイン、ライフスタイル）も一致した。ヘッダと検索結果は0/1のままだった（#507）。
+  - 提出の下書きに出たビルド1.2 (2)のアイコンは、#433で描き直したもの（中央の輪がオレンジ）だった。
+- 「審査用に追加」で、変更したサブタイトルも一緒に送ると表示され、続けて「審査へ提出」で提出した。版の状態は「審査待ち」になった。
+- App Store Connectに、年齢制限の質問票に「位置情報の共有」と「出会い系」の質問が加わったと表示された。新しいアプリの提出か、その節の回答を変えるとき以外は、2027-01-15まで回答しなくてよい。今回は回答していない。
+- 残り: なし（2026-12-01）。承認・公開と公開後の確認は[次の節](#2026-12-01-v12の公開と公開後の確認439)。
+
+## 2026-12-01 v1.2の公開と公開後の確認（#439）
+
+1.2 (2)は承認され、手動で公開した。公開後の確認を、端末を使わずに[実機確認の標準手順の公開後](DEVICE_TESTING.md#公開後)のとおり行った。
+
+| 項目 | 記録 |
+|---|---|
+| 実施日 | 2026-12-01 |
+| 実施者 | Claude Code（公開操作はClaude in Chromeで、利用者の指示による。公開後の確認はcurl） |
+| 版・ビルド | 1.2 (2) |
+| 端末とOSの版 | なし（端末は使っていない） |
+| App Storeの公開日時 | 2026-11-30 23:35:01 UTC（JST 2026-12-01 08:35） |
+| 問題 | なし |
+
+- App Store Connectの履歴では、承認は2026-12-01 03:22（JST）、公開は同日08:35（JST）。公開の時点で、下書きのままのアクセシビリティの回答は無かった。
+- App Storeの検索APIを、[公開後](DEVICE_TESTING.md#公開後)のURLの末尾に`&_=<UNIX時刻>`を足して問い合わせた（`curl -s "https://itunes.apple.com/lookup?bundleId=com.k0mork.knittingEditor&country=jp&_=$(date +%s)"`、12:16 JST）。返った`version`は`1.2`、`currentVersionReleaseDate`は`2026-11-30T23:35:01Z`で、`releaseNotes`は[`APP_STORE_METADATA.md`](APP_STORE_METADATA.md)の「1.2」の「このバージョンの新機能」と一致した。
+- 手順のURL（`https://itunes.apple.com/lookup?bundleId=com.k0mork.knittingEditor&country=jp`）そのままでは、12:21（JST）でも`1.1`が返った。CDNが保存した古い答えが返っていたため（応答ヘッダは`x-cache: TCP_MEM_HIT`、`cache-control: max-age=72872`）、パラメータを足して保存されていない答えを得た。
+- 日本の製品ページ（`trackViewUrl`）をcurlで取得し、版が1.2であること、バージョン履歴の1.2の文が`APP_STORE_METADATA.md`の「1.2」の「このバージョンの新機能」と一致することを確かめた。
+- 製品ページの「アクセシビリティ」に、「サポートされている機能」としてダークインターフェイス・カラーだけによらない区別・十分なコントラスト・視差効果を減らすの4つが出ていることを確かめた。
