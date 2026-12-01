@@ -565,6 +565,7 @@ v1.0の公開後、審査中に`main`へ入った変更をまとめたv1.1を提
 | 問題 | なし |
 
 - App Store Connectの履歴では、承認は2026-12-01 03:22（JST）、公開は同日08:35（JST）。公開の時点で、下書きのままのアクセシビリティの回答は無かった。
-- App Storeの検索API（`https://itunes.apple.com/lookup?bundleId=com.k0mork.knittingEditor&country=jp`）が返す`version`は`1.2`、`currentVersionReleaseDate`は`2026-11-30T23:35:01Z`、`releaseNotes`は[`APP_STORE_METADATA.md`](APP_STORE_METADATA.md)の「1.2」の「このバージョンの新機能」と一致した。このURLそのままでは12:16（JST）でも`1.1`が返り、問い合わせの末尾に別のパラメータを足すと`1.2`が返った。
+- App Storeの検索APIを、[公開後](DEVICE_TESTING.md#公開後)のURLの末尾に`&_=<UNIX時刻>`を足して問い合わせた（`curl -s "https://itunes.apple.com/lookup?bundleId=com.k0mork.knittingEditor&country=jp&_=$(date +%s)"`、12:16 JST）。返った`version`は`1.2`、`currentVersionReleaseDate`は`2026-11-30T23:35:01Z`で、`releaseNotes`は[`APP_STORE_METADATA.md`](APP_STORE_METADATA.md)の「1.2」の「このバージョンの新機能」と一致した。
+- 手順のURL（`https://itunes.apple.com/lookup?bundleId=com.k0mork.knittingEditor&country=jp`）そのままでは、12:21（JST）でも`1.1`が返った。CDNが保存した古い答えが返っていたため（応答ヘッダは`x-cache: TCP_MEM_HIT`、`cache-control: max-age=72872`）、パラメータを足して保存されていない答えを得た。
 - 日本の製品ページ（`trackViewUrl`）をcurlで取得し、版が1.2であること、バージョン履歴の1.2の文が`APP_STORE_METADATA.md`の「1.2」の「このバージョンの新機能」と一致することを確かめた。
 - 製品ページの「アクセシビリティ」に、「サポートされている機能」としてダークインターフェイス・カラーだけによらない区別・十分なコントラスト・視差効果を減らすの4つが出ていることを確かめた。
