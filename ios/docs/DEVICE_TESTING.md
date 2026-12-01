@@ -46,7 +46,7 @@ iOS版の実機確認の、時期と手順。提出前の実機確認は、条�
 端末では確かめない。ストアに反映されたら、次を確かめる。
 
 - 日本の製品ページで、版、「このバージョンの新機能」の文、アクセシビリティの表示が登録どおりである。
-- App Storeの検索API（`https://itunes.apple.com/lookup?bundleId=com.k0mork.knittingEditor&country=jp`）が返す版が、公開した版である。
+- App Storeの検索APIが返す版が、公開した版である。URLの末尾に`&_=`と今のUNIX時刻を足して問い合わせる（`curl -s "https://itunes.apple.com/lookup?bundleId=com.k0mork.knittingEditor&country=jp&_=$(date +%s)"`）。足さないと、配信網に保存された古い答えが返り、公開後も前の版が出ることがある。
 
 ## 記録
 
