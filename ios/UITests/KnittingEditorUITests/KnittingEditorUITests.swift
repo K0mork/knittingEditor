@@ -401,6 +401,10 @@ final class KnittingEditorUITests: XCTestCase {
         _ = saveProbeCanvas(count: 1, in: app)
     }
 
+    /// 盤面があり、キーボードと「閉じる」が無く、枠が1秒以上変わらなくなるまで待つ。
+    /// 1回目の判定は比べる枠が無いので必ず偽になり、通るには2回以上の判定が要る。
+    /// CIの遅い区間では判定1回に7〜10秒かかり、10秒では1回しか判定できなかった（#526）。
+    /// そのため起動用の上限で待つ（落ち着けば直ちに終わる）。
     private func positionSaveProbeCanvas(count: Int, in app: XCUIApplication) -> XCUIElement {
         let canvas = saveProbeCanvas(count: count, in: app)
         var previous = CGRect.null
@@ -423,7 +427,7 @@ final class KnittingEditorUITests: XCTestCase {
             },
             object: canvas
         )
-        let result = XCTWaiter.wait(for: [stable], timeout: 10)
+        let result = XCTWaiter.wait(for: [stable], timeout: Self.editorAppearanceTimeout)
         if result != .completed {
             add(screenshotAttachment(named: "保存検証の盤面が安定しない"))
         }
