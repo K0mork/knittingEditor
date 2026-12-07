@@ -5,5 +5,6 @@
 - テスト: 上の補助関数の待ち時間とコメントだけを変えた。この補助関数を使うテスト（ブロック保存と全データの復元、文書切り替え時の保存、Homeへの移行時の保存など）の手順は変えていない。
 - 検証:
   - 手元（Xcode 27.2）で`xcodegen generate --spec ios/project.yml`と`xcodebuild build-for-testing -project ios/knittingEditor.xcodeproj -scheme knittingEditor -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO`が成功した。`node scripts/check-pr-smoke-ui-tests.mjs`と`git diff --check`が成功した。
-  - 手元ではSimulatorのUIテストを流していない。失敗はCIのランナーが遅い区間でだけ起きていて、手元では再現条件を作れないため。代わりに、このブランチで`ios-full.yml`を`workflow_dispatch`で流して確かめる（結果はPRに記録する）。
+  - 手元ではSimulatorのUIテストを流していない。失敗はCIのランナーが遅い区間でだけ起きていて、手元では再現条件を作れないため。代わりに、このブランチ（`8215b60`）で`ios-full.yml`を`workflow_dispatch`で流した（run 47734531452）。全ジョブが1回目で成功し、iPhone 17の`testBlockSaveAndFullBackupRestoreFollowGuide`は1回目のiterationで通った（「保存検証の盤面が安定しない」の添付は0件）。
+  - 同じジョブで、変更していない`testTwoFingerGestureDoesNotDrawOnBoard`が1回目のiterationで「2本指ジェスチャで盤面へ記号が入った」と失敗し、2回目で通った。失敗時の要素一覧では盤面は「記号0個」のままで、記号は入っていなかった。`NOT label CONTAINS "記号0個"`を待つ間に、盤面の要素が一時的に見つからなかったときに条件が成り立ったものとみて、この変更では扱わない。
 - デプロイ影響: なし（UIテストだけの変更。Pagesにも、TestFlight・App Storeに出すアプリにも入らない）。
