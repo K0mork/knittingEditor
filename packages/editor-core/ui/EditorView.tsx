@@ -27,7 +27,7 @@ export interface EditorViewProps {
   backupNote: ReactNode;
   /**
    * 「編み図」パネルの一覧の後ろに置く案内。段落（`<p>`）で渡す。
-   * Web版はアプリとプライバシーポリシーへのリンクを渡し、iOS版は何も渡さない。
+   * Web版はテンプレート・アプリ・プライバシーポリシーへのリンクを渡し、iOS版は何も渡さない。
    */
   documentsNote?: ReactNode;
   /**

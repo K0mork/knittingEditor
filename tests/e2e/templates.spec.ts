@@ -51,6 +51,27 @@ test('restores a downloaded template in the editor', async ({ page }) => {
   await expect(page.locator('.app-header')).toContainText('鹿の子編み（復元）');
 });
 
+test('links the templates from the chart panel below the chart list', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByLabel('編み図編集盤面')).toBeVisible();
+  await page.getByRole('button', { name: '編み図', exact: true }).click();
+  const drawer = page.locator('#app-drawer');
+  const link = drawer.getByRole('link', { name: '編み図のテンプレート', exact: true });
+  // スマホの幅でも、編み図が1件ならパネルを開いただけで見える位置にある。
+  await expect(link).toBeInViewport();
+  // 一覧の下、アプリのリンクの上に置き、指で押し分けられるだけ離す。
+  const [listBox, linkBox, appBox] = await Promise.all([
+    drawer.locator('.document-list').boundingBox(),
+    link.boundingBox(),
+    drawer.getByRole('link', { name: /^iPhone・iPad版アプリ/ }).boundingBox(),
+  ]);
+  expect(linkBox!.y).toBeGreaterThanOrEqual(listBox!.y + listBox!.height);
+  expect(appBox!.y - linkBox!.y).toBeGreaterThanOrEqual(24);
+  await link.click();
+  await expect(page).toHaveURL(/\/templates\/$/);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('編み図のテンプレート');
+});
+
 /*
  * 復元からPNG・PDF出力までを8種類すべてで繰り返すと、同じ経路を8回通すだけになる。
  * 2/2ケーブルは複数マスにまたがる記号を、北欧の小モチーフは配色を含むので、この2つに絞る。
