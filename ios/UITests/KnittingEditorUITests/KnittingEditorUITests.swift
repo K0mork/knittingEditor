@@ -333,6 +333,9 @@ final class KnittingEditorUITests: XCTestCase {
         )
         // 2文書の作成・切替・再起動を1本で行うため、遅いランナーではCIの既定の上限に近づく。
         executionTimeAllowance = 360
+        // 失敗した時点で止め、組み込みの再試行に回す。続けると後の待機が積み重なって上限を超え、
+        // 上限を超えたテストは再試行されない（#441）。
+        continueAfterFailure = false
         let app = XCUIApplication()
         app.launchEnvironment["KNITTING_EDITOR_AUTOSAVE_DELAY_MS"] = "3600000"
         app.launch()
@@ -361,15 +364,14 @@ final class KnittingEditorUITests: XCTestCase {
         app.launch()
         waitForDocumentSave(named: first, in: app.webViews.firstMatch)
         _ = saveProbeCanvas(count: 1, in: app)
-        // 起動中のサイズではなく、表示が落ち着いたサイズで初期位置を決め直す。
+        // 起動中のサイズではなく、表示が落ち着いたサイズで初期位置を決め直すため、
+        // 落ち着いてから文書を開き直す。
         _ = positionSaveProbeCanvas(count: 1, in: app)
         selectSaveProbeDocument(second, in: app)
+        assertSaveProbeStitches(at: [(12, 14), (12, 15)], count: 2, in: app)
+        // 消したBは切り替えで保存されるが、このあとは確かめない。
         selectSaveProbeDocument(first, in: app)
-        assertSaveProbePosition(count: 1, row: 8, col: 12, in: app)
-        selectSaveProbeDocument(second, in: app)
-        _ = saveProbeCanvas(count: 2, in: app)
-        assertSaveProbePosition(count: 2, row: 12, col: 14, in: app)
-        assertSaveProbePosition(count: 2, row: 12, col: 15, in: app)
+        assertSaveProbeStitches(at: [(8, 12)], count: 1, in: app)
     }
 
     /// 自動保存を1時間遅らせ、Home移行時の保存だけで直前の編集がDBへ残ることを確かめる。
@@ -458,29 +460,33 @@ final class KnittingEditorUITests: XCTestCase {
         return canvas.coordinate(withNormalizedOffset: .zero).withOffset(point)
     }
 
-    private func assertSaveProbePosition(count: Int, row: Int, col: Int, in app: XCUIApplication) {
-        let canvas = positionSaveProbeCanvas(count: count, in: app)
+    /// 消去モードで`cells`のマスを順に1回ずつ消し、そのたびに記号が1個減ることで、
+    /// 保存した記号がそのマスにあることを確かめる。消した記号は戻さない。
+    /// 文書を切り替えると描画モードに戻るので、文書ごとに呼ぶ。
+    /// 盤面が落ち着くのを待つのは、遅いランナーでは1回に十数秒かかるため、文書ごとに1回にする。
+    private func assertSaveProbeStitches(
+        at cells: [(row: Int, col: Int)],
+        count: Int,
+        in app: XCUIApplication
+    ) {
         app.switches["消す"].tap()
         let eraseMode = XCTNSPredicateExpectation(
             predicate: NSPredicate(format: "label CONTAINS %@", "消去モード"),
-            object: canvas
+            object: saveProbeCanvas(count: count, in: app)
         )
         XCTAssertEqual(XCTWaiter.wait(for: [eraseMode], timeout: 10), .completed, app.debugDescription)
+        // 消去モードへの切り替えのあとの、落ち着いた枠でマスを決める。続けて消す間は枠が
+        // 動かないので、記号数が変わった盤面の枠をそのまま使う。
         _ = positionSaveProbeCanvas(count: count, in: app)
-        saveProbeCell(row: row, col: col, on: canvas).tap()
-        let erased = app.webViews.firstMatch.otherElements
-            .matching(NSPredicate(format: "label CONTAINS %@", "記号\(count - 1)個")).firstMatch
-        let didErase = erased.waitForExistence(timeout: 10)
-        if !didErase {
-            add(screenshotAttachment(named: "保存検証のセル消去に失敗"))
+        for (index, cell) in cells.enumerated() {
+            let remaining = count - index
+            let canvas = saveProbeCanvas(count: remaining, in: app)
+            // 押し直しが遅れて2回効いても、2回目は空いたマスを消すだけで記号数は変わらない。
+            tapChangingStitchCount("保存検証のマス(row=\(cell.row), col=\(cell.col))の消去",
+                                   from: remaining, to: remaining - 1, in: app) {
+                saveProbeCell(row: cell.row, col: cell.col, on: canvas).tap()
+            }
         }
-        XCTAssertTrue(didErase, "row=\(row) col=\(col) frame=\(canvas.frame): \(app.debugDescription)")
-        // 履歴は文書を切り替えると捨てるので、ここで戻せるのは直前の消去1件だけになる。
-        // 押し直しが遅れて2回効いても、2回目は何も戻さない。
-        let undo = app.buttons["元に戻す"]
-        tapChangingStitchCount("「元に戻す」", from: count - 1, to: count, in: app,
-                               canRetry: { undo.isEnabled }) { undo.tap() }
-        app.switches["描く"].tap()
     }
 
     private func assertSaveProbeIsDirty(in app: XCUIApplication) {
@@ -2994,7 +3000,12 @@ final class KnittingEditorUITests: XCTestCase {
         let title = webView.descendants(matching: .staticText)
             .matching(NSPredicate(format: "label BEGINSWITH %@", name))
             .firstMatch
-        XCTAssertTrue(title.waitForExistence(timeout: Self.editorAppearanceTimeout), webView.debugDescription)
+        let titleShown = title.waitForExistence(timeout: Self.editorAppearanceTimeout)
+        if !titleShown {
+            // 再起動の直後に、端末内データの準備が上限を超えて読み込めなかったことがある（#441）。
+            add(screenshotAttachment(named: "編み図名が出ない"))
+        }
+        XCTAssertTrue(titleShown, webView.debugDescription)
 
         let savedStatus = webView.descendants(matching: .staticText)
             .matching(NSPredicate(format: "label CONTAINS %@", "保存済み"))
