@@ -42,10 +42,7 @@ export default function App() {
     editor={editor}
     onGuideClick={openGuide}
     renderTitle={(documentStatus) => <div className="app-title">
-      <div className="app-heading-row">
-        <h1>棒針編み図エディタ</h1>
-        <p className="app-tagline">無料の棒針編み図作成サイト</p>
-      </div>
+      <h1>棒針編み図エディタ</h1>
       <p className="app-document-name" aria-live="polite" aria-atomic="true">{documentStatus}</p>
     </div>}
     backupNote="端末内データはブラウザ操作で消える場合があります。定期的にバックアップを書き出してください。"

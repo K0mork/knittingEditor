@@ -87,8 +87,8 @@ test('replaces the crawlable fallback with the editor after mounting', { tag: '@
   await expect(page.getByLabel('編み図編集盤面')).toBeVisible();
   await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('棒針編み図エディタ');
-  await expect(page.locator('.app-tagline')).toHaveText('無料の棒針編み図作成サイト');
-  await expect(page.locator('.app-tagline')).toBeVisible();
+  // ヘッダーは見出しと編み図名だけで、説明文は置かない。
+  await expect(page.locator('.app-header')).not.toContainText('無料の棒針編み図作成サイト');
 });
 
 test('opens the guide from the editor header', { tag: '@static' }, async ({ page }) => {
