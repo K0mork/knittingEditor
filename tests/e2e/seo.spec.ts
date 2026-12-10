@@ -201,7 +201,7 @@ test('links the privacy policy from the chart panel, the guide and the support p
   await page.goto('/');
   await expect(page.getByLabel('編み図編集盤面')).toBeVisible();
   await page.getByRole('button', { name: '編み図', exact: true }).click();
-  const link = page.locator('#app-drawer').getByRole('link', { name: 'プライバシーポリシー（アクセス解析について）' });
+  const link = page.locator('#app-drawer').getByRole('link', { name: 'プライバシーポリシー', exact: true });
   // スマホの幅でも、編み図が1件ならパネルを開いただけで見える位置にある。
   await expect(link).toBeInViewport();
   await link.click();

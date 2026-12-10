@@ -97,12 +97,12 @@ test('links the app from the chart panel above the privacy policy', async ({ pag
   await expect(page.getByLabel('編み図編集盤面')).toBeVisible();
   await page.getByRole('button', { name: '編み図', exact: true }).click();
   const drawer = page.locator('#app-drawer');
-  const link = drawer.getByRole('link', { name: 'iPhone・iPad版アプリ（App Store）' });
+  const link = drawer.getByRole('link', { name: 'iPhone・iPad版アプリ', exact: true });
   await expect(link).toHaveAttribute('href', APP_STORE_URL);
   await expect(link).toHaveAttribute('target', '_blank');
   // スマホの幅でも、編み図が1件ならパネルを開いただけで見える位置にある。
   await expect(link).toBeInViewport();
-  const privacy = drawer.getByRole('link', { name: 'プライバシーポリシー（アクセス解析について）' });
+  const privacy = drawer.getByRole('link', { name: 'プライバシーポリシー', exact: true });
   await expect(privacy).toBeInViewport();
   // 並んだリンクを指で押し分けられるだけ離す。
   const [appBox, privacyBox] = await Promise.all([link.boundingBox(), privacy.boundingBox()]);

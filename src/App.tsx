@@ -51,8 +51,8 @@ export default function App() {
     backupNote="端末内データはブラウザ操作で消える場合があります。定期的にバックアップを書き出してください。"
     documentsNote={<>
       {/* 編集中のタブを残すため、App Storeは新しいタブで開く。 */}
-      <p><a href={APP_STORE_URL} target="_blank" rel="noopener" onClick={() => trackLinkClick('app_store')}>iPhone・iPad版アプリ（App Store）</a></p>
-      <p><a href="/privacy/">プライバシーポリシー（アクセス解析について）</a></p>
+      <p><a href={APP_STORE_URL} target="_blank" rel="noopener" onClick={() => trackLinkClick('app_store')}>iPhone・iPad版アプリ</a></p>
+      <p><a href="/privacy/">プライバシーポリシー</a></p>
     </>}
     notice={appStoreNotice.shown ? <AppStoreNotice onDismiss={appStoreNotice.dismiss} /> : undefined}
   >{shareDialog}</EditorView>;
