@@ -50,6 +50,7 @@ export default function App() {
     </div>}
     backupNote="端末内データはブラウザ操作で消える場合があります。定期的にバックアップを書き出してください。"
     documentsNote={<>
+      <p><a href="/templates/">編み図のテンプレート</a></p>
       {/* 編集中のタブを残すため、App Storeは新しいタブで開く。 */}
       <p><a href={APP_STORE_URL} target="_blank" rel="noopener" onClick={() => trackLinkClick('app_store')}>iPhone・iPad版アプリ（App Store）</a></p>
       <p><a href="/privacy/">プライバシーポリシー（アクセス解析について）</a></p>
