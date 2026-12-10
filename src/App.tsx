@@ -42,18 +42,15 @@ export default function App() {
     editor={editor}
     onGuideClick={openGuide}
     renderTitle={(documentStatus) => <div className="app-title">
-      <div className="app-heading-row">
-        <h1>棒針編み図エディタ</h1>
-        <p className="app-tagline">無料の棒針編み図作成サイト</p>
-      </div>
+      <h1>棒針編み図エディタ</h1>
       <p className="app-document-name" aria-live="polite" aria-atomic="true">{documentStatus}</p>
     </div>}
     backupNote="端末内データはブラウザ操作で消える場合があります。定期的にバックアップを書き出してください。"
     documentsNote={<>
       <p><a href="/templates/">編み図のテンプレート</a></p>
       {/* 編集中のタブを残すため、App Storeは新しいタブで開く。 */}
-      <p><a href={APP_STORE_URL} target="_blank" rel="noopener" onClick={() => trackLinkClick('app_store')}>iPhone・iPad版アプリ（App Store）</a></p>
-      <p><a href="/privacy/">プライバシーポリシー（アクセス解析について）</a></p>
+      <p><a href={APP_STORE_URL} target="_blank" rel="noopener" onClick={() => trackLinkClick('app_store')}>iPhone・iPad版アプリ</a></p>
+      <p><a href="/privacy/">プライバシーポリシー</a></p>
     </>}
     notice={appStoreNotice.shown ? <AppStoreNotice onDismiss={appStoreNotice.dismiss} /> : undefined}
   >{shareDialog}</EditorView>;
