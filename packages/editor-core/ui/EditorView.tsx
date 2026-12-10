@@ -15,7 +15,7 @@ import { EDITOR_PANEL_TITLES, type EditorController, type EditorPanel } from './
 export interface EditorViewProps {
   editor: EditorController;
   /**
-   * ヘッダーの題字。Web版は説明文を添え、iOS版は編み図名だけを出すので組み立てを任せる。
+   * ヘッダーの題字。見出しと編み図名はホストが組み立てる。
    * `documentStatus`は編み図名と保存状態で、`aria-live`の要素の中へ置く。
    */
   renderTitle: (documentStatus: ReactNode) => ReactNode;
