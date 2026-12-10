@@ -13,7 +13,8 @@
 - 主なファイル: `ios/UITests/KnittingEditorUITests/KnittingEditorUITests.swift`
 - テスト: `testDocumentSwitchSavesWithoutAutosave`の再起動後の確かめ方を変えた。補助関数`assertSaveProbePosition`を、消去だけで確かめる`assertSaveProbeStitches`に置き換えた。`waitForDocumentSave`は、失敗時に画面写真を添付する。
 - 検証:
-  - 手元（Xcode 27.2）で`xcodegen generate --spec ios/project.yml`のあと、KE verify iPhone（iPhone 17、iOS 27.2）で、CIと同じ時間の設定（`-test-timeouts-enabled YES -default-test-execution-time-allowance 300 -maximum-test-execution-time-allowance 360`）を付けて、このテストだけを流した。成功した（204.0秒）。再起動のあとの確認は約35秒で終わり、押し直し（`TAPRETRY`）は起きなかった。変更前のCI（12-08のrun 47999841033）では約67秒かかっていた。この実行で前半が長かったのは、手元のSimulatorで盤面が落ち着くのを待つ1回に28秒かかったため。
+  - 手元（Xcode 27.2）で`xcodegen generate --spec ios/project.yml`のあと、KE verify iPhone（iPhone 17、iOS 27.2）で、CIと同じ時間の設定（`-test-timeouts-enabled YES -default-test-execution-time-allowance 300 -maximum-test-execution-time-allowance 360`）を付けて、このテストだけを流した。成功した（204.0秒）。押し直し（`TAPRETRY`）は起きなかった。
   - `node scripts/check-pr-smoke-ui-tests.mjs`、`ios/scripts/check-app-store-docs.sh`、`git diff --check`が成功した。
-  - このテストはPRの`ios`ジョブのUIスモークに入っていない。そのため、このブランチで`ios-full.yml`を`workflow_dispatch`で流して確かめる。
+  - このテストはPRの`ios`ジョブのUIスモークに入っていないので、このブランチ（`577e225`）で`ios-full.yml`を`workflow_dispatch`で流した（run 48444925841）。全ジョブが1回目で成功し、このテストはiPhone 17の1回目のiterationで通った（200.2秒）。起動し直したあと、盤面が落ち着くのを最初に待ち始めてから終わるまでは約53秒だった。変更前（12-08のrun 47999841033）は、同じ区間に約67秒かかっていた。この実行では、起動し直して編み図名が出るまでに約35秒かかっていた（変更前は約16秒）。そのため、テスト全体の時間は変更前と同じくらいだった。
+  - 同じジョブで、変更していない`testEditorChromeIgnoresPageZoomAndTextSelection`が1回目のiterationで失敗し、2回目で通った。失敗時の要素一覧は使い方のページのもので、ヘッダーの「使い方」を長押ししたあと、使い方のページへ移っていた。この変更では扱わない。
 - デプロイ影響: なし。UIテストだけの変更で、Pagesにも、TestFlight・App Storeに出すアプリにも入らない。
