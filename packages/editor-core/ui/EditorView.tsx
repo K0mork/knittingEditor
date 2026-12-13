@@ -257,7 +257,8 @@ export function EditorView({ editor, renderTitle, onGuideClick, requestRestore, 
         backupNote={backupNote} />}
     </aside>}
 
-    <input ref={editor.fileInputRef} hidden type="file" accept=".knit,application/gzip" onChange={(event) => { void editor.restore(event.target.files?.[0]); event.target.value = ''; }} />
+    {/* Safariでは未登録の独自拡張子が選択できなくなるため、形式は復元処理で検証する。 */}
+    <input ref={editor.fileInputRef} hidden type="file" onChange={(event) => { void editor.restore(event.target.files?.[0]); event.target.value = ''; }} />
     {children}
     {editor.busy && <div className="busy" role="status" aria-live="polite"><span className="spinner" />{editor.busy}</div>}
     {editor.message && <div className="toast" role="status" aria-live="polite" aria-atomic="true">

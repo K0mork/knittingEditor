@@ -45,10 +45,30 @@ test('restores a downloaded template in the editor', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByLabel('編み図編集盤面')).toBeVisible();
   await page.getByRole('button', { name: '出力', exact: true }).click();
-  await page.locator('input[type=file]').setInputFiles(fileURLToPath(new URL('../../public/templates/seed.knit', import.meta.url)));
+  // OSが独自拡張子を認識しない環境でも選べるよう、ファイル形式を指定しない。
+  expect(await page.locator('input[type=file]').getAttribute('accept')).toBeNull();
+  const picker = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'バックアップから復元', exact: true }).click();
+  await (await picker).setFiles({
+    name: 'seed.knit', mimeType: 'application/octet-stream',
+    buffer: readFileSync(new URL('../../public/templates/seed.knit', import.meta.url)),
+  });
 
   await expect(page.getByText('1件の編み図を復元しました', { exact: true })).toBeVisible({ timeout: 60_000 });
   await expect(page.locator('.app-header')).toContainText('鹿の子編み（復元）');
+});
+
+test('rejects non-backup contents after unrestricted file selection', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByLabel('編み図編集盤面')).toBeVisible();
+  await page.getByRole('button', { name: '出力', exact: true }).click();
+  const picker = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'バックアップから復元', exact: true }).click();
+  await (await picker).setFiles({
+    name: 'not-a-backup.txt', mimeType: 'text/plain', buffer: Buffer.from('not a backup'),
+  });
+  await expect(page.getByText('バックアップを読み込めませんでした。ファイルが壊れているか、.knitのバックアップではありません', { exact: true })).toBeVisible();
+  await expect(page.locator('.app-header')).not.toContainText('（復元）');
 });
 
 test('links the templates from the chart panel below the chart list', async ({ page }) => {
