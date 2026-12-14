@@ -3,6 +3,7 @@ import { BackupLimitError, InvalidBackupError } from './backupErrors';
 import { openDB, unwrap, type DBSchema, type IDBPDatabase } from 'idb';
 import { Board, cellStitchId, packCell, type PatternBlock } from '../model/Board';
 import { STITCH_BY_ID } from '../stitches/catalog';
+import { isRepresentableDateTime } from '../util/dateTime';
 import { compareDocuments } from './documentOrder';
 import { BACKUP_LIMITS } from './backupCodec';
 import { runBackupTask } from './backupTask';
@@ -133,6 +134,16 @@ function documentFromBoard(name: string, board: Board): ChartDocument {
   };
 }
 
+/**
+ * 保存・改名後の更新日時。既存の値より後になるよう1ミリ秒進めるが、日時として表せない値
+ * （修正前に復元した`Number.MAX_VALUE`など）や、1ミリ秒進めるとDateの範囲を超える値では
+ * 現在時刻にする。保存・改名のたびに古い記録が直る。
+ */
+function nextUpdatedAt(previous: number): number {
+  const next = previous + 1;
+  return isRepresentableDateTime(previous) && isRepresentableDateTime(next) ? Math.max(Date.now(), next) : Date.now();
+}
+
 export async function saveDocument(
   document: Pick<ChartDocument, 'id' | 'name' | 'createdAt' | 'updatedAt'> & Partial<Pick<ChartDocument, 'backgroundColor'>>,
   board: Board,
@@ -149,7 +160,7 @@ export async function saveDocument(
       try {
         const current = request.result as ChartDocument | undefined;
         const conflict = !current || current.updatedAt !== document.updatedAt;
-        const now = Math.max(Date.now(), (current?.updatedAt ?? document.updatedAt) + 1);
+        const now = nextUpdatedAt(current?.updatedAt ?? document.updatedAt);
         saved = {
           ...document, rows: board.rows, cols: board.cols,
           cells: board.cells.slice().buffer as ArrayBuffer, updatedAt: now,
@@ -173,7 +184,7 @@ export async function renameDocument(id: string, name: string): Promise<ChartDoc
   await finishTransaction(transaction, async () => {
     const document = await transaction.store.get(id);
     if (!document) throw new Error('編み図が見つかりません');
-    renamed = { ...document, name, updatedAt: Math.max(Date.now(), document.updatedAt + 1) };
+    renamed = { ...document, name, updatedAt: nextUpdatedAt(document.updatedAt) };
     await transaction.store.put(renamed);
   });
   return renamed;
@@ -262,7 +273,7 @@ export function lastBackupKey(documentId: string): string {
 /** 編み図を最後に`.knit`へ書き出した日時。まだ書き出していなければ`undefined`。 */
 export async function getLastBackupAt(documentId: string): Promise<number | undefined> {
   const value = await getSetting(lastBackupKey(documentId));
-  return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+  return isRepresentableDateTime(value) ? value : undefined;
 }
 
 /**
@@ -272,9 +283,11 @@ export async function getLastBackupAt(documentId: string): Promise<number | unde
 export async function recordBackup(documentIds: string[] | undefined, at: number): Promise<void> {
   const db = await database();
   const transaction = db.transaction(['documents', 'settings'], 'readwrite');
+  // 書き出しの記録にも日時として表せない値を保存しない。書き出した直後の記録なので現在時刻にする。
+  const recordedAt = isRepresentableDateTime(at) ? at : Date.now();
   await finishTransaction(transaction, async () => {
     const ids = documentIds ?? await transaction.objectStore('documents').getAllKeys();
-    for (const id of ids) await transaction.objectStore('settings').put({ key: lastBackupKey(id), value: at });
+    for (const id of ids) await transaction.objectStore('settings').put({ key: lastBackupKey(id), value: recordedAt });
   });
 }
 

@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { gunzipSync, strFromU8 } from 'fflate';
 import { Board } from '../model/Board';
 import {
@@ -83,6 +83,27 @@ describe('last backup dates', () => {
     await new Promise<void>((resolve) => { transaction.oncomplete = () => resolve(); });
     db.close();
     expect(await getLastBackupAt(document.id)).toBeUndefined();
+  });
+
+  it('ignores a record outside the Date range', async () => {
+    // 修正前の版では、範囲外の更新日時をそのまま最後のバックアップ日時として記録し得た。
+    const document = await createDocument('範囲外の記録');
+    const request = indexedDB.open('knitting-editor-v2');
+    const db = await new Promise<IDBDatabase>((resolve) => { request.onsuccess = () => resolve(request.result); });
+    const transaction = db.transaction('settings', 'readwrite');
+    transaction.objectStore('settings').put({ key: lastBackupKey(document.id), value: Number.MAX_VALUE });
+    await new Promise<void>((resolve) => { transaction.oncomplete = () => resolve(); });
+    db.close();
+    expect(await getLastBackupAt(document.id)).toBeUndefined();
+  });
+
+  it('records the current time instead of a date outside the Date range', async () => {
+    const document = await createDocument('範囲外の記録を作らない');
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(1_900_000_000_000);
+    try {
+      await recordBackup([document.id], Number.MAX_VALUE);
+      expect(await getLastBackupAt(document.id)).toBe(1_900_000_000_000);
+    } finally { clock.mockRestore(); }
   });
 
   it('forgets the date when the chart is deleted', async () => {

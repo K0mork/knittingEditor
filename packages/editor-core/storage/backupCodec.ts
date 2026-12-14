@@ -5,6 +5,7 @@ import { Board, cellStitchId, MAX_BOARD_SIZE, packCell, type BlockAnchor, type P
 import { normalizeBackgroundColor } from '../model/boardColors';
 import { STITCH_BY_ID, STITCH_CATALOG_VERSION, type StitchDefinition } from '../stitches/catalog';
 import { base64ToBytes, bytesToBase64 } from '../util/base64';
+import { isRepresentableDateTime } from '../util/dateTime';
 import type { ChartDocument, ImportBackupResult } from './database';
 
 interface BackupDocument extends Omit<ChartDocument, 'cells'> { cells: string }
@@ -228,8 +229,9 @@ export function decodeBackup(data: Uint8Array): ImportBackupResult & { blocks: P
       id: crypto.randomUUID(), name: `${item.name}（復元）`, cells: bytes.buffer,
       // 一覧の順序のため更新日時だけ元の値を保つ。作成日時は復元時刻にし、
       // 復元した直後に「まだバックアップしていません」の勧めが出ないようにする。
+      // 日時として表せない更新日時は、そのまま保存すると一覧の描画で例外になるので復元時刻にする。
       createdAt: now,
-      updatedAt: typeof item.updatedAt === 'number' && Number.isFinite(item.updatedAt) ? item.updatedAt : now,
+      updatedAt: isRepresentableDateTime(item.updatedAt) ? item.updatedAt : now,
     };
   });
   const restoredBlocks = blocks.map((block) => restoreBlock(block, now));

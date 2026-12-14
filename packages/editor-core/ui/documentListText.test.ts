@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { DOCUMENT_ACTION_LABELS, documentAccessibleName, documentActionName, formatUpdatedAt, msUntilNextDay } from './documentListText';
+import { MAX_DATE_TIME } from '../util/dateTime';
+import {
+  DOCUMENT_ACTION_LABELS, UNKNOWN_UPDATED_AT_TEXT, documentAccessibleName, documentActionName, formatUpdatedAt, msUntilNextDay,
+  updatedAtDateTime,
+} from './documentListText';
 
 // 端末の時刻で書くので、期待値も端末の時刻で組み立てる。
 const at = (year: number, month: number, day: number, hours = 0, minutes = 0) => new Date(year, month - 1, day, hours, minutes).getTime();
@@ -28,12 +32,45 @@ describe('formatUpdatedAt', () => {
   it('treats the last day of the previous year as yesterday on New Year’s Day', () => {
     expect(formatUpdatedAt(at(2026, 12, 31, 22, 0), at(2027, 1, 1, 8, 0))).toBe('昨日 22:00');
   });
+
+  it('shows a neutral text instead of throwing for values Date cannot represent', () => {
+    for (const time of [MAX_DATE_TIME + 1, -MAX_DATE_TIME - 1, Number.MAX_VALUE, -Number.MAX_VALUE, NaN, Infinity]) {
+      expect(() => formatUpdatedAt(time, now)).not.toThrow();
+      expect(formatUpdatedAt(time, now)).toBe(UNKNOWN_UPDATED_AT_TEXT);
+    }
+  });
+
+  it('keeps the boundaries of the Date range', () => {
+    expect(() => formatUpdatedAt(MAX_DATE_TIME, now)).not.toThrow();
+    expect(() => formatUpdatedAt(-MAX_DATE_TIME, now)).not.toThrow();
+    expect(formatUpdatedAt(MAX_DATE_TIME, now)).not.toBe(UNKNOWN_UPDATED_AT_TEXT);
+    expect(formatUpdatedAt(-MAX_DATE_TIME, now)).not.toBe(UNKNOWN_UPDATED_AT_TEXT);
+  });
+});
+
+describe('updatedAtDateTime', () => {
+  it('returns the ISO string for representable values, including zero and the boundaries', () => {
+    expect(updatedAtDateTime(0)).toBe('1970-01-01T00:00:00.000Z');
+    expect(updatedAtDateTime(MAX_DATE_TIME)).toBe(new Date(MAX_DATE_TIME).toISOString());
+    expect(updatedAtDateTime(-MAX_DATE_TIME)).toBe(new Date(-MAX_DATE_TIME).toISOString());
+  });
+
+  it('omits the attribute for values Date cannot represent', () => {
+    for (const time of [MAX_DATE_TIME + 1, -MAX_DATE_TIME - 1, Number.MAX_VALUE, -Number.MAX_VALUE, NaN, Infinity]) {
+      expect(updatedAtDateTime(time)).toBeUndefined();
+    }
+  });
 });
 
 describe('documentAccessibleName', () => {
   it('starts with the chart name and reads the size and the update time', () => {
     expect(documentAccessibleName({ name: 'ケーブル模様', rows: 40, cols: 30, updatedAt: at(2026, 10, 7, 9, 0) }, now))
       .toBe('ケーブル模様、40段×30目、更新 今日 9:00');
+  });
+
+  it('uses the neutral update text for values Date cannot represent', () => {
+    expect(documentAccessibleName({ name: 'ケーブル模様', rows: 40, cols: 30, updatedAt: Number.MAX_VALUE }, now))
+      .toBe(`ケーブル模様、40段×30目、更新 ${UNKNOWN_UPDATED_AT_TEXT}`);
   });
 });
 

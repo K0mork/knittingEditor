@@ -3,6 +3,7 @@ import { ThumbnailCache, thumbnailSize } from '../model/thumbnail';
 import type { ChartDocument } from '../storage/database';
 import {
   DOCUMENT_ACTION_LABELS, deleteSelectedLabel, documentAccessibleName, documentActionName, documentSelectName, formatUpdatedAt, msUntilNextDay,
+  updatedAtDateTime,
 } from './documentListText';
 
 /** 一覧を閉じて開き直しても作り直さないよう、縮小画像はモジュールで1つの置き場に覚える。 */
@@ -94,6 +95,8 @@ export function DocumentList({ documents, activeId, onOpen, onRename, onDuplicat
   return <>
     <ul className="document-list">{documents.map((document) => {
       const active = document.id === activeId;
+      // 端末に保存済みの値が日時として表せなくても、描画を止めずに属性だけを省く。
+      const dateTime = updatedAtDateTime(document.updatedAt);
       return <li className={active ? 'document active' : 'document'} key={document.id}>
         <label className="document-select">
           <input type="checkbox" aria-label={documentSelectName(document.name)} checked={selectedIds.has(document.id)} onChange={() => toggle(document.id)} />
@@ -103,7 +106,7 @@ export function DocumentList({ documents, activeId, onOpen, onRename, onDuplicat
           <span className="document-text">
             <span className="document-name">{document.name}</span>
             <small>{document.rows}段×{document.cols}目</small>
-            <small><time dateTime={new Date(document.updatedAt).toISOString()}>更新 {formatUpdatedAt(document.updatedAt, now)}</time></small>
+            <small><time dateTime={dateTime}>更新 {formatUpdatedAt(document.updatedAt, now)}</time></small>
           </span>
         </button>
         <div className="document-actions">
