@@ -39,6 +39,11 @@ describe('backupReminderKind', () => {
     expect(backupReminderKind(input({ createdAt: now - 7 * DAY, changedBeforeOpen: true }))).toBe('never');
   });
 
+  it('treats an unrepresentable backup date as never backed up', () => {
+    const old = input({ lastBackupAt: Number.MAX_VALUE, createdAt: now - 7 * DAY, changedBeforeOpen: true });
+    expect(backupReminderKind(old)).toBe('never');
+  });
+
   it('waits until the snooze ends', () => {
     const due = input({ lastBackupAt: now - 30 * DAY, changedBeforeOpen: true });
     expect(backupReminderKind({ ...due, snoozedUntil: now + 1 })).toBeUndefined();
@@ -55,6 +60,13 @@ describe('backup texts', () => {
   it('describes the backup status of the open chart', () => {
     expect(backupStatusText(undefined)).toBe('この編み図はまだバックアップしていません。');
     expect(backupStatusText(now)).toBe('この編み図の最後のバックアップ：2026年10月6日 14:05');
+  });
+
+  it('shows an unrepresentable backup date as no record instead of NaN', () => {
+    // 修正前の版が保存した値が画面まで届いても、Invalid Dateの年・月・日を出さない。
+    expect(formatBackupDateTime(Number.MAX_VALUE)).toBe('日時不明');
+    expect(backupStatusText(Number.MAX_VALUE)).toBe('この編み図はまだバックアップしていません。');
+    expect(backupReminderText('changed', Number.MAX_VALUE)).toBe('この編み図はまだバックアップしていません。');
   });
 
   it('keeps the reminder short', () => {

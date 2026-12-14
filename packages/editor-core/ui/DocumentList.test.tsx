@@ -1,9 +1,10 @@
+import 'fake-indexeddb/auto';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { packCell } from '../model/Board';
 import { STITCH_BY_KEY } from '../stitches/catalog';
-import type { ChartDocument } from '../storage/database';
+import { createDocument, listDocuments, type ChartDocument } from '../storage/database';
 import { DocumentList, type DocumentListProps } from './DocumentList';
 
 declare global {
@@ -80,6 +81,32 @@ describe('DocumentList', () => {
 
     render({ documents: [chart('a', 'ケーブル', 2, [packCell(knit, 0x00_00ff), 0, 0, 0])] });
     expect(drawn.filter((entry) => entry.canvas === canvas).at(-1)!.data.slice(0, 4)).toEqual([0, 0, 255, 255]);
+  });
+
+  it('renders a chart stored with an update date Date cannot represent, after a reload', async () => {
+    // 修正前の復元などが保存した値をDBへ直接置き、再読み込みで`listDocuments`が返す状態を模す。
+    const created = await createDocument('保存済み', 1, 1);
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open('knitting-editor-v2', 1);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const transaction = db.transaction('documents', 'readwrite');
+        transaction.objectStore('documents').put({ ...created, name: '壊れた日時', updatedAt: Number.MAX_VALUE });
+        transaction.oncomplete = () => resolve();
+        transaction.onerror = () => reject(transaction.error);
+      });
+    } finally { db.close(); }
+    const stored = (await listDocuments()).find((item) => item.id === created.id)!;
+    expect(stored.updatedAt).toBe(Number.MAX_VALUE);
+
+    expect(() => render({ documents: [stored] })).not.toThrow();
+    const time = container!.querySelector('time')!;
+    expect(time.hasAttribute('datetime')).toBe(false);
+    expect(time.textContent).toBe('更新 日時不明');
+    expect(container!.querySelector('.document-open')!.getAttribute('aria-label')).toBe('壊れた日時、1段×1目、更新 日時不明');
   });
 
   it('rewrites today as yesterday when the date changes while the list is open', () => {

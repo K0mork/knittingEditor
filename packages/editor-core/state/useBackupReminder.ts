@@ -161,12 +161,14 @@ export function useBackupReminder(activeDocument: ChartDocument | undefined, sav
 
   const recordExport = useCallback(async (documentIds?: string[], at = Date.now(), isCurrent: () => boolean = () => true) => {
     // 書き出したファイルはもう利用者の手元にあるので、記録に失敗しても書き出しの失敗とはしない。
-    try { await recordBackup(documentIds, at); } catch { return; }
+    // 記録した日時は、範囲外の`at`を現在時刻へ直した後の値になる。画面にはその値を出す。
+    let recordedAt: number;
+    try { recordedAt = await recordBackup(documentIds, at); } catch { return; }
     const currentId = activeDocumentRef.current?.id;
     if (!isCurrent() || !currentId || (documentIds && !documentIds.includes(currentId))) return;
-    setOpened({ documentId: currentId, lastBackupAt: at, changedBeforeOpen: false });
+    setOpened({ documentId: currentId, lastBackupAt: recordedAt, changedBeforeOpen: false });
     resetEdits();
-    setCheckedAt(at);
+    setCheckedAt(recordedAt);
   }, [resetEdits]);
 
   const snooze = useCallback(() => {

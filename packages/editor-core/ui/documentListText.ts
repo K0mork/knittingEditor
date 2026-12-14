@@ -8,7 +8,12 @@
  * - それより前: 「2025年10月6日 14:05」
  */
 
+import { isRepresentableDateTime } from '../util/dateTime';
+
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** 日時として表せない保存値の代わりに出す文言。 */
+export const UNKNOWN_UPDATED_AT_TEXT = '日時不明';
 
 function pad(value: number): string {
   return String(value).padStart(2, '0');
@@ -19,6 +24,8 @@ function startOfDay(date: Date): number {
 }
 
 export function formatUpdatedAt(time: number, now: number = Date.now()): string {
+  // 修正前の復元や、日時を検証しない版が保存した値でも一覧を描けるようにする。
+  if (!isRepresentableDateTime(time)) return UNKNOWN_UPDATED_AT_TEXT;
   const date = new Date(time);
   const today = new Date(now);
   const clock = `${date.getHours()}:${pad(date.getMinutes())}`;
@@ -29,6 +36,14 @@ export function formatUpdatedAt(time: number, now: number = Date.now()): string 
   if (dayStart === startOfDay(new Date(todayStart - DAY_MS / 2))) return `昨日 ${clock}`;
   if (date.getFullYear() === today.getFullYear()) return `${date.getMonth() + 1}月${date.getDate()}日 ${clock}`;
   return `${date.getFullYear()}年${date.getMonth() + 1}月${date.getDate()}日 ${clock}`;
+}
+
+/**
+ * `<time>`の`dateTime`属性に出すISO文字列。日時として表せない値では属性を出さず、
+ * `undefined`にする（Reactは属性を省く）。
+ */
+export function updatedAtDateTime(time: number): string | undefined {
+  return isRepresentableDateTime(time) ? new Date(time).toISOString() : undefined;
 }
 
 /**
