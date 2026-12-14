@@ -91,13 +91,13 @@ export default function App() {
   navigateToGuideRef.current = navigateToGuide;
   const openGuide = useCallback((event: React.MouseEvent<HTMLAnchorElement>) => {
     event.preventDefault();
-    void navigateToGuide(event.currentTarget.href);
+    void navigateToGuide(event.currentTarget.href, '使い方');
   }, [navigateToGuide]);
 
   // メニューバーとキーボードショートカットの操作。購読は一度だけにし、最新の操作をrefで参照する。
   const commands = nativeCommandHandlers(editor, {
     requestRestore: () => { if (!requestNativeBackupOpen()) editor.fileInputRef.current?.click(); },
-    openGuide: () => navigateToGuide(new URL('/guide/', window.location.href).href),
+    openGuide: () => navigateToGuide(new URL('/guide/', window.location.href).href, '使い方'),
   });
   const commandsRef = useRef(commands);
   commandsRef.current = commands;
@@ -122,7 +122,7 @@ export default function App() {
       // 写真への追加を拒否されたときなど、使い方ページに詳しいやり方がある案内には、その節を開くボタンを添える（#208）。
       notifyRef.current(message, {
         label: 'やり方を見る',
-        run: () => { void navigateToGuideRef.current(new URL(`/guide/#${guideSection}`, window.location.href).href); },
+        run: () => { void navigateToGuideRef.current(new URL(`/guide/#${guideSection}`, window.location.href).href, '使い方'); },
       });
     });
     const removeZoomListener = listenNativeZoom(({ factor, x, y }) => {
