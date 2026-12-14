@@ -279,8 +279,11 @@ export async function getLastBackupAt(documentId: string): Promise<number | unde
 /**
  * `.knit`へ書き出した編み図の日時を記録する。`documentIds`を省くと、今ある全編み図を記録する。
  * 全データの書き出しでも1回の書き込みで済むよう、1つのトランザクションにまとめる。
+ *
+ * 実際に保存した日時を返す。日時として表せない`at`は現在時刻に置き換えるので、
+ * 呼び出し側はこの戻り値を最後のバックアップ日時として使う。
  */
-export async function recordBackup(documentIds: string[] | undefined, at: number): Promise<void> {
+export async function recordBackup(documentIds: string[] | undefined, at: number): Promise<number> {
   const db = await database();
   const transaction = db.transaction(['documents', 'settings'], 'readwrite');
   // 書き出しの記録にも日時として表せない値を保存しない。書き出した直後の記録なので現在時刻にする。
@@ -289,6 +292,7 @@ export async function recordBackup(documentIds: string[] | undefined, at: number
     const ids = documentIds ?? await transaction.objectStore('documents').getAllKeys();
     for (const id of ids) await transaction.objectStore('settings').put({ key: lastBackupKey(id), value: recordedAt });
   });
+  return recordedAt;
 }
 
 export async function initializeStorage(): Promise<{ documents: ChartDocument[]; activeId: string }> {

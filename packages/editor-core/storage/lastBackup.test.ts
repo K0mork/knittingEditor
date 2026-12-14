@@ -51,11 +51,11 @@ describe('last backup dates', () => {
 
   it('records one chart or every chart', async () => {
     const other = await createDocument('もう一つの編み図');
-    await recordBackup([LEGACY_ID], 1_800_000_000_000);
+    expect(await recordBackup([LEGACY_ID], 1_800_000_000_000)).toBe(1_800_000_000_000);
     expect(await getLastBackupAt(LEGACY_ID)).toBe(1_800_000_000_000);
     expect(await getLastBackupAt(other.id)).toBeUndefined();
 
-    await recordBackup(undefined, 1_800_000_500_000);
+    expect(await recordBackup(undefined, 1_800_000_500_000)).toBe(1_800_000_500_000);
     expect(await getLastBackupAt(LEGACY_ID)).toBe(1_800_000_500_000);
     expect(await getLastBackupAt(other.id)).toBe(1_800_000_500_000);
   });
@@ -97,11 +97,12 @@ describe('last backup dates', () => {
     expect(await getLastBackupAt(document.id)).toBeUndefined();
   });
 
-  it('records the current time instead of a date outside the Date range', async () => {
+  it('records the current time and returns it instead of a date outside the Date range', async () => {
     const document = await createDocument('範囲外の記録を作らない');
     const clock = vi.spyOn(Date, 'now').mockReturnValue(1_900_000_000_000);
     try {
-      await recordBackup([document.id], Number.MAX_VALUE);
+      // 画面が記録した日時をそのまま出せるよう、保存した値と同じ値を返す。
+      expect(await recordBackup([document.id], Number.MAX_VALUE)).toBe(1_900_000_000_000);
       expect(await getLastBackupAt(document.id)).toBe(1_900_000_000_000);
     } finally { clock.mockRestore(); }
   });

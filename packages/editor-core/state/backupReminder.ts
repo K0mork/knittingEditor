@@ -9,6 +9,8 @@
  *   またはこの画面で`BACKUP_REMINDER_EDIT_THRESHOLD`回以上編集した。
  */
 
+import { isRepresentableDateTime } from '../util/dateTime';
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** 長く書き出していないとみなす期間。SafariはWebサイトのデータを7日使わないと消すことがある。 */
@@ -40,10 +42,12 @@ export type BackupReminderKind = 'never' | 'changed';
 export function backupReminderKind(input: BackupReminderInput): BackupReminderKind | undefined {
   if (!input.changedBeforeOpen && input.edits === 0) return undefined;
   if (input.snoozedUntil !== undefined && input.now < input.snoozedUntil) return undefined;
-  const since = input.lastBackupAt ?? input.createdAt;
+  // 日時として表せない記録は、読み出し時と同じく「まだ書き出していない」ものとして扱う。
+  const lastBackupAt = isRepresentableDateTime(input.lastBackupAt) ? input.lastBackupAt : undefined;
+  const since = lastBackupAt ?? input.createdAt;
   const stale = input.now - since >= BACKUP_REMINDER_STALE_MS;
   if (!stale && input.edits < BACKUP_REMINDER_EDIT_THRESHOLD) return undefined;
-  return input.lastBackupAt === undefined ? 'never' : 'changed';
+  return lastBackupAt === undefined ? 'never' : 'changed';
 }
 
 function pad(value: number): string {
@@ -52,20 +56,22 @@ function pad(value: number): string {
 
 /** 端末の時刻で「2026年10月6日 14:05」の形にする。 */
 export function formatBackupDateTime(time: number): string {
+  // 範囲外の値はInvalid Dateになり、年・月・日がNaNと表示されてしまう。
+  if (!isRepresentableDateTime(time)) return '日時不明';
   const date = new Date(time);
   return `${date.getFullYear()}年${date.getMonth() + 1}月${date.getDate()}日 ${date.getHours()}:${pad(date.getMinutes())}`;
 }
 
 /** 出力パネルのバックアップ欄に出す、開いている編み図の書き出し状況。 */
 export function backupStatusText(lastBackupAt: number | undefined): string {
-  return lastBackupAt === undefined
-    ? 'この編み図はまだバックアップしていません。'
-    : `この編み図の最後のバックアップ：${formatBackupDateTime(lastBackupAt)}`;
+  return isRepresentableDateTime(lastBackupAt)
+    ? `この編み図の最後のバックアップ：${formatBackupDateTime(lastBackupAt)}`
+    : 'この編み図はまだバックアップしていません。';
 }
 
 /** 勧めの文言。狭い画面でも1〜2行に収まる長さにし、理由は出力パネルの案内文に任せる。 */
 export function backupReminderText(kind: BackupReminderKind, lastBackupAt: number | undefined): string {
-  if (kind === 'never' || lastBackupAt === undefined) return 'この編み図はまだバックアップしていません。';
+  if (kind === 'never' || !isRepresentableDateTime(lastBackupAt)) return 'この編み図はまだバックアップしていません。';
   const date = new Date(lastBackupAt);
   return `${date.getMonth() + 1}月${date.getDate()}日のバックアップの後に変更があります。`;
 }
