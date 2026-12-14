@@ -9,5 +9,7 @@
   - `npm test` 成功（97ファイル、1237テスト）。
   - `npx vitest run packages/editor-core/util/dateTime.test.ts packages/editor-core/storage/restoreDates.test.ts packages/editor-core/storage/lastBackup.test.ts packages/editor-core/storage/storageConflicts.test.ts packages/editor-core/ui/documentListText.test.ts packages/editor-core/ui/DocumentList.test.tsx` 成功（6ファイル、46テスト）。
   - `npm run build` 成功、`npm run check:dist` 成功（`dist verified: 3282.1 KiB`）。
-  - `npx playwright test --list tests/e2e/restore-invalid-updated-at.spec.ts` 成功（3プロジェクト、3テスト）。ブラウザを起動するPlaywright E2Eはこの環境では実行できず、リードが実行する。
+  - `npx playwright test tests/e2e/restore-invalid-updated-at.spec.ts` 成功（3プロジェクト、3テスト）。
+  - `npm run test:e2e` 成功（514 passed、8 skipped）。
+  - iOS Simulatorでは手元で確かめていない。共有コードの変更なので、マージ後のFull iOS validationで確かめる。
 - デプロイ影響: マージ後にPagesへ配信される。iOSアプリは共有コードの変更を次回のリリースで取り込む。復元後に一覧が開けること、既存の範囲外データがある端末で一覧が表示され、保存または改名後に更新日時が戻ることを確認する。
