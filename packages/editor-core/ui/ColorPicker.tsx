@@ -26,6 +26,7 @@ export function ColorPicker({ board, revision, selectedColor, onSelect, onChange
   const pickerRef = useModalFocus<HTMLElement>(onClose, '.color-picker-heading button');
   const { keyboard } = useInputEnvironment();
   // 開いている間だけ数え、なぞり描きのたびには数えない。開いている間に盤面が変わったときだけ数え直す。
+  // oxlint-disable-next-line react/exhaustive-deps -- revisionは盤面を直接書き換える編集のあとに使用色を数え直す入力。#411で見直す
   const summary = useMemo(() => collectUsedColors(board.cells), [board, revision]);
   const hidden = summary.total - summary.colors.length;
   const selected = selectedColor.toLowerCase();

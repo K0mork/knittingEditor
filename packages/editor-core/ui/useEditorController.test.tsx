@@ -11,7 +11,6 @@ import { encodeBackup } from '../storage/backupCodec';
 import * as database from '../storage/database';
 import { useEditorController, type EditorController } from './useEditorController';
 
-// eslint-disable-next-line no-var
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean | undefined; }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
