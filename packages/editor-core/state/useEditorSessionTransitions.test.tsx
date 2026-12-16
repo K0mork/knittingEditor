@@ -138,3 +138,23 @@ it('builds independent active and backup snapshots with the same live content', 
     expect(view.editor.session.board!.valueAt(0, 0)).not.toBe(0);
   } finally { await view.unmount(); }
 });
+
+it('keeps the stored update date in the backup snapshot unless the chart has unsaved edits', async () => {
+  const view = await renderEditor();
+  try {
+    const clock = vi.spyOn(Date, 'now');
+    const later = view.source.updatedAt + 60_000;
+    clock.mockReturnValue(later);
+    // 開いただけの編み図は保存済みの更新日時のまま書き出す。今の時刻にすると復元先の一覧で先頭へ移る（#537）。
+    expect(view.editor.session.backupSnapshot()!.updatedAt).toBe(view.source.updatedAt);
+    await act(async () => {
+      view.editor.session.board!.place(0, 0, 'knit', '#123456');
+      view.editor.session.changed();
+    });
+    expect(view.editor.session.backupSnapshot()!.updatedAt).toBe(later);
+    await act(async () => { expect(await view.editor.session.saveNow()).toBe('saved'); });
+    const saved = view.editor.session.activeDocument!;
+    clock.mockReturnValue(later + 60_000);
+    expect(view.editor.session.backupSnapshot()!.updatedAt).toBe(saved.updatedAt);
+  } finally { await view.unmount(); }
+});

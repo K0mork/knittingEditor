@@ -59,7 +59,11 @@ export interface EditorSession {
   saveFailed: boolean;
   /** 開いている編み図と編集の世代。書き出し中に盤面が変わったかを比べるのに使う。 */
   backupGeneration: () => string;
-  /** 保存の成否によらず、開いている編み図の今の盤面を写した記録を返す。`updatedAt`は写した時刻。 */
+  /**
+   * 保存の成否によらず、開いている編み図の今の盤面を写した記録を返す。`updatedAt`は、未保存の変更が
+   * あれば写した時刻、無ければ保存済みの更新日時のまま。開いただけの編み図を書き出しても、復元先の
+   * 一覧で先頭へ移らないようにする。書き出しを記録する日時には使わない。
+   */
   backupSnapshot: () => ChartDocument | undefined;
   /**
    * 書き出した世代の日時を記録する直前に呼ぶ。世代が変わっていれば`undefined`を返す。
@@ -355,7 +359,8 @@ export function useEditorSession(options: EditorSessionOptions): EditorSession {
 
   const backupSnapshot = useCallback((): ChartDocument | undefined => {
     const snapshot = activeSnapshot();
-    return snapshot && { ...snapshot, updatedAt: Date.now() };
+    if (!snapshot || !dirtyRef.current) return snapshot;
+    return { ...snapshot, updatedAt: Date.now() };
   }, [activeSnapshot]);
 
   const markBackupExported = useCallback((generation: string) => {

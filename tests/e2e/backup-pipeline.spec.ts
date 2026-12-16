@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { gunzipSync } from 'node:zlib';
-import { downloadInsteadOfShare, expect, stubShareSheet, test } from './fixtures';
+import { delayAutosave, expectAutosaveDelayed, expectAutosaved, releaseAutosave } from './board-helpers';
+import { downloadInsteadOfShare, expect, stubShareSheet, test, type Page } from './fixtures';
 
 test.beforeEach(async ({ page }) => {
   await downloadInsteadOfShare(page);
@@ -136,4 +137,124 @@ test('keeps the board unchanged while the iPhone share dialog is open, then reco
   await expect(dialog).toBeHidden();
   expect(await shareSheet.sharedNames()).toEqual(['新しい編み図.knit']);
   await expect(page.locator('#app-drawer')).toContainText(/この編み図の最後のバックアップ：\d{4}年\d{1,2}月\d{1,2}日/);
+});
+
+const DAY = 24 * 60 * 60 * 1000;
+
+interface StoredChart { id: string; name: string; updatedAt: number }
+
+/**
+ * 端末内の編み図と設定を消して読み込み直す。`charts`を渡すとその編み図だけを入れ、`activeId`を開く。
+ * 渡さなければ、何も保存していない別の端末と同じ状態から始まる。
+ */
+async function replaceStorage(page: Page, charts: StoredChart[] = [], activeId?: string) {
+  await page.evaluate(async ([items, active]) => {
+    const request = indexedDB.open('knitting-editor-v2');
+    const db = await new Promise<IDBDatabase>((resolve) => { request.onsuccess = () => resolve(request.result); });
+    const transaction = db.transaction(['documents', 'settings'], 'readwrite');
+    transaction.objectStore('documents').clear();
+    transaction.objectStore('settings').clear();
+    for (const item of items) transaction.objectStore('documents').put({
+      ...item, rows: 20, cols: 20, cells: new Uint32Array(400).buffer, createdAt: item.updatedAt,
+    });
+    if (active) transaction.objectStore('settings').put({ key: 'activeDocumentId', value: active });
+    await new Promise<void>((resolve, reject) => { transaction.oncomplete = () => resolve(); transaction.onabort = () => reject(transaction.error); });
+    db.close();
+  }, [charts, activeId] as const);
+  await page.reload();
+  await expect(page.getByLabel('編み図編集盤面')).toBeVisible();
+}
+
+async function storedCharts(page: Page) {
+  return page.evaluate(async () => {
+    const request = indexedDB.open('knitting-editor-v2');
+    const db = await new Promise<IDBDatabase>((resolve) => { request.onsuccess = () => resolve(request.result); });
+    const get = db.transaction('documents').objectStore('documents').getAll();
+    const documents = await new Promise<StoredChart[]>((resolve) => { get.onsuccess = () => resolve(get.result); });
+    db.close();
+    return documents.map(({ name, updatedAt }) => ({ name, updatedAt }));
+  });
+}
+
+/** 10日前に更新した「前の編み図」と9日前に更新した「後の編み図」だけを入れ、古い「前の編み図」を開く。 */
+async function openOlderOfTwoCharts(page: Page) {
+  const now = Date.now();
+  const older = { id: 'older-chart', name: '前の編み図', updatedAt: now - 10 * DAY };
+  const newer = { id: 'newer-chart', name: '後の編み図', updatedAt: now - 9 * DAY };
+  await replaceStorage(page, [older, newer], older.id);
+  await expect(page.locator('.app-document-name')).toContainText(older.name);
+  return { older, newer };
+}
+
+async function exportAllData(page: Page) {
+  await page.getByRole('button', { name: '出力', exact: true }).click();
+  const download = page.waitForEvent('download');
+  await page.locator('#app-drawer').getByRole('button', { name: '全データを書き出す', exact: true }).click();
+  const path = (await (await download).path())!;
+  const payload = JSON.parse(gunzipSync(await readFile(path)).toString()) as { documents: Array<StoredChart & { cells: string }> };
+  return { path, documents: new Map(payload.documents.map((item) => [item.name, item])) };
+}
+
+/** 別の端末で全データを復元し、一覧の順序と端末内の更新日時を返す。 */
+async function restoreOnAnotherDevice(page: Page, path: string) {
+  await replaceStorage(page);
+  await page.locator('input[type=file]').setInputFiles(path);
+  await expect(page.getByText('2件の編み図を復元しました', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '編み図', exact: true }).click();
+  return { names: page.locator('.document-name'), stored: await storedCharts(page) };
+}
+
+async function expectBackedUpToday(page: Page) {
+  const today = await page.evaluate(() => { const date = new Date(); return `${date.getFullYear()}年${date.getMonth() + 1}月${date.getDate()}日`; });
+  await page.getByRole('button', { name: '出力', exact: true }).click();
+  await expect(page.locator('#app-drawer')).toContainText(`この編み図の最後のバックアップ：${today}`);
+  await page.locator('#app-drawer').getByRole('button', { name: '閉じる' }).click();
+  await expect(page.getByRole('region', { name: 'バックアップのおすすめ' })).toHaveCount(0);
+}
+
+test('keeps the update date and order of the unedited open chart from an all-data export to a restore', async ({ page }) => {
+  const { older, newer } = await openOlderOfTwoCharts(page);
+  const { path, documents } = await exportAllData(page);
+  // 開いているだけの編み図は、書き出しでも保存済みの更新日時のまま。
+  expect(documents.get(older.name)?.updatedAt).toBe(older.updatedAt);
+  expect(documents.get(newer.name)?.updatedAt).toBe(newer.updatedAt);
+  // 書き出しの記録は今日の日時。古い更新日時で記録すると、新しい方の編み図に勧めが出直す。
+  await page.locator('#app-drawer').getByRole('button', { name: '閉じる' }).click();
+  await expectBackedUpToday(page);
+  await page.getByRole('button', { name: '編み図', exact: true }).click();
+  await page.locator('.document').filter({ hasText: newer.name }).locator('.document-open').click();
+  await expect(page.locator('.app-document-name')).toContainText(newer.name);
+  await expectBackedUpToday(page);
+
+  const restored = await restoreOnAnotherDevice(page, path);
+  await expect(restored.names).toHaveText(['新しい編み図', `${newer.name}（復元）`, `${older.name}（復元）`]);
+  expect(restored.stored).toEqual(expect.arrayContaining([
+    { name: `${older.name}（復元）`, updatedAt: older.updatedAt },
+    { name: `${newer.name}（復元）`, updatedAt: newer.updatedAt },
+  ]));
+});
+
+test('exports unsaved edits of the open chart as its newest update and restores them first', async ({ page }) => {
+  const { older, newer } = await openOlderOfTwoCharts(page);
+  await delayAutosave(page);
+  const box = (await page.getByLabel('編み図編集盤面').boundingBox())!;
+  await page.mouse.click(box.x + 75, box.y + 75);
+  await expect(page.getByLabel('編み図編集盤面')).toHaveAttribute('aria-label', /記号1個/);
+  const exportedAt = Date.now();
+  const { path, documents } = await exportAllData(page);
+  await expectAutosaveDelayed(page);
+  // 未保存の編集は書き出した時点の更新として退避する。
+  const edited = documents.get(older.name)!;
+  expect(edited.updatedAt).toBeGreaterThanOrEqual(exportedAt);
+  expect(Buffer.from(edited.cells, 'base64').some((value) => value !== 0)).toBe(true);
+  expect(documents.get(newer.name)?.updatedAt).toBe(newer.updatedAt);
+  await releaseAutosave(page);
+  await expectAutosaved(page);
+
+  const restored = await restoreOnAnotherDevice(page, path);
+  await expect(restored.names).toHaveText(['新しい編み図', `${older.name}（復元）`, `${newer.name}（復元）`]);
+  expect(restored.stored).toEqual(expect.arrayContaining([
+    { name: `${older.name}（復元）`, updatedAt: edited.updatedAt },
+    { name: `${newer.name}（復元）`, updatedAt: newer.updatedAt },
+  ]));
 });
