@@ -435,7 +435,8 @@ export function useEditorController(options: EditorControllerOptions) {
       const snapshot = session.backupSnapshot();
       if (!snapshot) return;
       const generation = session.backupGeneration();
-      const at = snapshot.updatedAt;
+      // 書き出しの記録は今の時刻にする。編み図の更新日時は、未編集なら保存済みの古い値のままなので使わない。
+      const at = Date.now();
       let exportedIds: string[] = [];
       const blob = await exportBackup(all ? undefined : [snapshot.id], snapshot, (ids) => { exportedIds = ids; });
       const { saved } = await platform.saveFile(blob, all ? 'knitting-editor-backup.knit' : `${activeDocument.name}.knit`);
