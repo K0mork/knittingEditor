@@ -129,9 +129,11 @@ export function useEditorController(options: EditorControllerOptions) {
     board, activeDocument, changed: markChanged, commitEdit, saveNow, switchDocument: switchSessionDocument,
     refreshDocuments, refreshBlocks, applyActiveDocumentName,
   } = session;
+  const { undo: sessionUndo, redo: sessionRedo } = session;
   useEffect(() => {
     if (board && activeDocument) metric((tracker) => tracker.open(activeDocument.id, board, session.backgroundColor));
     // 同じ盤面の編集や背景色変更では基準を開き直さない。
+    // oxlint-disable-next-line react/exhaustive-deps -- activeDocumentの同一性や背景色では開き直さず、activeDocument?.idとboardで判定する。#411で見直す
   }, [board, activeDocument?.id, metric]);
   useEffect(() => {
     if (!trackerRef.current) return;
@@ -179,14 +181,14 @@ export function useEditorController(options: EditorControllerOptions) {
   }, [analytics, markChanged, commitEdit, countEdit, board, metric]);
 
   const stepHistory = useCallback((direction: 'undo' | 'redo') => {
-    const moved = direction === 'undo' ? session.undo() : session.redo();
+    const moved = direction === 'undo' ? sessionUndo() : sessionRedo();
     if (!moved) return;
     if (board) metric((tracker) => tracker.historyStep(board));
     countEdit();
     // 寸法が戻ると選択範囲が盤面の外を指しうるので、選択は解除する。
     setSelection(undefined);
     notify(direction === 'undo' ? '元に戻しました' : 'やり直しました');
-  }, [session.undo, session.redo, notify, countEdit, board, metric]);
+  }, [sessionUndo, sessionRedo, notify, countEdit, board, metric]);
   const undo = useCallback(() => stepHistory('undo'), [stepHistory]);
   const redo = useCallback(() => stepHistory('redo'), [stepHistory]);
   useHistoryShortcuts({ onUndo: undo, onRedo: redo });

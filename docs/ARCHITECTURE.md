@@ -44,8 +44,8 @@
 `.github/workflows/ci.yml`は変更範囲を判定し、必要なジョブだけを実行する。
 
 - `changes`: 変更範囲を判定する。判定できないときはWeb・iOS Web・Simulatorのすべてをtrueにして通す。Simulatorの要否は`ios_native`で分ける。
-- `web`: `npm run typecheck`、`npm test`、`npm run build`、`npm run check:dist`、`npm run test:e2e`を実行する。`npm test`は`packages/**`、`src/**`、`scripts/**`のテストを対象とし、Playwrightは`chromium-mobile`・`webkit-mobile`・`chromium-desktop`で実行する。
-- `ios_web`: `ios/Web`の型検査とVitestを実行する。共通コード、iOS、ワークフローの変更で走る。
+- `web`: `npm run typecheck`、`npm run lint`、`npm test`、`npm run build`、`npm run check:dist`、`npm run test:e2e`を実行する。`npm test`は`packages/**`、`src/**`、`scripts/**`のテストを対象とし、Playwrightは`chromium-mobile`・`webkit-mobile`・`chromium-desktop`で実行する。
+- `ios_web`: `ios/Web`の型検査とVitest、ルートからの`npm run lint`を実行する。共通コード、iOS、ワークフローの変更で走る。
 - `ios`: `ios/`または`.github/workflows/`の変更があるときだけ、iPhone 17で、`ios/project.yml`から得たすべての`bundle.unit-test`ターゲット、`ios/UITests/pr-smoke-ui-tests.txt`のUIスモークテスト、Debugオフラインbundle検査を実行する。共通コードだけの変更は、マージ後のFull iOS validationで確かめる。
 - `app_store_docs`: 変更範囲によらず常に実行し、App Store提出文書とPR UIスモーク一覧を検査する。
 - `ci-gate`: `changes`、`app_store_docs`、変更範囲に応じた`web`・`ios_web`・`ios`の結果を検査する。`ios_web`は共通コード・iOS・ワークフローの変更、`ios`は`ios/`またはワークフローの変更のときに必須とする。必要なジョブのskip・失敗・キャンセルも失敗として扱う。

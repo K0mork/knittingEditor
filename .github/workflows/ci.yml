@@ -83,7 +83,7 @@ jobs:
                   ios=true
                   ios_native=true
                   ;;
-                packages/*|.node-version|package.json|package-lock.json|vite.config.ts|vite.shared.ts|scripts/third-party-notices.mjs|tsconfig*.json|playwright.config.ts)
+                packages/*|.node-version|.oxlintrc.json|package.json|package-lock.json|vite.config.ts|vite.shared.ts|scripts/third-party-notices.mjs|tsconfig*.json|playwright.config.ts)
                   web=true
                   ios=true
                   ;;
@@ -141,6 +141,7 @@ jobs:
       - name: Install Playwright browsers
         run: npx playwright install --with-deps chromium webkit
       - run: npm run typecheck
+      - run: npm run lint
       - run: npm test
       - run: npm run build
       - run: npm run check:dist
@@ -185,7 +186,7 @@ jobs:
       - name: Check the App Store documents
         run: ios/scripts/check-app-store-docs.sh
 
-  # 中身は型検査とVitestだけで、XcodeもSimulatorも使わない。macOSランナーは同時に
+  # 中身は型検査とlintとVitestだけで、XcodeもSimulatorも使わない。macOSランナーは同時に
   # 動かせる数が少ないので、ここで1つ使うとSimulatorを使うジョブが空きを待つ。
   ios_web:
     needs: changes
@@ -202,6 +203,8 @@ jobs:
       - name: Typecheck iOS Web bundle
         working-directory: ios/Web
         run: ../../node_modules/.bin/tsc -p tsconfig.app.json --noEmit
+      - name: Lint iOS Web bundle
+        run: npm run lint
       - name: Test iOS Web bundle
         working-directory: ios/Web
         run: ../../node_modules/.bin/vitest run --config vite.config.ts

@@ -8,7 +8,6 @@ import { createDocument, listDocuments, type ChartDocument } from '../storage/da
 import { DocumentList, type DocumentListProps } from './DocumentList';
 
 declare global {
-  // eslint-disable-next-line no-var
   var IS_REACT_ACT_ENVIRONMENT: boolean | undefined;
 }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;

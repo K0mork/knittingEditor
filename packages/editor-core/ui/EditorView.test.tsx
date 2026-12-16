@@ -10,7 +10,6 @@ import { EditorView, GESTURE_HINT_DURATION_MS, watchHeaderLayout, type EditorVie
 import { saveErrorMessage, useEditorController, type EditorControllerOptions } from './useEditorController';
 
 declare global {
-  // eslint-disable-next-line no-var
   var IS_REACT_ACT_ENVIRONMENT: boolean | undefined;
 }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
