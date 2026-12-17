@@ -112,7 +112,7 @@ MacとApple Vision Proは[#86の決定コメント](https://github.com/K0mork/kn
 ## 7. 審査に提出する
 
 1. 手順5でアップロードし、処理済みになったビルド番号を提出する版に選ぶ。[提出チェックリスト](APP_STORE_CHECKLIST.md)を再確認し、任意項目・将来対応と必須項目を区別する。それ以外の必須の未完了があれば先に解消する。
-2. 公開方法は**手動公開**にして、提出前にApp Store Connectへ設定する。内容を保存して審査へ追加し、最終の提出操作まで進める。
+2. 公開方法は、承認されたらすぐ公開する**自動公開**を基本とし、提出前にApp Store Connectへ設定する。Webのページと同時に出す必要がある版（Proの版。サポートページや特定商取引法の表記を同時に公開する。[`PRO_PLAN.md`](PRO_PLAN.md)の§5.5・§6）は**手動公開**にする。内容を保存して審査へ追加し、最終の提出操作まで進める。
 3. 審査は通常1〜2日を目安にするが、追加確認等で長くなる場合もある（[Appleの審査案内](https://developer.apple.com/jp/help/app-review/after-submitting-for-review/request-expedited-review/)）。App Store Connectの状態とAppleからの連絡を確認する。
 4. リジェクトされたら、指摘された条項と再現手順を読み、再提出する前に、App Store Connectでアプリの状態を確かめて対応を選ぶ。Appleの案内は状態ごとに違う（[App and submission statuses](https://developer.apple.com/help/app-store-connect/reference/app-and-submission-statuses)、2026-11-05に確認）。審査担当者への返信は再提出するまでしか送れない（[Reply to App Review messages](https://developer.apple.com/help/app-store-connect/manage-submissions-to-app-review/reply-to-app-review-messages/)）ので、返信が要るときは再提出の前に送る。アプリの説明と確認手順は[審査メモ](APP_REVIEW_NOTES.md)にある。
    - 状態が「Metadata Rejected」（メタデータの却下）なら、メタデータを直してから審査担当者に返信し、直したことを伝える。Appleはこの状態では再提出ではなく返信を案内している。
@@ -126,7 +126,7 @@ MacとApple Vision Proは[#86の決定コメント](https://github.com/K0mork/kn
 
 ## 8. 承認後に公開し、確認と記録を残す
 
-公開方法は手順7のとおり手動公開にする（[Appleの公開オプション](https://developer.apple.com/help/app-store-connect/manage-your-apps-availability/select-an-app-store-version-release-option/)）。承認後、公開待ちの状態で、利用者が公開操作を行う。
+公開方法は手順7の2のとおりにする（[Appleの公開オプション](https://developer.apple.com/help/app-store-connect/manage-your-apps-availability/select-an-app-store-version-release-option/)）。自動公開の版は、承認されると公開される。手動公開の版は、承認後の公開待ちの状態で、利用者が公開操作を行う。
 
 アクセシビリティの表示は、版がリリースされるまで下書きのまま公開できない。下書きを入力・変更したら、版がリリースされたあとに「アプリのアクセシビリティ」で公開する。v1.1の回答は2026-11-11に公開し、日本の製品ページに表示されることを確かめた（[記録](RELEASE_VERIFICATION_RECORDS.md#2026-11-21-v11の公開後の確認438)）。
 
