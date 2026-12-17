@@ -40,7 +40,7 @@ it.each(['session', 'controller'] as const)('keeps edits and history during the 
   try {
     let switching!: Promise<unknown>;
     await act(async () => { switching = entry === 'session'
-      ? view.editor.session.switchDocument(view.other) : view.editor.switchDocument(view.other); });
+      ? view.editor.session.switchDocument(view.other) : view.editor.charts.switchDocument(view.other); });
     await act(async () => {
       board.place(0, 0, 'knit', '#123456');
       view.editor.session.changed();
@@ -81,7 +81,7 @@ it.each(['draw', 'undo'] as const)('saves %s arriving while a new document is cr
       view.editor.session.commitEdit();
     });
     let creating!: Promise<void>;
-    await act(async () => { creating = view.editor.createNewDocument(); await creatingStarted; });
+    await act(async () => { creating = view.editor.charts.createNewDocument(); await creatingStarted; });
     await act(async () => {
       if (edit === 'undo') view.editor.session.undo();
       else {
@@ -94,7 +94,7 @@ it.each(['draw', 'undo'] as const)('saves %s arriving while a new document is cr
     expect(view.editor.session.activeDocument?.id).not.toBe(view.source.id);
     const saved = (await database.listDocuments()).find((item) => item.id === view.source.id)!;
     expect([...new Uint32Array(saved.cells)]).toEqual([...board.cells]);
-    await act(async () => { await view.editor.switchDocument(saved); });
+    await act(async () => { await view.editor.charts.switchDocument(saved); });
     expect([...view.editor.session.board!.cells]).toEqual([...board.cells]);
   } finally { await view.unmount(); }
 });

@@ -57,10 +57,10 @@ export default function App() {
   const { saveNow } = editor.session;
 
   // ネイティブ側からの通知は一度だけ購読し、最新の復元・通知処理をrefで参照する。
-  const restoreRef = useRef(editor.restore);
-  const notifyRef = useRef(editor.notify);
-  restoreRef.current = editor.restore;
-  notifyRef.current = editor.notify;
+  const restoreRef = useRef(editor.backups.restore);
+  const notifyRef = useRef(editor.notices.notify);
+  restoreRef.current = editor.backups.restore;
+  notifyRef.current = editor.notices.notify;
 
   // アプリがバックグラウンドへ移るときは待たずに書き込む。共通の保存経路を通すので、
   // 書き込み中に入った編集は未保存のまま残り、「保存済み」表示にはならない。
@@ -84,9 +84,9 @@ export default function App() {
   // 表示しないため、保留中の自動保存を完了させてから移動する。
   const navigateToGuide = useMemo(() => createGuideNavigation({
     save: () => saveNow(),
-    notify: editor.notify,
+    notify: editor.notices.notify,
     navigate: (destination) => window.location.assign(destination),
-  }), [saveNow, editor.notify]);
+  }), [saveNow, editor.notices.notify]);
   const navigateToGuideRef = useRef(navigateToGuide);
   navigateToGuideRef.current = navigateToGuide;
   const openGuide = useCallback((event: React.MouseEvent<HTMLAnchorElement>) => {
@@ -96,15 +96,15 @@ export default function App() {
 
   // メニューバーとキーボードショートカットの操作。購読は一度だけにし、最新の操作をrefで参照する。
   const commands = nativeCommandHandlers(editor, {
-    requestRestore: () => { if (!requestNativeBackupOpen()) editor.fileInputRef.current?.click(); },
+    requestRestore: () => { if (!requestNativeBackupOpen()) editor.backups.fileInputRef.current?.click(); },
     openGuide: () => navigateToGuide(new URL('/guide/', window.location.href).href, '使い方'),
   });
   const commandsRef = useRef(commands);
   commandsRef.current = commands;
-  const zoomRef = useRef(editor.zoomBoard);
-  zoomRef.current = editor.zoomBoard;
-  const busyRef = useRef(editor.busy);
-  busyRef.current = editor.busy;
+  const zoomRef = useRef(editor.canvas.zoomBoard);
+  zoomRef.current = editor.canvas.zoomBoard;
+  const busyRef = useRef(editor.notices.busy);
+  busyRef.current = editor.notices.busy;
 
   useEffect(() => {
     const removeBackupListener = listenNativeBackupSelected(({ filename, dataBase64 }) => {
@@ -146,7 +146,7 @@ export default function App() {
   // 準備中の表示（ネイティブ）は、端末内データを読み込んで盤面を描いてから消す。読み込みに失敗したときは、
   // 理由を出してから消す。`.knit`の受け渡しとメニューの操作も、この`webReady`のあとに始まる。
   // 上の購読は最初の描画で済んでいるので、`webReady`より前に購読が終わっている。
-  useNotifyWhenEditorShown(editor.session.board !== undefined || editor.initializationError !== undefined, notifyNativeReady);
+  useNotifyWhenEditorShown(editor.session.board !== undefined || editor.notices.initializationError !== undefined, notifyNativeReady);
 
   // メニューの「元に戻す」「やり直す」を、画面のボタンと同じ条件で選べるようにする。
   // 入力欄で文字を打っている間は、文字の取り消しのために常に選べるようにする。
@@ -160,7 +160,7 @@ export default function App() {
     const state = {
       canUndo,
       canRedo,
-      canEraseSelection: nativeEraseSelectionState(editor.selection !== undefined),
+      canEraseSelection: nativeEraseSelectionState(editor.range.selection !== undefined),
     };
     const serialized = JSON.stringify(state);
     if (lastCommandStateRef.current === serialized) return;

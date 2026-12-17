@@ -16,7 +16,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@knitting-editor/editor-core/ui/useEditorController', () => ({
   useEditorController: (options: typeof mocks.options) => {
     mocks.options = options;
-    return { session: { saveNow: mocks.save }, notify: mocks.notify };
+    return { session: { saveNow: mocks.save }, notices: { notify: mocks.notify } };
   },
 }));
 vi.mock('@knitting-editor/editor-core/ui/EditorView', () => ({ EditorView: () => null }));

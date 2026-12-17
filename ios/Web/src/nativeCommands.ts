@@ -14,8 +14,7 @@ export type NativeCommandHandlers = Record<NativeCommand, () => void>;
 export const MENU_PDF_OPTIONS: PdfLayoutOptions = { layout: 'single', orientation: 'portrait', cellMillimeters: 5 };
 
 type CommandEditor = Pick<EditorController,
-  'session' | 'createNewDocument' | 'backup' | 'runPngExport' | 'runPdfExport' | 'undo' | 'redo' | 'eraseSelection' |
-  'mode' | 'chooseMode' | 'zoomBoard'>;
+  'session' | 'charts' | 'backups' | 'exports' | 'edits' | 'range' | 'tools' | 'canvas'>;
 
 /** ネイティブのメニュー項目を、画面のボタンと同じ編集画面の操作へ対応づける。 */
 export function nativeCommandHandlers(editor: CommandEditor, actions: {
@@ -24,26 +23,26 @@ export function nativeCommandHandlers(editor: CommandEditor, actions: {
   openGuide: () => void;
 }): NativeCommandHandlers {
   return {
-    newDocument: () => { void editor.createNewDocument(); },
+    newDocument: () => { void editor.charts.createNewDocument(); },
     restoreBackup: actions.requestRestore,
-    exportBackup: () => { void editor.backup(false); },
-    exportAllBackup: () => { void editor.backup(true); },
+    exportBackup: () => { void editor.backups.backup(false); },
+    exportAllBackup: () => { void editor.backups.backup(true); },
     // PNGの画素数も、パネルを初めて開いたときの既定値を使う。
     exportPng: () => {
       const { board } = editor.session;
-      if (board) void editor.runPngExport(defaultPngCellSize(board));
+      if (board) void editor.exports.runPngExport(defaultPngCellSize(board));
     },
-    exportPdf: () => { void editor.runPdfExport(MENU_PDF_OPTIONS); },
-    zoomIn: () => editor.zoomBoard(BOARD_ZOOM_FACTOR),
-    zoomOut: () => editor.zoomBoard(1 / BOARD_ZOOM_FACTOR),
-    undo: editor.undo,
-    redo: editor.redo,
+    exportPdf: () => { void editor.exports.runPdfExport(MENU_PDF_OPTIONS); },
+    zoomIn: () => editor.canvas.zoomBoard(BOARD_ZOOM_FACTOR),
+    zoomOut: () => editor.canvas.zoomBoard(1 / BOARD_ZOOM_FACTOR),
+    undo: editor.edits.undo,
+    redo: editor.edits.redo,
     // 画面の「消去」ボタンと同じ処理。1回の消去で1件だけ履歴に積む。
-    eraseSelection: editor.eraseSelection,
+    eraseSelection: editor.range.eraseSelection,
     openGuide: actions.openGuide,
     // Apple Pencilのダブルタップ（#269）。「消す」なら「描く」へ、それ以外（描く・範囲・貼付）なら「消す」へ。
     // 画面の「描く」「消す」ボタンと同じく、選択範囲と貼付を解除する。
-    toggleEraser: () => { editor.chooseMode(editor.mode === 'erase' ? 'draw' : 'erase'); },
+    toggleEraser: () => { editor.tools.chooseMode(editor.tools.mode === 'erase' ? 'draw' : 'erase'); },
   };
 }
 

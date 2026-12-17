@@ -18,7 +18,7 @@ Web版とiOS版は同じリポジトリで管理する。以前の固定コミ�
 |---|---|
 | `state/useEditorSession.ts` | 編み図の読み込み、自動保存、即時保存、編み図切り替え、`beforeunload`確認。保存経路はここ1本にまとめ、自動保存も即時保存も同じ世代番号の確認を通す。保存後は結果の1件だけを一覧へ反映し、全件を読み直さない。書き切れていないときは盤面を差し替えず、`switchDocument`が中止理由（`switched`／`pending`／`failed`）を返す。`failed`は`onSaveError`が通知するので、呼び出し側は`pending`のときだけ自前で通知する。 |
 | `chartProgress.ts` | 制作量・編集日・編集後の出力の区分と端末内の重複排除。Web版で解析が有効なときだけ動かし、iOS版は計測状態の作成・保存も行わない。送信実装はWeb固有の`src/analytics.ts`に置く。 |
-| `ui/useEditorController.ts` | 編集画面の状態と操作。記号・色・モード・選択範囲・貼り付け・パネル、編み図とブロックの操作、PNG/PDF出力、バックアップと復元。入力ダイアログ（`askText`・`askConfirm`）、ファイルの受け渡し（`platform`）、分析（`analytics`、省略時は送らない）、保存成功の通知（`onSaveSuccess`、省略時は呼ばない）を引数で受け取る。保存失敗の文言は`saveErrorMessage`にまとめる。 |
+| `ui/useEditorController.ts` | 編集画面の状態と操作。記号・色・モード・選択範囲・貼り付け・パネル、編み図とブロックの操作、PNG/PDF出力、バックアップと復元。入力ダイアログ（`askText`・`askConfirm`）、ファイルの受け渡し（`platform`）、分析（`analytics`、省略時は送らない）、保存成功の通知（`onSaveSuccess`、省略時は呼ばない）を引数で受け取る。保存失敗の文言は`saveErrorMessage`にまとめる。戻り値は役割ごとに`session`・`tools`・`panels`・`edits`・`range`・`charts`・`blocks`・`exports`・`backups`・`notices`・`canvas`・`dialogs`に分けて返す。 |
 | `ui/EditorView.tsx` | 編集画面の組み立て。見出し（`renderTitle`）、使い方リンクの処理（`onGuideClick`）、復元要求の横取り（`requestRestore`）、案内文（`backupNote`）、「編み図」パネルの一覧の後ろの案内（`documentsNote`、段落で渡す。省略時は出さない）、盤面の上の段に出す案内（`notice`）、重ねる要素（`children`）だけを各ビルドから受け取る。盤面の上の段は1つだけ出し、保存失敗の警告、`notice`、書き出しの勧めの順に優先する。`notice`と勧めは、パネルを開いている間と処理中は出さない。 |
 | `ui/StitchPicker.tsx` | 記号ピッカー。フォーカストラップとEscapeでの閉じ方を含む。 |
 | `ui/ColorPicker.tsx` | 記号の色の選択（挙動は2.1）。使っている色の一覧は`model/usedColors.ts`で作る。 |
@@ -50,7 +50,7 @@ Web版とiOS版は同じリポジトリで管理する。以前の固定コミ�
 
 ### そのほかのホスト差分
 
-トラックパッドの拡大案内は、iOSホストが`useEditorController`へ`pointerZoomGesture: 'pinch'`を渡す。Webホストは省略して従来の修飾キー＋ホイールの案内を保つ。盤面の倍率変更は共通の`zoomBoard` APIで行い、ネイティブイベントの受信・検証はiOS Webだけに置く。
+トラックパッドの拡大案内は、iOSホストが`useEditorController`へ`pointerZoomGesture: 'pinch'`を渡す。Webホストは省略して従来の修飾キー＋ホイールの案内を保つ。盤面の倍率変更は共通の`canvas.zoomBoard` APIで行い、ネイティブイベントの受信・検証はiOS Webだけに置く。
 
 折り姿勢のホスト差分（#96）は`App/FoldRegion.swift`とiOS Webの`nativeBridge.ts`／`nativeFoldLayout.ts`／`main.tsx`／`styles.css`に置く。`knittingEditorNativeFoldChanged`の帯を`data-fold`と`--fold-start`／`--fold-end`へ反映し、ダイアログを縦帯の右・横帯の上へ出し、帯と重なるオーバーレイだけを同じ側へ動かす（詳細は[`NATIVE_BRIDGE.md`](../ios/docs/NATIVE_BRIDGE.md)の「折り目の操作禁止帯」）。Webホストにはこのイベント購読やCSSを追加しない。キャンバスサイズ変更時の右下固定と背景色ラベルの折り返し防止は共通コードで両ホストに適用する。
 

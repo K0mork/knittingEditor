@@ -12,7 +12,14 @@ const mocks = vi.hoisted(() => ({
   nativeError: undefined as ((message: string, guideSection?: string) => void) | undefined,
 }));
 vi.mock('@knitting-editor/editor-core/ui/useEditorController', () => ({
-  useEditorController: () => ({ session: { saveNow: mocks.save, canUndo: false, canRedo: false }, notify: mocks.notify }),
+  useEditorController: () => ({
+    session: { saveNow: mocks.save, canUndo: false, canRedo: false },
+    notices: { notify: mocks.notify, busy: undefined, initializationError: undefined },
+    backups: { restore: vi.fn(), fileInputRef: { current: null } },
+    edits: { undo: vi.fn(), redo: vi.fn() },
+    range: { selection: undefined, eraseSelection: vi.fn() },
+    canvas: { zoomBoard: vi.fn() },
+  }),
 }));
 vi.mock('@knitting-editor/editor-core/ui/EditorView', () => ({
   EditorView: ({ onGuideClick }: EditorViewProps) => <a href="/guide/" onClick={onGuideClick}>使い方</a>,

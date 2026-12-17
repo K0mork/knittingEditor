@@ -29,9 +29,9 @@ export default function App() {
   const saveNow = editor.session.saveNow;
   const navigateAfterSaving = useMemo(() => createGuideNavigation({
     save: () => saveNow(),
-    notify: editor.notify,
+    notify: editor.notices.notify,
     navigate: (destination) => window.location.assign(destination),
-  }), [saveNow, editor.notify]);
+  }), [saveNow, editor.notices.notify]);
   // 同一タブで開く内部リンクは、自動保存の待機中でも編集を失わないよう保存を待つ。
   const openInternalLink = useCallback((event: React.MouseEvent<HTMLAnchorElement>, destinationLabel: string) => {
     // 新しいタブで開く操作は編集画面を破棄しないので、リンク本来の動作を保つ。

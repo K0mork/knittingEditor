@@ -38,11 +38,11 @@ it.each([false, true])('exports the in-memory board while saving keeps failing a
     vi.spyOn(storage, 'saveDocument').mockRejectedValue(new DOMException('full', 'QuotaExceededError'));
     await act(async () => {
       view.current.session.board!.place(0, 1, 'knit', '#123456', false);
-      view.current.changed();
+      view.current.edits.changed();
       await view.current.session.saveNow();
     });
     expect(view.current.session.saveFailed).toBe(true);
-    await act(async () => { await view.current.backup(all); });
+    await act(async () => { await view.current.backups.backup(all); });
     const blob = view.saveFile.mock.calls[0][0];
     const restored = await storage.importBackup(blob);
     expect(storage.boardFromDocument(restored.documents.find((item) => item.name === `${view.source.name}（復元）`)!).valueAt(0, 1))
@@ -60,14 +60,14 @@ it('exports edits made during a pending save instead of the older stored board',
     let saving!: ReturnType<EditorController['session']['saveNow']>;
     await act(async () => {
       view.current.session.board!.place(0, 0, 'knit', '#123456', false);
-      view.current.changed();
+      view.current.edits.changed();
       saving = view.current.session.saveNow();
       view.current.session.board!.place(1, 1, 'purl', '#123456', false);
-      view.current.changed();
+      view.current.edits.changed();
       release(view.source);
       expect(await saving).toBe('pending');
     });
-    await act(async () => { await view.current.backup(false); });
+    await act(async () => { await view.current.backups.backup(false); });
     const restored = await storage.importBackup(view.saveFile.mock.calls[0][0]);
     expect(storage.boardFromDocument(restored.documents[0]).valueAt(1, 1))
       .toBe(view.current.session.board!.valueAt(1, 1));
@@ -81,28 +81,28 @@ it('does not record an export when undo changes the generation during sharing', 
   try {
     await act(async () => {
       view.current.session.board!.place(0, 0, 'knit', '#123456', false);
-      view.current.changed();
+      view.current.edits.changed();
     });
     let exporting!: Promise<void>;
     await act(async () => {
-      exporting = view.current.backup(false);
+      exporting = view.current.backups.backup(false);
       while (!view.saveFile.mock.calls.length) await new Promise((resolve) => setTimeout(resolve, 1));
     });
-    await act(async () => { view.current.undo(); finish(true); await exporting; });
+    await act(async () => { view.current.edits.undo(); finish(true); await exporting; });
     expect(await storage.getLastBackupAt(view.source.id)).toBeUndefined();
-    expect(view.current.backupReminder.lastBackupAt).toBeUndefined();
+    expect(view.current.backups.backupReminder.lastBackupAt).toBeUndefined();
   } finally { await view.close(); }
 });
 
 it('does not record a cancelled or failed file handoff', async () => {
   const view = await editor(vi.fn(async (_blob: Blob, _name: string) => ({ saved: Promise.resolve(false) })));
   try {
-    await act(async () => { await view.current.backup(false); });
+    await act(async () => { await view.current.backups.backup(false); });
     expect(await storage.getLastBackupAt(view.source.id)).toBeUndefined();
     view.saveFile.mockRejectedValueOnce(new Error('handoff failed'));
-    await act(async () => { await view.current.backup(false); });
+    await act(async () => { await view.current.backups.backup(false); });
     expect(await storage.getLastBackupAt(view.source.id)).toBeUndefined();
-    expect(view.current.message).toContain('handoff failed');
+    expect(view.current.notices.message).toContain('handoff failed');
   } finally { await view.close(); }
 });
 
@@ -121,9 +121,9 @@ it('advances the backup date when the exported unsaved board is saved afterwards
   try {
     await act(async () => {
       view.current.session.board!.place(0, 0, 'knit', '#123456', false);
-      view.current.changed();
+      view.current.edits.changed();
     });
-    await act(async () => { await view.current.backup(false); });
+    await act(async () => { await view.current.backups.backup(false); });
     expect(view.current.session.dirty).toBe(true);
     await act(async () => { await tick(); expect(await view.current.session.saveNow()).toBe('saved'); });
     await expectBackupCoversStoredBoard(view.source.id);
@@ -137,11 +137,11 @@ it('records no earlier than a save of the exported board that finished during sh
   try {
     await act(async () => {
       view.current.session.board!.place(0, 0, 'knit', '#123456', false);
-      view.current.changed();
+      view.current.edits.changed();
     });
     let exporting!: Promise<void>;
     await act(async () => {
-      exporting = view.current.backup(false);
+      exporting = view.current.backups.backup(false);
       while (!view.saveFile.mock.calls.length) await tick();
     });
     await act(async () => { await tick(); expect(await view.current.session.saveNow()).toBe('saved'); });
@@ -156,14 +156,14 @@ it('clears the save failure once a write succeeds even if newer edits remain', a
     const failing = vi.spyOn(storage, 'saveDocument').mockRejectedValueOnce(new DOMException('full', 'QuotaExceededError'));
     await act(async () => {
       view.current.session.board!.place(0, 0, 'knit', '#123456', false);
-      view.current.changed();
+      view.current.edits.changed();
       expect(await view.current.session.saveNow()).toBe('failed');
     });
     expect(view.current.session.saveFailed).toBe(true);
     await act(async () => {
       const saving = view.current.session.saveNow();
       view.current.session.board!.place(1, 1, 'purl', '#123456', false);
-      view.current.changed();
+      view.current.edits.changed();
       expect(await saving).toBe('pending');
     });
     expect(failing).toHaveBeenCalledTimes(2);
@@ -177,13 +177,13 @@ it('shows the backup date actually stored when the open chart has an unrepresent
   const view = await editor(undefined, { updatedAt: Number.MAX_VALUE });
   const clock = vi.spyOn(Date, 'now').mockReturnValue(storedAt);
   try {
-    await act(async () => { await view.current.backup(false); });
+    await act(async () => { await view.current.backups.backup(false); });
 
     // 画面の記録も端末の記録も、範囲外の更新日時ではなく記録した現在時刻になる。
     expect(await storage.getLastBackupAt(view.source.id)).toBe(storedAt);
-    expect(view.current.backupReminder.lastBackupAt).toBe(storedAt);
-    expect(view.current.backupReminder.loaded).toBe(true);
-    const status = backupStatusText(view.current.backupReminder.lastBackupAt);
+    expect(view.current.backups.backupReminder.lastBackupAt).toBe(storedAt);
+    expect(view.current.backups.backupReminder.loaded).toBe(true);
+    const status = backupStatusText(view.current.backups.backupReminder.lastBackupAt);
     expect(status).toContain('この編み図の最後のバックアップ：');
     expect(status).not.toContain('NaN');
   } finally {
