@@ -3,6 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { ChartProgressStorage, EditorAnalytics } from '../analytics';
+import { ChartProgressTracker } from '../chartProgress';
 import * as exporters from '../export/exporters';
 import * as database from '../storage/database';
 import { encodeBackup } from '../storage/backupCodec';
@@ -120,6 +121,19 @@ it('tracks background changes as edits without manufacturing cell progress', asy
   await act(async () => { editor.session.setBackgroundColor('#abcdef'); window.dispatchEvent(new Event('pagehide')); });
   expect(records()[source.id]).toMatchObject({ editDays: 1, touched: 0, maxNet: 0 });
   await png(); expect(events('chart_exported')[0][1].export_state).toBe('edited_first');
+});
+
+it('keeps the progress baseline open across background changes and reopens it when switching documents', async () => {
+  const open = vi.spyOn(ChartProgressTracker.prototype, 'open');
+  const source = await mount();
+  expect(open).toHaveBeenCalledTimes(1);
+  expect(open.mock.calls[0][0]).toBe(source.id);
+  await act(async () => { editor.session.setBackgroundColor('#abcdef'); });
+  expect(open).toHaveBeenCalledTimes(1);
+  const other = editor.session.documents.find((chart) => chart.id !== source.id)!;
+  await act(async () => { await editor.switchDocument(other); });
+  expect(open).toHaveBeenCalledTimes(2);
+  expect(open.mock.calls[1][0]).toBe(other.id);
 });
 
 it('registers restored origins before opening restored content', async () => {
