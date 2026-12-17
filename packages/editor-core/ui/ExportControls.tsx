@@ -50,7 +50,7 @@ export function ExportControls({ board, revision, onPng, onPdf, onBackup, onRest
   // マウスやペンでなぞる間は、マスが変わるたびに版が進む。表示する寸法とページ数のための一覧は、
   // 変更が止まってから数え直す。出力のボタンでは、押した時点の盤面で数え直したものを渡す。
   const settledRevision = useSettledValue(revision, LEGEND_SETTLE_MS);
-  // oxlint-disable-next-line react/exhaustive-deps -- settledRevisionは編集が止まってから注釈を数え直す入力。#411で見直す
+  // oxlint-disable-next-line react/exhaustive-deps -- 盤面はその場で書き換わるので、同じboardのまま変わった中身をsettledRevisionで数え直す。
   const annotations = useMemo(() => exportAnnotations(board, includeTitleAndLegend, includeCredit), [board, settledRevision, includeTitleAndLegend, includeCredit]);
   const png = validatePngSize(board, pngSize, annotations);
   // 推定ページ数はPDF Workerと同じ計算を使う。用紙の有効寸法をここに書き写すと、
