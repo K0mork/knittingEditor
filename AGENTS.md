@@ -122,7 +122,7 @@ If GitHub Actions fails or the live site does not match the deployed commit, sto
 
 ## Branches, Worktrees & Cleanup
 
-Several agent sessions may work in this repository at the same time. Each branch exists for one pull request and is deleted once that pull request is merged or closed. Codex must follow these rules without being asked:
+Several agent sessions may work in this repository at the same time. Each branch exists for one pull request and is deleted once that pull request is merged or closed; the only exception is the Pro integration branch below. Codex must follow these rules without being asked:
 
 - Run `git config fetch.prune true` once per clone, so that every fetch drops remote-tracking refs of branches deleted on GitHub. GitHub deletes the head branch of a merged pull request automatically.
 - Keep the main checkout at the repository root on `main`, and do not switch branches, reset, or rebase in a checkout that another session uses. Start each change in its own worktree from the latest `origin/main`, with a branch named after the commit type, such as `fix/preserve-grid-after-resize`:
@@ -139,6 +139,16 @@ Several agent sessions may work in this repository at the same time. Each branch
 - When cleaning up by hand, remove worktrees with `git worktree remove <path>` (not `rm`) and use `git branch -d`. Before removing a worktree by hand, check `git worktree list` for worktrees nested inside it and handle them first. Because squash merges leave the branch unmerged in Git's view, `git branch -D` is allowed only after confirming that the local branch tip equals the pull request's head commit (`gh pr view <number> --json headRefOid`) or is already in `origin/main`.
 - Never remove a worktree or delete a branch that has uncommitted changes, unpushed commits that are not in any pull request, an open pull request, or a running session, or that another session created recently and has not opened a pull request for yet. Ask the user when unsure.
 - Do not delete the remote branch of an open pull request. A remote branch of a merged or closed pull request that remains on GitHub may be deleted.
+
+### Pro integration branch
+
+Pro ([#38](https://github.com/K0mork/knittingEditor/issues/38)) is developed on one long-lived branch, `feat/pro`, so that `main` can keep shipping fixes for the released app. App Review Guideline 2.5.19 forbids shipping Pro code disabled in an earlier version, so Pro code reaches `main` only in the version that sells Pro.
+
+- Create `feat/pro` once, when Pro implementation starts, from a `main` commit whose `ci-gate` passed: the ruleset below checks it on creation. Make each Pro change on its own branch cut from `origin/feat/pro` (`git worktree add -b <branch> .claude/worktrees/<name> origin/feat/pro`), with its own `docs/dev-log/` entry, and open its pull request against `feat/pro`. Do not push to `feat/pro` directly, rebase it, or force-push it. The user merges these pull requests, with a merge commit, as for `main`.
+- The `Protect main (production)` ruleset also covers `refs/heads/feat/pro`: it blocks deletion, force-pushes, and direct pushes, requires `ci-gate`, and requests the Copilot review. Pull requests against `feat/pro` run the PR-tier jobs and `ci-gate` of `ci.yml`, with `changes` comparing against the head of `feat/pro`. `ci.yml` and `Full iOS validation` do not run on pushes to it, so after merging changes under `ios/` or `packages/`, run `gh workflow run ios-full.yml --ref feat/pro` and read the run yourself; `ios-full-failure.yml` handles `main` only.
+- To bring in `main`, open a pull request against `feat/pro` from a branch cut from `origin/feat/pro` that runs `git merge origin/main`, and resolve conflicts there.
+- The final pull request, `feat/pro` into `main` with `Closes #38`, is opened only when the Pro version is ready to submit and no pull request against `feat/pro` is open. Merge the latest `main` into `feat/pro` first, and confirm a `Full iOS validation` run on its head. The user merges it with a merge commit; then follow Deployment Procedure, including the Pages deployment of any shared-code changes. The ruleset keeps GitHub from deleting `feat/pro`: with the user's approval, remove `refs/heads/feat/pro` from the ruleset, then delete the branch.
+- `npm run clean:worktrees` needs no exception. It keeps a local `feat/pro` that has commits outside `origin/main` and no pull request, and removes branches whose pull requests were merged into `feat/pro`. It may remove a local `feat/pro` that has nothing beyond `origin/main` after seven days; the remote branch stays.
 
 ## Coding Style & Naming Conventions
 
