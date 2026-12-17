@@ -93,7 +93,7 @@ async function renderEditor(
     return found;
   };
   const click = async (label: string) => { await act(async () => { button(label).click(); }); };
-  const notify: ReturnType<typeof useEditorController>['notify'] = (...args) => latest.notify(...args);
+  const notify: ReturnType<typeof useEditorController>['notices']['notify'] = (...args) => latest.notices.notify(...args);
   const unmount = async () => {
     const run = cleanup;
     cleanup = undefined;
@@ -392,14 +392,14 @@ describe('EditorView', () => {
 
   it('shows only the paste band when copying a selection and preserves result notices', async () => {
     const { container, click, editor } = await renderEditor();
-    await act(async () => { editor().setSelection({ top: 0, left: 0, bottom: 0, right: 0 }); });
+    await act(async () => { editor().range.setSelection({ top: 0, left: 0, bottom: 0, right: 0 }); });
     await click('コピー');
     expect(container.querySelector('.paste-actions')?.textContent).toContain('貼付中：左上にするマスをタップ');
     expect(container.querySelector('.toast')).toBeNull();
-    await act(async () => { editor().handlePasteComplete(false); });
+    await act(async () => { editor().range.handlePasteComplete(false); });
     expect(container.querySelector('.toast')?.textContent).toBe('盤面からはみ出すため貼付できません');
     expect(container.querySelector('.paste-actions')).not.toBeNull();
-    await act(async () => { editor().handlePasteComplete(true); });
+    await act(async () => { editor().range.handlePasteComplete(true); });
     expect(container.querySelector('.toast')?.textContent).toBe('ブロックを貼付しました');
     // 続けて貼れるよう、貼付のあとも貼付中のまま。
     expect(container.querySelector('.paste-actions')).not.toBeNull();
@@ -409,7 +409,7 @@ describe('EditorView', () => {
     const { container, click, editor } = await renderEditor();
     const toolbar = () => container.querySelector('.primary-tools')!;
     expect(toolbar().classList.contains('has-paste')).toBe(false);
-    await act(async () => { editor().setSelection({ top: 0, left: 0, bottom: 0, right: 0 }); });
+    await act(async () => { editor().range.setSelection({ top: 0, left: 0, bottom: 0, right: 0 }); });
     await click('コピー');
     await click('やめる');
     // 貼付中をやめても、コピーしたブロックがある間は貼付ボタンと一緒に残る。

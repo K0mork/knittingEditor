@@ -52,7 +52,7 @@ for (const action of ['reselect', 'duplicate'] as const) {
 }
 
 /*
- * 作成・名前変更・複製・削除の失敗は、`packages/editor-core/ui/useEditorController.ts`の
+ * 作成・名前変更・複製・削除の失敗は、`packages/editor-core/ui/useDocumentCommands.ts`の
  * `runManagementOperation`が同じ通知経路で扱う。同じ経路を4回通さず、削除だけで確かめる。
  */
 test('notifies delete failure without changing the document list', { tag: '@wide' }, async ({ page }) => {

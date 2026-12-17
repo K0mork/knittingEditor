@@ -63,7 +63,7 @@ describe('App background save registration', () => {
   async function edit(row = 1, col = 2, color = '#123456') {
     await act(async () => {
       probe.editor!.session.board!.place(row, col, 'knit', color);
-      probe.editor!.changed();
+      probe.editor!.edits.changed();
     });
     expect(probe.editor!.session.dirty).toBe(true);
   }
@@ -169,7 +169,7 @@ describe('App background save registration', () => {
     expect(save).toHaveBeenCalledTimes(1);
     expect((await storedBoard()).occupiedStitchCount).toBe(0);
     expect(probe.editor!.session.dirty).toBe(true);
-    expect(probe.editor!.message).toBe('バックグラウンド移行前の自動保存に失敗しました。バックアップを保存してください。');
+    expect(probe.editor!.notices.message).toBe('バックグラウンド移行前の自動保存に失敗しました。バックアップを保存してください。');
   });
 
   it('removes the function and event subscription on unmount without writing pending edits', async () => {

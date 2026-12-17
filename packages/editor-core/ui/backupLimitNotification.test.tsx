@@ -31,13 +31,13 @@ it('notifies about individual exports without writing a file or advancing backup
   try {
     await act(async () => root.render(<Probe />));
     Object.assign(BACKUP_LIMITS, { maxDocuments: 1 });
-    await act(async () => editor.backup(true));
-    expect(editor.message).toBe(BACKUP_EXPORT_LIMIT_MESSAGE);
+    await act(async () => editor.backups.backup(true));
+    expect(editor.notices.message).toBe(BACKUP_EXPORT_LIMIT_MESSAGE);
     expect(saveFile).not.toHaveBeenCalled();
     expect(await getLastBackupAt(first.id)).toBe(123);
     expect(await getLastBackupAt(second.id)).toBeUndefined();
     expect(await listDocuments()).toEqual(before);
-    expect(editor.busy).toBeUndefined();
+    expect(editor.notices.busy).toBeUndefined();
   } finally {
     Object.assign(BACKUP_LIMITS, { maxDocuments: original });
     await act(async () => root.unmount());

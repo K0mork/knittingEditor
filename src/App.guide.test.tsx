@@ -7,7 +7,7 @@ import App from './App';
 
 const mocks = vi.hoisted(() => ({ save: vi.fn<() => Promise<SaveOutcome>>(), notify: vi.fn(), navigate: vi.fn() }));
 vi.mock('@knitting-editor/editor-core/ui/useEditorController', () => ({
-  useEditorController: () => ({ session: { saveNow: mocks.save }, notify: mocks.notify }),
+  useEditorController: () => ({ session: { saveNow: mocks.save }, notices: { notify: mocks.notify } }),
 }));
 vi.mock('@knitting-editor/editor-core/ui/EditorView', () => ({
   EditorView: ({ onGuideClick, documentsNote }: EditorViewProps) => <>

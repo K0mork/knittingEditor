@@ -93,7 +93,10 @@ export function watchHeaderLayout(header: HTMLElement, shell: HTMLElement) {
 
 /** 編集画面の組み立て。Web版とiOS版で共通。 */
 export function EditorView({ editor, renderTitle, onGuideClick, requestRestore, backupNote, documentsNote, notice, children }: EditorViewProps) {
-  const { session, mode, panel, selection, copiedBlock } = editor;
+  const { session, tools, panels, edits, range, charts, blocks, exports, backups, notices, canvas, dialogs } = editor;
+  const { mode } = tools;
+  const { panel } = panels;
+  const { selection, copiedBlock } = range;
   const history = historyTitles(useInputEnvironment());
   const { board, activeDocument, dirty } = session;
   const headerRef = useRef<HTMLElement>(null);
@@ -111,7 +114,7 @@ export function EditorView({ editor, renderTitle, onGuideClick, requestRestore, 
     if (!header || !shell) return;
     return watchHeaderLayout(header, shell);
   }, [editorShown]);
-  if (editor.initializationError) return <main className="loading" role="alert">編み図を読み込めませんでした：{editor.initializationError}<button onClick={() => window.location.reload()}>再読み込み</button></main>;
+  if (notices.initializationError) return <main className="loading" role="alert">編み図を読み込めませんでした：{notices.initializationError}<button onClick={() => window.location.reload()}>再読み込み</button></main>;
   if (!board || !activeDocument) return <main className="loading">編み図を読み込んでいます…</main>;
 
   const saveStatus = dirty ? (session.saveFailed ? '保存失敗' : '保存中') : '保存済み';
@@ -127,88 +130,88 @@ export function EditorView({ editor, renderTitle, onGuideClick, requestRestore, 
   </>;
   // 盤面の上の段は1つだけ出す。保存の失敗、ホストの案内、書き出しの勧めの順に優先する。
   // 案内と勧めは、ドロワーや処理中の表示と重なるときは出さない。
-  const noticeRowFree = !editor.backupReminder.saveFailureShown && !panel && !editor.busy;
+  const noticeRowFree = !backups.backupReminder.saveFailureShown && !panel && !notices.busy;
 
   return <div className="app-shell">
     <header ref={headerRef} className="app-header">
       {renderTitle(documentStatus)}
       <div className="header-actions">
         <a className="header-guide" href="/guide/" onClick={onGuideClick}>使い方</a>
-        <button className="header-document" aria-controls="app-drawer" aria-expanded={panel === 'documents'} onClick={() => editor.togglePanel('documents')}>編み図</button>
+        <button className="header-document" aria-controls="app-drawer" aria-expanded={panel === 'documents'} onClick={() => panels.togglePanel('documents')}>編み図</button>
       </div>
     </header>
 
     <main className="workspace">
-      <EditorToolbar selectedColor={editor.selectedColor} colorPickerOpen={editor.colorPickerOpen} onColorPickerOpenChange={editor.setColorPickerOpen} currentStitch={editor.currentStitch} stitchPickerOpen={editor.stitchPickerOpen} onStitchPickerOpenChange={editor.setStitchPickerOpen} mode={mode} onChooseMode={editor.chooseMode} copiedBlock={copiedBlock} onStartPaste={editor.startPaste} />
+      <EditorToolbar selectedColor={tools.selectedColor} colorPickerOpen={tools.colorPickerOpen} onColorPickerOpenChange={tools.setColorPickerOpen} currentStitch={tools.currentStitch} stitchPickerOpen={tools.stitchPickerOpen} onStitchPickerOpenChange={tools.setStitchPickerOpen} mode={mode} onChooseMode={tools.chooseMode} copiedBlock={copiedBlock} onStartPaste={range.startPaste} />
 
-      {editor.colorPickerOpen && <ColorPicker
+      {tools.colorPickerOpen && <ColorPicker
         board={board}
         revision={session.revision}
-        selectedColor={editor.selectedColor}
-        onSelect={editor.selectColor}
-        onChange={editor.setSelectedColor}
-        onClose={() => editor.setColorPickerOpen(false)}
+        selectedColor={tools.selectedColor}
+        onSelect={tools.selectColor}
+        onChange={tools.setSelectedColor}
+        onClose={() => tools.setColorPickerOpen(false)}
       />}
 
-      {editor.stitchPickerOpen && <StitchPicker
-        selectedStitch={editor.selectedStitch}
-        onClose={() => editor.setStitchPickerOpen(false)}
-        onSelect={editor.selectStitch}
+      {tools.stitchPickerOpen && <StitchPicker
+        selectedStitch={tools.selectedStitch}
+        onClose={() => tools.setStitchPickerOpen(false)}
+        onSelect={tools.selectStitch}
       />}
 
-      {mode === 'paste' && <PasteToolbar onCancel={() => editor.chooseMode('draw')} />}
-      {selection && <SelectionToolbar onCopy={editor.copySelection} onSaveSelectionAsBlock={() => void editor.saveSelectionAsBlock()}
-        onErase={editor.eraseSelection} onCancel={editor.clearSelection} />}
+      {mode === 'paste' && <PasteToolbar onCancel={() => tools.chooseMode('draw')} />}
+      {selection && <SelectionToolbar onCopy={range.copySelection} onSaveSelectionAsBlock={() => void blocks.saveSelectionAsBlock()}
+        onErase={range.eraseSelection} onCancel={range.clearSelection} />}
 
       {/* 保存の失敗は勧めと同じ段に出し、勧めより優先する。どちらも手を止めたときだけ出し入れする。 */}
-      {editor.backupReminder.saveFailureShown && <section className="backup-reminder" aria-label="保存の失敗">
+      {backups.backupReminder.saveFailureShown && <section className="backup-reminder" aria-label="保存の失敗">
         <p role="alert">端末内への保存に失敗しています。「出力」から.knitのバックアップを書き出してください。</p>
       </section>}
       {noticeRowFree && notice}
-      {noticeRowFree && !notice && editor.backupReminder.kind && <BackupReminderBar kind={editor.backupReminder.kind}
-        lastBackupAt={editor.backupReminder.lastBackupAt} onBackup={() => void editor.backup(false)} onSnooze={editor.backupReminder.snooze} />}
+      {noticeRowFree && !notice && backups.backupReminder.kind && <BackupReminderBar kind={backups.backupReminder.kind}
+        lastBackupAt={backups.backupReminder.lastBackupAt} onBackup={() => void backups.backup(false)} onSnooze={backups.backupReminder.snooze} />}
 
       <section className="canvas-wrap">
-        <BoardCanvas zoomRef={editor.boardZoomRef} board={board} background={session.backgroundColor} revision={session.revision} stitchKey={editor.selectedStitch} color={editor.selectedColor} mode={mode}
-          selection={selection} pasteBlock={editor.pasteBlock} onChange={editor.strokeChanged} onEditEnd={editor.commitStroke} onSelectionChange={editor.setSelection} onPasteComplete={editor.handlePasteComplete} />
-        <GestureHint mode={mode} pointerZoomGesture={editor.pointerZoomGesture} />
+        <BoardCanvas zoomRef={canvas.boardZoomRef} board={board} background={session.backgroundColor} revision={session.revision} stitchKey={tools.selectedStitch} color={tools.selectedColor} mode={mode}
+          selection={selection} pasteBlock={range.pasteBlock} onChange={edits.strokeChanged} onEditEnd={edits.commitStroke} onSelectionChange={range.setSelection} onPasteComplete={range.handlePasteComplete} />
+        <GestureHint mode={mode} pointerZoomGesture={canvas.pointerZoomGesture} />
       </section>
 
-      <p className="visually-hidden" role="status" aria-live="polite" aria-atomic="true">{editor.modeLabel}モード。{selection ? '選択範囲あり' : '選択範囲なし'}</p>
+      <p className="visually-hidden" role="status" aria-live="polite" aria-atomic="true">{tools.modeLabel}モード。{selection ? '選択範囲あり' : '選択範囲なし'}</p>
 
       <nav className="action-bar" aria-label="操作メニュー">
-        {ACTION_BAR_PANELS.map((item) => <button key={item.panel} aria-controls="app-drawer" aria-expanded={panel === item.panel} onClick={() => editor.togglePanel(item.panel)}>{item.label}</button>)}
+        {ACTION_BAR_PANELS.map((item) => <button key={item.panel} aria-controls="app-drawer" aria-expanded={panel === item.panel} onClick={() => panels.togglePanel(item.panel)}>{item.label}</button>)}
         {/* 上の道具列は狭い画面で余白が無いので、親指の届く操作メニューに置く。盤面には重ねない。 */}
         <HistoryButtons className={panel === 'grid' ? 'history-tools grid-panel-open' : 'history-tools'}
           undoTitle={history.undo} redoTitle={history.redo} canUndo={session.canUndo} canRedo={session.canRedo}
-          onUndo={editor.undo} onRedo={editor.redo} showLabels />
+          onUndo={edits.undo} onRedo={edits.redo} showLabels />
       </nav>
     </main>
 
-    {panel && <EditorDrawer panel={panel} panelRef={editor.panelRef}
-      headingTools={panel === 'grid' && <HistoryButtons className="history-tools" undoTitle={history.undo} redoTitle={history.redo} canUndo={session.canUndo} canRedo={session.canRedo} onUndo={editor.undo} onRedo={editor.redo} />}
-      onClose={editor.closePanel}>
+    {panel && <EditorDrawer panel={panel} panelRef={panels.panelRef}
+      headingTools={panel === 'grid' && <HistoryButtons className="history-tools" undoTitle={history.undo} redoTitle={history.redo} canUndo={session.canUndo} canRedo={session.canRedo} onUndo={edits.undo} onRedo={edits.redo} />}
+      onClose={panels.closePanel}>
       {panel === 'documents' && <DocumentsPanel documents={session.documents} activeDocumentId={activeDocument.id} documentsNote={documentsNote}
-        onCreateNewDocument={() => void editor.createNewDocument()}
-        onOpenDocument={(document) => void editor.switchDocument(document)} onRenameDocument={(document) => void editor.renameChart(document)}
-        onDuplicateDocument={(document) => void editor.duplicateChart(document)}
-        onDeleteDocument={(document) => void editor.deleteChart(document)} onDeleteDocuments={(documents) => void editor.deleteCharts(documents)} />}
-      {panel === 'grid' && <GridControls board={board} backgroundColor={session.backgroundColor} onBackgroundColorChange={session.setBackgroundColor} changed={editor.changed} askText={editor.askText} askConfirm={editor.askConfirm} notify={editor.notify} />}
-      {panel === 'blocks' && <BlocksPanel selection={selection} blocks={session.blocks} onCopySelection={editor.copySelection} onSaveSelectionAsBlock={() => void editor.saveSelectionAsBlock()} onStartSelecting={editor.startSelecting}
-        onChoosePasteBlock={editor.choosePasteBlock} onRemoveBlock={(block) => void editor.removeBlock(block)} />}
-      {panel === 'export' && <ExportControls board={board} revision={session.revision} onPng={editor.runPngExport} onPdf={editor.runPdfExport} onBackup={editor.backup}
-        onRestore={() => { if (!requestRestore?.()) editor.fileInputRef.current?.click(); }}
-        backupStatus={editor.backupReminder.loaded ? backupStatusText(editor.backupReminder.lastBackupAt) : undefined}
+        onCreateNewDocument={() => void charts.createNewDocument()}
+        onOpenDocument={(document) => void charts.switchDocument(document)} onRenameDocument={(document) => void charts.renameChart(document)}
+        onDuplicateDocument={(document) => void charts.duplicateChart(document)}
+        onDeleteDocument={(document) => void charts.deleteChart(document)} onDeleteDocuments={(documents) => void charts.deleteCharts(documents)} />}
+      {panel === 'grid' && <GridControls board={board} backgroundColor={session.backgroundColor} onBackgroundColorChange={session.setBackgroundColor} changed={edits.changed} askText={dialogs.askText} askConfirm={dialogs.askConfirm} notify={notices.notify} />}
+      {panel === 'blocks' && <BlocksPanel selection={selection} blocks={session.blocks} onCopySelection={range.copySelection} onSaveSelectionAsBlock={() => void blocks.saveSelectionAsBlock()} onStartSelecting={range.startSelecting}
+        onChoosePasteBlock={range.choosePasteBlock} onRemoveBlock={(block) => void blocks.removeBlock(block)} />}
+      {panel === 'export' && <ExportControls board={board} revision={session.revision} onPng={exports.runPngExport} onPdf={exports.runPdfExport} onBackup={backups.backup}
+        onRestore={() => { if (!requestRestore?.()) backups.fileInputRef.current?.click(); }}
+        backupStatus={backups.backupReminder.loaded ? backupStatusText(backups.backupReminder.lastBackupAt) : undefined}
         backupNote={backupNote} />}
     </EditorDrawer>}
 
     {/* Safariでは未登録の独自拡張子が選択できなくなるため、形式は復元処理で検証する。 */}
-    <input ref={editor.fileInputRef} hidden type="file" onChange={(event) => { void editor.restore(event.target.files?.[0]); event.target.value = ''; }} />
+    <input ref={backups.fileInputRef} hidden type="file" onChange={(event) => { void backups.restore(event.target.files?.[0]); event.target.value = ''; }} />
     {children}
-    {editor.busy && <div className="busy" role="status" aria-live="polite"><span className="spinner" />{editor.busy}</div>}
-    {editor.message && <div className="toast" role="status" aria-live="polite" aria-atomic="true">
-      {editor.message}
-      {editor.notificationAction && <button type="button" className="toast-action" onClick={editor.notificationAction.run}>{editor.notificationAction.label}</button>}
+    {notices.busy && <div className="busy" role="status" aria-live="polite"><span className="spinner" />{notices.busy}</div>}
+    {notices.message && <div className="toast" role="status" aria-live="polite" aria-atomic="true">
+      {notices.message}
+      {notices.notificationAction && <button type="button" className="toast-action" onClick={notices.notificationAction.run}>{notices.notificationAction.label}</button>}
     </div>}
   </div>;
 }

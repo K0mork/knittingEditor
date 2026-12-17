@@ -6,7 +6,9 @@ import App from './App';
 const state = vi.hoisted(() => ({ zoomBoard: vi.fn(), busy: undefined as string | undefined }));
 vi.mock('@knitting-editor/editor-core/ui/useEditorController', () => ({
   useEditorController: () => ({
-    zoomBoard: state.zoomBoard, busy: state.busy,
+    canvas: { zoomBoard: state.zoomBoard }, notices: { busy: state.busy },
+    backups: { restore: vi.fn() }, edits: { undo: vi.fn(), redo: vi.fn() },
+    range: { selection: undefined, eraseSelection: vi.fn() },
     session: { saveNow: vi.fn(), canUndo: false, canRedo: false },
   }),
 }));

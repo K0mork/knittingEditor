@@ -1,0 +1,213 @@
+import { act } from 'react';
+import { describe, expect, it, vi } from 'vitest';
+import { Board } from '../model/Board';
+import * as database from '../storage/database';
+import {
+  askConfirm, edit, editor, quota, savedBlock, setConfirmResult, setUpEditorControllerTest, source, track,
+} from './editorControllerTestHarness';
+
+setUpEditorControllerTest();
+
+describe('duplicateChart', () => {
+  it.each(['before autosave', 'pending', 'failed'])('duplicates the live board %s and keeps independent cells', async (timing) => {
+    await edit();
+    let release!: () => void;
+    let saving: Promise<unknown> | undefined;
+    if (timing === 'pending') {
+      const original = database.saveDocument;
+      vi.spyOn(database, 'saveDocument').mockImplementationOnce((document, board) => {
+        const snapshot = new Board(board.rows, board.cols, board.cells);
+        return new Promise((resolve) => { release = () => { void original(document, snapshot).then(resolve); }; });
+      });
+      await act(async () => { saving = editor.session.saveNow(); });
+      await act(async () => {
+        editor.session.board!.place(1, 1, 'purl', '#654321');
+        editor.edits.changed();
+      });
+    } else if (timing === 'failed') {
+      vi.spyOn(database, 'saveDocument').mockRejectedValue(quota);
+      await act(async () => { expect(await editor.session.saveNow()).toBe('failed'); });
+    }
+    const snapshot = editor.session.activeSnapshot()!;
+    await act(async () => { await expect(editor.charts.duplicateChart(source)).resolves.toBeUndefined(); });
+    const copy = (await database.listDocuments()).find((document) => document.name === '元の編み図のコピー')!;
+    expect(copy).toBeDefined();
+    expect(copy.rows).toBe(5);
+    expect(copy.cols).toBe(6);
+    expect(copy.backgroundColor).toBe('#808080');
+    expect(new Uint32Array(copy.cells)).toEqual(new Uint32Array(snapshot.cells));
+    expect(editor.notices.message).toBe('編み図を複製しました');
+    expect(editor.session.activeDocument?.id).toBe(source.id);
+    if (saving) await act(async () => { release(); expect(await saving).toBe('pending'); });
+    vi.restoreAllMocks();
+    await act(async () => { editor.session.board!.clearAt(0, 0); editor.edits.changed(); });
+    await act(async () => { await editor.session.saveNow(); });
+    expect(database.boardFromDocument(copy).valueAt(0, 0)).not.toBe(0);
+    await act(async () => { await editor.charts.switchDocument(copy); });
+    expect(editor.session.board!.valueAt(0, 0)).not.toBe(0);
+    await act(async () => { editor.session.board!.place(0, 2, 'knit', '#abcdef'); editor.edits.changed(); });
+    await act(async () => { await editor.session.saveNow(); });
+    const original = (await database.listDocuments()).find((document) => document.id === source.id)!;
+    expect(new Uint32Array(original.cells)[0]).toBe(0);
+    expect(new Uint32Array(original.cells)[2]).toBe(0);
+    expect(new Uint32Array(copy.cells)[0]).not.toBe(0);
+    expect(new Uint32Array(snapshot.cells)[0]).not.toBe(0);
+  });
+
+  it('duplicates an inactive chart from its saved record', async () => {
+    await edit();
+    const other = editor.session.documents.find((document) => document.id !== source.id)!;
+    await act(async () => { await editor.charts.duplicateChart(other); });
+    const copy = editor.session.documents.find((document) => document.name === '別の編み図のコピー')!;
+    expect(copy.rows).toBe(4);
+    expect(new Uint32Array(copy.cells).every((cell) => cell === 0)).toBe(true);
+  });
+});
+
+describe('management failures', () => {
+  it.each([
+    ['createDocument', '編み図の作成', () => editor.charts.createNewDocument()],
+    ['renameDocument', '編み図の名前変更', () => editor.charts.renameChart(source)],
+    ['duplicateDocument', '編み図の複製', () => editor.charts.duplicateChart(source)],
+    ['deleteDocuments', '編み図の削除', () => editor.charts.deleteChart(source)],
+    ['saveBlock', 'ブロックの保存', () => editor.blocks.saveSelectionAsBlock()],
+    ['deleteBlock', 'ブロックの削除', () => editor.blocks.removeBlock(savedBlock)],
+  ] as const)('catches %s rejection and preserves the data and list', async (method, label, action) => {
+    await act(async () => { editor.range.setSelection({ top: 0, left: 0, bottom: 0, right: 0 }); });
+    const before = await database.listDocuments();
+    const board = editor.session.board;
+    const selection = editor.range.selection;
+    vi.spyOn(database, method).mockRejectedValueOnce(quota);
+    await act(async () => { await expect(action()).resolves.toBeUndefined(); });
+    expect(editor.notices.message).toBe(`${label}に失敗しました。もう一度お試しください。`);
+    expect(editor.session.documents).toHaveLength(before.length);
+    expect(editor.session.documents).toEqual(expect.arrayContaining(before));
+    expect(await database.listDocuments()).toEqual(before);
+    expect(editor.session.activeDocument?.id).toBe(source.id);
+    expect(editor.session.board).toBe(board);
+    expect(editor.range.selection).toEqual(selection);
+    expect(editor.session.blocks).toEqual([savedBlock]);
+    expect(await database.listBlocks()).toEqual([savedBlock]);
+  });
+
+  it('catches active-setting failure when opening another chart', async () => {
+    vi.spyOn(database, 'setSetting').mockRejectedValueOnce(quota);
+    const before = editor.session.board;
+    await act(async () => { await expect(editor.charts.switchDocument(editor.session.documents[1])).resolves.toBeUndefined(); });
+    expect(editor.notices.message).toContain('編み図を開けませんでした');
+    expect(editor.session.board).toBe(before);
+    expect(editor.session.activeDocument?.id).toBe(source.id);
+  });
+
+  it('does not create a new chart if saving the current edits fails', async () => {
+    await edit();
+    vi.spyOn(database, 'saveDocument').mockRejectedValueOnce(quota);
+    await act(async () => { await editor.charts.createNewDocument(); });
+    expect(editor.notices.message).toContain('編み図を作成できませんでした');
+    expect(await database.listDocuments()).toHaveLength(2);
+    expect(editor.session.dirty).toBe(true);
+    expect(editor.session.canUndo).toBe(true);
+  });
+
+  it.each(['create', 'delete'])('rolls back %s if the active setting write fails', async (operation) => {
+    const before = await database.listDocuments();
+    const put = IDBObjectStore.prototype.put;
+    vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (this: IDBObjectStore, ...args) {
+      if (this.name === 'settings') throw quota;
+      return put.apply(this, args);
+    });
+    await act(async () => {
+      if (operation === 'create') await editor.charts.createNewDocument();
+      else await editor.charts.deleteChart(source);
+    });
+    expect(editor.notices.message).toContain('に失敗しました');
+    expect(await database.listDocuments()).toEqual(before);
+    expect(editor.session.documents).toHaveLength(before.length);
+    expect(editor.session.documents).toEqual(expect.arrayContaining(before));
+    expect(editor.session.activeDocument?.id).toBe(source.id);
+    expect(await database.getSetting('activeDocumentId')).toBe(source.id);
+  });
+
+  it('reflects saved and deleted blocks only after successful storage writes', async () => {
+    await act(async () => { editor.range.setSelection({ top: 0, left: 0, bottom: 0, right: 0 }); });
+    await act(async () => { await editor.blocks.saveSelectionAsBlock(); });
+    expect(editor.session.blocks).toHaveLength(2);
+    expect(editor.range.selection).toBeUndefined();
+    expect(editor.notices.message).toBe('ブロックを保存しました');
+    await act(async () => { await editor.blocks.removeBlock(savedBlock); });
+    expect(editor.session.blocks).toHaveLength(1);
+    expect(await database.listBlocks()).toEqual(editor.session.blocks);
+  });
+
+  it('keeps a chart on cancellation and deletes only the confirmed chart', async () => {
+    const before = [...editor.session.documents];
+    setConfirmResult(false);
+    await act(async () => { await editor.charts.deleteChart(source); });
+    expect(askConfirm).toHaveBeenLastCalledWith(`「${source.name}」を削除しますか？`, { destructive: true });
+    expect(editor.session.documents).toEqual(before);
+    expect(await database.listDocuments()).toHaveLength(2);
+    track.mockClear();
+  setConfirmResult(true);
+    await act(async () => { await editor.charts.deleteChart(source); });
+    expect(editor.session.documents.map((chart) => chart.id)).toEqual(before.filter((chart) => chart.id !== source.id).map((chart) => chart.id));
+    expect(await database.listDocuments()).toEqual(editor.session.documents);
+  });
+
+  it('keeps the chart list open after deleting the open chart but closes it when opening a chart', async () => {
+    await act(async () => { editor.panels.togglePanel('documents'); });
+    await act(async () => { await editor.charts.deleteChart(source); });
+    expect(editor.session.activeDocument?.id).not.toBe(source.id);
+    expect(editor.panels.panel).toBe('documents');
+    const created = await database.createDocument('追加の編み図', 4, 4);
+    await act(async () => { editor.session.updateDocument(created); });
+    await act(async () => { await editor.charts.switchDocument(created); });
+    expect(editor.session.activeDocument?.id).toBe(created.id);
+    expect(editor.panels.panel).toBeUndefined();
+  });
+
+  it('deletes several confirmed charts at once and keeps at least one', async () => {
+    const third = await database.createDocument('三つ目の編み図', 4, 4);
+    await act(async () => { editor.session.updateDocument(third); editor.panels.togglePanel('documents'); });
+    const [other] = editor.session.documents.filter((chart) => chart.id !== source.id && chart.id !== third.id);
+
+    // 全件は消さない。確認も出さない。
+    await act(async () => { await editor.charts.deleteCharts(editor.session.documents); });
+    expect(askConfirm).not.toHaveBeenCalled();
+    expect(await database.listDocuments()).toHaveLength(3);
+
+    setConfirmResult(false);
+    await act(async () => { await editor.charts.deleteCharts([source, third]); });
+    expect(askConfirm).toHaveBeenLastCalledWith('選んだ2件の編み図を削除しますか？', { destructive: true });
+    expect(await database.listDocuments()).toHaveLength(3);
+
+    track.mockClear();
+  setConfirmResult(true);
+    await act(async () => { await editor.charts.deleteCharts([source, third]); });
+    expect(editor.session.documents.map((chart) => chart.id)).toEqual([other.id]);
+    expect(await database.listDocuments()).toEqual(editor.session.documents);
+    // 開いていた編み図を消したので、残りへ切り替える。一覧は開いたまま。
+    expect(editor.session.activeDocument?.id).toBe(other.id);
+    expect(await database.getSetting('activeDocumentId')).toBe(other.id);
+    expect(editor.panels.panel).toBe('documents');
+  });
+
+  it('reflects successful rename and delete without another storage read', async () => {
+    await edit();
+    await act(async () => { await editor.charts.renameChart(source); });
+    expect(editor.session.activeDocument?.name).toBe('変更した名前');
+    expect(editor.session.documents.find((document) => document.id === source.id)?.name).toBe('変更した名前');
+    await act(async () => { await editor.charts.deleteChart(source); });
+    expect(editor.session.documents).toHaveLength(1);
+    expect(editor.session.activeDocument?.id).toBe(editor.session.documents[0].id);
+    expect(await database.getSetting('activeDocumentId')).toBe(editor.session.activeDocument?.id);
+    expect(await database.listDocuments()).toEqual(editor.session.documents);
+  });
+});
+
+it('reports the category for management failures without the message', async () => {
+  vi.spyOn(database, 'renameDocument').mockRejectedValue(quota);
+  await act(async () => { await editor.charts.renameChart(source); });
+  expect(track).toHaveBeenCalledWith('operation_failed', {
+    operation_name: 'chart_rename', failure_reason: 'storage_quota',
+  });
+});

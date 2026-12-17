@@ -18,20 +18,14 @@ const state = vi.hoisted(() => ({
 vi.mock('@knitting-editor/editor-core/ui/useEditorController', () => ({
   useEditorController: () => ({
     session: { saveNow: state.saveNow, canUndo: state.canUndo, canRedo: state.canRedo },
-    selection: state.selection,
-    eraseSelection: state.eraseSelection,
-    notify: state.notify,
-    restore: vi.fn(),
-    zoomBoard: vi.fn(),
-    busy: state.busy,
-    createNewDocument: vi.fn(),
-    backup: vi.fn(),
-    runPngExport: vi.fn(),
-    runPdfExport: vi.fn(),
-    undo: vi.fn(),
-    redo: vi.fn(),
-    mode: 'draw',
-    chooseMode: vi.fn(),
+    range: { selection: state.selection, eraseSelection: state.eraseSelection },
+    notices: { notify: state.notify, busy: state.busy },
+    backups: { restore: vi.fn(), backup: vi.fn() },
+    canvas: { zoomBoard: vi.fn() },
+    charts: { createNewDocument: vi.fn() },
+    exports: { runPngExport: vi.fn(), runPdfExport: vi.fn() },
+    edits: { undo: vi.fn(), redo: vi.fn() },
+    tools: { mode: 'draw', chooseMode: vi.fn() },
   }),
 }));
 vi.mock('@knitting-editor/editor-core/ui/EditorView', () => ({ EditorView: () => null }));

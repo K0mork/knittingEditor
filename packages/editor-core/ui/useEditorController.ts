@@ -54,6 +54,7 @@ export interface EditorControllerOptions {
  *
  * 画面の組み立ては`EditorView`が受け持ち、ここはReactの状態・保存・出力だけを持つ。
  * 環境で違う処理（入力ダイアログ、ファイルの受け渡し、分析）は`options`で受け取る。
+ * 戻り値は道具・パネル・編集・範囲・編み図・ブロック・出力・バックアップ・通知などの役割ごとにまとめる。
  */
 export function useEditorController(options: EditorControllerOptions) {
   const { platform, askText, askConfirm } = options;
@@ -139,7 +140,6 @@ export function useEditorController(options: EditorControllerOptions) {
   });
 
   return {
-    boardZoomRef, zoomBoard, pointerZoomGesture: options.pointerZoomGesture,
     session: {
       ...session,
       setBackgroundColor: (color: string) => {
@@ -148,25 +148,27 @@ export function useEditorController(options: EditorControllerOptions) {
         if (board && before !== session.backupGeneration()) metric((tracker) => tracker.forwardEdit(board));
       },
     },
-    changed, strokeChanged, commitStroke,
-    undo, redo,
-    notify, message, notificationAction,
-    initializationError, busy,
-    selectedStitch: tools.selectedStitch, currentStitch: tools.currentStitch, selectStitch: tools.selectStitch,
-    stitchPickerOpen: tools.stitchPickerOpen, setStitchPickerOpen: tools.setStitchPickerOpen,
-    selectedColor: tools.selectedColor, setSelectedColor: tools.setSelectedColor, selectColor: tools.selectColor,
-    colorPickerOpen: tools.colorPickerOpen, setColorPickerOpen: tools.setColorPickerOpen,
-    mode: tools.mode, modeLabel: CANVAS_MODE_LABELS[tools.mode], chooseMode: tools.chooseMode,
-    selection: tools.selection, setSelection: tools.setSelection, clearSelection: tools.clearSelection, startSelecting,
-    pasteBlock: tools.pasteBlock, copiedBlock: tools.copiedBlock, startPaste: tools.startPaste,
-    copySelection, eraseSelection, choosePasteBlock, handlePasteComplete,
-    panel, panelRef, togglePanel, closePanel,
-    fileInputRef,
-    askText, askConfirm,
-    saveSelectionAsBlock, removeBlock,
-    runPngExport, runPdfExport,
-    createNewDocument, switchDocument, renameChart, duplicateChart, deleteChart, deleteCharts,
-    backup, restore, backupReminder,
+    tools: {
+      selectedStitch: tools.selectedStitch, currentStitch: tools.currentStitch, selectStitch: tools.selectStitch,
+      stitchPickerOpen: tools.stitchPickerOpen, setStitchPickerOpen: tools.setStitchPickerOpen,
+      selectedColor: tools.selectedColor, setSelectedColor: tools.setSelectedColor, selectColor: tools.selectColor,
+      colorPickerOpen: tools.colorPickerOpen, setColorPickerOpen: tools.setColorPickerOpen,
+      mode: tools.mode, modeLabel: CANVAS_MODE_LABELS[tools.mode], chooseMode: tools.chooseMode,
+    },
+    panels: { panel, panelRef, togglePanel, closePanel },
+    edits: { changed, strokeChanged, commitStroke, undo, redo },
+    range: {
+      selection: tools.selection, setSelection: tools.setSelection, clearSelection: tools.clearSelection, startSelecting,
+      copySelection, eraseSelection, copiedBlock: tools.copiedBlock, pasteBlock: tools.pasteBlock,
+      startPaste: tools.startPaste, choosePasteBlock, handlePasteComplete,
+    },
+    charts: { createNewDocument, switchDocument, renameChart, duplicateChart, deleteChart, deleteCharts },
+    blocks: { saveSelectionAsBlock, removeBlock },
+    exports: { runPngExport, runPdfExport },
+    backups: { backup, restore, backupReminder, fileInputRef },
+    notices: { message, notificationAction, notify, busy, initializationError },
+    canvas: { boardZoomRef, zoomBoard, pointerZoomGesture: options.pointerZoomGesture },
+    dialogs: { askText, askConfirm },
   };
 }
 

@@ -253,14 +253,12 @@ describe('native menu commands', () => {
     const board = new Board(20, 20);
     const editor = {
       session: { board },
-      createNewDocument: vi.fn(async () => {}),
-      backup: vi.fn(async () => {}),
-      runPngExport: vi.fn(async () => {}),
-      runPdfExport: vi.fn(async () => {}),
-      undo: vi.fn(),
-      redo: vi.fn(),
-      eraseSelection: vi.fn(),
-      zoomBoard: vi.fn(),
+      charts: { createNewDocument: vi.fn(async () => {}) },
+      backups: { backup: vi.fn(async () => {}) },
+      exports: { runPngExport: vi.fn(async () => {}), runPdfExport: vi.fn(async () => {}) },
+      edits: { undo: vi.fn(), redo: vi.fn() },
+      range: { eraseSelection: vi.fn() },
+      canvas: { zoomBoard: vi.fn() },
     };
     const requestRestore = vi.fn();
     const openGuide = vi.fn();
@@ -268,23 +266,23 @@ describe('native menu commands', () => {
 
     handlers.zoomIn();
     handlers.zoomOut();
-    expect(editor.zoomBoard.mock.calls).toEqual([[1.25], [0.8]]);
+    expect(editor.canvas.zoomBoard.mock.calls).toEqual([[1.25], [0.8]]);
     handlers.exportPng();
-    expect(editor.runPngExport).toHaveBeenCalledWith(defaultPngCellSize(board));
+    expect(editor.exports.runPngExport).toHaveBeenCalledWith(defaultPngCellSize(board));
     handlers.exportPdf();
-    expect(editor.runPdfExport).toHaveBeenCalledWith(MENU_PDF_OPTIONS);
+    expect(editor.exports.runPdfExport).toHaveBeenCalledWith(MENU_PDF_OPTIONS);
     expect(MENU_PDF_OPTIONS).toEqual({ layout: 'single', orientation: 'portrait', cellMillimeters: 5 });
     handlers.exportBackup();
     handlers.exportAllBackup();
-    expect(editor.backup.mock.calls).toEqual([[false], [true]]);
+    expect(editor.backups.backup.mock.calls).toEqual([[false], [true]]);
     handlers.newDocument();
-    expect(editor.createNewDocument).toHaveBeenCalledTimes(1);
+    expect(editor.charts.createNewDocument).toHaveBeenCalledTimes(1);
     handlers.undo();
     handlers.redo();
-    expect(editor.undo).toHaveBeenCalledTimes(1);
-    expect(editor.redo).toHaveBeenCalledTimes(1);
+    expect(editor.edits.undo).toHaveBeenCalledTimes(1);
+    expect(editor.edits.redo).toHaveBeenCalledTimes(1);
     handlers.eraseSelection();
-    expect(editor.eraseSelection).toHaveBeenCalledTimes(1);
+    expect(editor.range.eraseSelection).toHaveBeenCalledTimes(1);
     handlers.restoreBackup();
     handlers.openGuide();
     expect(requestRestore).toHaveBeenCalledTimes(1);
@@ -292,15 +290,24 @@ describe('native menu commands', () => {
   });
 
   it('switches between drawing and erasing on an Apple Pencil double tap', () => {
-    const editor = { session: { board: new Board(20, 20) }, mode: 'draw', chooseMode: vi.fn() };
+    const editor = {
+      session: { board: new Board(20, 20) },
+      tools: { mode: 'draw', chooseMode: vi.fn() },
+      charts: { createNewDocument: vi.fn() },
+      backups: { backup: vi.fn() },
+      exports: { runPngExport: vi.fn(), runPdfExport: vi.fn() },
+      edits: { undo: vi.fn(), redo: vi.fn() },
+      range: { eraseSelection: vi.fn() },
+      canvas: { zoomBoard: vi.fn() },
+    };
     const handlers = () => nativeCommandHandlers(editor as unknown as Parameters<typeof nativeCommandHandlers>[0], { requestRestore: vi.fn(), openGuide: vi.fn() });
     expect(isNativeCommand('toggleEraser')).toBe(true);
     // 描く・範囲・貼付からは消すへ、消すからは描くへ。
     for (const [mode, next] of [['draw', 'erase'], ['erase', 'draw'], ['select', 'erase'], ['paste', 'erase']] as const) {
-      editor.mode = mode;
-      editor.chooseMode.mockClear();
+      editor.tools.mode = mode;
+      editor.tools.chooseMode.mockClear();
       handlers().toggleEraser();
-      expect(editor.chooseMode).toHaveBeenCalledWith(next);
+      expect(editor.tools.chooseMode).toHaveBeenCalledWith(next);
     }
     // ダイアログや処理中は、ほかの操作と同じく切り替えない。
     const fake = fakeHandlers();
