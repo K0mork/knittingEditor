@@ -20,7 +20,7 @@ export const APP_UPDATE_FIXTURE_MARKER_NAME = 'アプリ更新復元fixture2';
 export const APP_UPDATE_FIXTURE_BLOCK_NAME = 'アプリ更新復元ブロック';
 
 /**
- * 記号の既定の色（`useEditorController`の初期値）。リリース済みの最小fixtureと同じ色で
+ * 記号の既定の色（`useEditorTools`の初期値）。リリース済みの最小fixtureと同じ色で
  * 中央の記号を描く。色が保存されず既定へ戻る不具合を見分けられるよう、色付きのセルは
  * これと違う色にする。
  */

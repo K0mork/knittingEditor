@@ -19,7 +19,7 @@ async function exportThroughApp(saved: boolean) {
   return outcome.saved;
 }
 
-// 共有コードは`saved`が`false`のときだけ最後のバックアップ日時を記録しない（useEditorController.ts の backup）。
+// 共有コードは`saved`が`false`のときだけ最後のバックアップ日時を記録しない（useBackupCommands.ts の backup）。
 describe('iosPlatform.saveFile', () => {
   it('reports saved when the user finishes saving or sharing in the native screen', async () => {
     await expect(exportThroughApp(true)).resolves.toBe(true);
