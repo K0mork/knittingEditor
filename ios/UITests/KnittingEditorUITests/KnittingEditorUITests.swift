@@ -436,9 +436,11 @@ final class KnittingEditorUITests: XCTestCase {
                     return false
                 }
                 let frame = canvas.frame
-                let frameText = "枠=(\(Int(frame.origin.x.rounded())), "
-                    + "\(Int(frame.origin.y.rounded())), "
-                    + "\(Int(frame.size.width.rounded())), \(Int(frame.size.height.rounded())))"
+                // Int(_:)は無限大で止まるため、書式で丸める（空の枠は原点が無限大になりうる）。
+                let frameText = String(
+                    format: "枠=(%.0f, %.0f, %.0f, %.0f)",
+                    frame.origin.x, frame.origin.y, frame.size.width, frame.size.height
+                )
                 if frame.isEmpty {
                     previous = frame
                     stableSince = Date()
