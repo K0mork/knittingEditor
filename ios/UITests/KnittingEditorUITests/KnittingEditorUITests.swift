@@ -407,31 +407,76 @@ final class KnittingEditorUITests: XCTestCase {
     /// 1回目の判定は比べる枠が無いので必ず偽になり、通るには2回以上の判定が要る。
     /// CIの遅い区間では判定1回に7〜10秒かかり、10秒では1回しか判定できなかった（#526）。
     /// そのため起動用の上限で待つ（落ち着けば直ちに終わる）。
+    /// 判定ごとの結果を残し、時間切れの原因を#558で確かめられるようにする。
     private func positionSaveProbeCanvas(count: Int, in app: XCUIApplication) -> XCUIElement {
         let canvas = saveProbeCanvas(count: count, in: app)
         var previous = CGRect.null
         var stableSince = Date()
+        let started = Date()
+        var evaluations: [String] = []
         let stable = XCTNSPredicateExpectation(
             predicate: NSPredicate { _, _ in
-                guard canvas.exists, !app.keyboards.firstMatch.exists,
-                      !app.buttons["閉じる"].exists else {
+                let stamp = String(format: "%.1f秒 ", Date().timeIntervalSince(started))
+                if !canvas.exists {
+                    evaluations.append(stamp + "盤面なし")
+                    previous = .null
+                    stableSince = Date()
+                    return false
+                }
+                if app.keyboards.firstMatch.exists {
+                    evaluations.append(stamp + "キーボードあり")
+                    previous = .null
+                    stableSince = Date()
+                    return false
+                }
+                if app.buttons["閉じる"].exists {
+                    evaluations.append(stamp + "閉じるあり")
                     previous = .null
                     stableSince = Date()
                     return false
                 }
                 let frame = canvas.frame
-                if frame != previous || frame.isEmpty {
+                // Int(_:)は無限大で止まるため、書式で丸める（空の枠は原点が無限大になりうる）。
+                let frameText = String(
+                    format: "枠=(%.0f, %.0f, %.0f, %.0f)",
+                    frame.origin.x, frame.origin.y, frame.size.width, frame.size.height
+                )
+                if frame.isEmpty {
                     previous = frame
                     stableSince = Date()
+                    evaluations.append(stamp + frameText + " 空")
                     return false
                 }
-                return Date().timeIntervalSince(stableSince) >= 1
+                if frame != previous {
+                    previous = frame
+                    stableSince = Date()
+                    evaluations.append(stamp + frameText + " 前回と異なる")
+                    return false
+                }
+                let stableFor = Date().timeIntervalSince(stableSince)
+                evaluations.append(stamp + frameText
+                    + String(format: " 前回と同じ 安定%.1f秒", stableFor))
+                return stableFor >= 1
             },
             object: canvas
         )
         let result = XCTWaiter.wait(for: [stable], timeout: Self.editorAppearanceTimeout)
         if result != .completed {
             add(screenshotAttachment(named: "保存検証の盤面が安定しない"))
+            let allText = "判定回数: \(evaluations.count)\n" + evaluations.joined(separator: "\n")
+            let attachment = XCTAttachment(string: allText)
+            attachment.name = "保存検証の盤面の判定"
+            attachment.lifetime = .keepAlways
+            add(attachment)
+            let failureText: String
+            if evaluations.count > 30 {
+                failureText = "判定回数: \(evaluations.count)（直近30回）\n"
+                    + evaluations.suffix(30).joined(separator: "\n")
+            } else {
+                failureText = allText
+            }
+            XCTAssertEqual(result, .completed, failureText + "\n" + app.debugDescription)
+            return canvas
         }
         XCTAssertEqual(result, .completed, app.debugDescription)
         return canvas
