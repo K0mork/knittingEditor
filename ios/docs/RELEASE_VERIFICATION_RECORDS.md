@@ -569,3 +569,46 @@ v1.0の公開後、審査中に`main`へ入った変更をまとめたv1.1を提
 - 手順のURL（`https://itunes.apple.com/lookup?bundleId=com.k0mork.knittingEditor&country=jp`）そのままでは、12:21（JST）でも`1.1`が返った。CDNが保存した古い答えが返っていたため（応答ヘッダは`x-cache: TCP_MEM_HIT`、`cache-control: max-age=72872`）、パラメータを足して保存されていない答えを得た。
 - 日本の製品ページ（`trackViewUrl`）をcurlで取得し、版が1.2であること、バージョン履歴の1.2の文が`APP_STORE_METADATA.md`の「1.2」の「このバージョンの新機能」と一致することを確かめた。
 - 製品ページの「アクセシビリティ」に、「サポートされている機能」としてダークインターフェイス・カラーだけによらない区別・十分なコントラスト・視差効果を減らすの4つが出ていることを確かめた。
+
+## 2026-12-17 v1.2.1のアーカイブ作成と提出
+
+1.2の公開後に`main`へ入った、既存の編み図に関わる修正（#535、#537）と、未保存の編集を守る修正（#536）を、無料の更新として先に届けるために作った版（#551）。
+
+| 項目 | 記録 |
+|---|---|
+| 実施日 | 2026-12-17 |
+| 実施者 | Claude Code（アーカイブ、検査、アップロード、App Store Connectでの登録と提出。App Store ConnectはClaude in Chromeで、利用者の指示による）、利用者（サインイン、版番号・新機能の文・公開方法と提出の判断） |
+| Git commit | `2b8c794`（`main`、#552のマージ） |
+| Xcode / SDK | Xcode 27.3 (27C47) / iphoneos27.3 |
+| 版・ビルド | 1.2.1 (1) |
+| アーカイブ | `~/Library/Developer/Xcode/Archives/2026-12-17/knittingEditor 1.2.1 2b8c794.xcarchive` |
+| タグ | `ios-v1.2.1-build1`（`2b8c794`） |
+| 提出 | 2026-12-17 15:33（JST）、自動公開 |
+
+- `2b8c794`で、`CI and deploy Pages`のrun [49977214492](https://github.com/K0mork/knittingEditor/actions/runs/49977214492)と、`Full iOS validation`のrun [49977214531](https://github.com/K0mork/knittingEditor/actions/runs/49977214531)が成功した。`Full iOS validation`は1回目にiPad (A16)とiPhone 17のジョブが失敗し、`ios-full-failure.yml`による再実行で全6ジョブが成功した。1回目の失敗は、アプリの起動の失敗（#540）と、再起動後の端末内データの準備の時間切れ（#441）で、それぞれのIssueに記録した。どちらのテストも`2b8c794`の変更（版番号と文書）の対象ではない。
+- Xcode 27.3のReleaseで、汎用のiOS実機向けにアーカイブを作り、`ios/scripts/check-release-assets.sh`が成功した。アーカイブのアプリは`CFBundleShortVersionString=1.2.1`、`CFBundleVersion=1`、`DTSDKName=iphoneos27.3`、`DTXcodeBuild=27C47`、`CFBundlePackageType=APPL`、`ITSAppUsesNonExemptEncryption=false`。1.2 (1)と同じ方法でアップロードし、TestFlightで提出準備完了になってから、タグを付けた。
+- 提出前の実機確認は行っていない。1.2.1は[提出前](DEVICE_TESTING.md#提出前)の条件に当たらない（`needs-device`のIssueが無く、Xcodeは1.2の27.2から27.3で、大きな版は変わっていない）。
+- 提出の前に確かめたこと:
+  - Appleの開発者ニュース（`https://developer.apple.com/news/`）に、年末年始の審査の休止の告知は無かった（最新は2026-12-15の記事）。App Store Connectには、年末年始は審査に時間がかかることがあるという「ホリデースケジュール」の案内が出ていた。
+  - 1.2.1の版のビルドは1.2.1 (1)、公開方法は「このバージョンを自動でリリースする」（利用者の判断。[手順7](RELEASE_RUNBOOK.md#7-審査に提出する)も自動公開を基本に改めた）、自動アップデートは「すべてのユーザ向けに今すぐ」、評価は「既存の評価を維持」だった。
+  - 審査メモは[`APP_REVIEW_NOTES.md`](APP_REVIEW_NOTES.md)の転記範囲（3951文字）と、プロモーションテキスト、説明文、キーワード、「このバージョンの新機能」、著作権は[`APP_STORE_METADATA.md`](APP_STORE_METADATA.md)と、文字単位で一致した（両方で同じチェックサムを計算した）。「このバージョンの新機能」は、1.2と同じく箇条書きの記号を付けずに入力した。
+- 「審査用に追加」の提出物の下書きには1.2.1 (1)だけが入っていた。「審査へ提出」で提出し、版の状態は「審査待ち」になった。
+- 年齢制限の質問票の新しい質問（位置情報の共有、出会い系）は、2027-01-15まで回答しなくてよいため、回答していない。
+- 残り: なし（2026-12-18）。承認・公開と公開後の確認は[次の節](#2026-12-18-v121の公開と公開後の確認551)。
+
+## 2026-12-18 v1.2.1の公開と公開後の確認（#551）
+
+1.2.1 (1)は承認され、自動で公開された。公開後の確認を、端末を使わずに[実機確認の標準手順の公開後](DEVICE_TESTING.md#公開後)のとおり行った。
+
+| 項目 | 記録 |
+|---|---|
+| 実施日 | 2026-12-18 |
+| 実施者 | Claude Code（curl） |
+| 版・ビルド | 1.2.1 (1) |
+| 端末とOSの版 | なし（端末は使っていない） |
+| App Storeの公開日時 | 2026-12-17 19:49:24 UTC（JST 2026-12-18 04:49） |
+| 問題 | なし |
+
+- App Storeの検索API（`curl -s "https://itunes.apple.com/lookup?bundleId=com.k0mork.knittingEditor&country=jp&_=$(date +%s)"`、08:50 JST）が返した`version`は`1.2.1`、`currentVersionReleaseDate`は`2026-12-17T19:49:24Z`で、`releaseNotes`は[`APP_STORE_METADATA.md`](APP_STORE_METADATA.md)の「1.2.1」の「このバージョンの新機能」（箇条書きの記号を除く）と一致した。
+- 日本の製品ページ（`trackViewUrl`）をcurlで取得し、版1.2.1、「このバージョンの新機能」の2つの文、「アクセシビリティ」の4つの機能（ダークインターフェイス・カラーだけによらない区別・十分なコントラスト・視差効果を減らす）が出ていることを確かめた。
+- 承認の時刻は、App Store Connectで確かめていない（Claude in Chromeがつながらなかった）。
