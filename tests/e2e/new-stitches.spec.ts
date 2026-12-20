@@ -1,6 +1,6 @@
 import { expect, test } from './fixtures';
 
-for (const [name, id] of [['右増し目', 27], ['左増し目', 28], ['浮き目', 29]] as const) {
+for (const [name, id] of [['右増し目', 27], ['左増し目', 28], ['浮き目', 29], ['右上2×1交差', 30], ['左上2×1交差', 31]] as const) {
   test(`selects and persists ${name} from 編み目記号`, async ({ page }) => {
     await page.goto('/');
     await expect(page.getByLabel('編み図編集盤面')).toBeVisible();

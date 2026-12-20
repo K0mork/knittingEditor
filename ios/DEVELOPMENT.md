@@ -67,7 +67,7 @@ SIMULATOR_UDID=<booted-simulator-udid> ios/scripts/simulate-app-update.sh "iPhon
 
 公開中の`https://knittingeditor.com/`は読み込みません。Viteのアプリ用ビルドをXcodeバンドルへ格納し、HTML、JavaScript、記号、WorkerをローカルURLから読み込みます。
 
-`knitting-local://bundle/index.html`という固定originを`WKURLSchemeHandler`で提供し、`WKWebsiteDataStore.default()`を使います。実行時に外部URLを許可しません。`AppResources/Web/`にはCanvas、Pointer Events、Blob、IndexedDB、module Worker、全29記号を含むVite成果物を同梱します。型付きブリッジを通じたFiles・共有シート・ネイティブ保存、Privacy Manifest、アプリ内のプライバシー／サポート説明も実装済みです。実機で確認済みの往復範囲と残作業は[`docs/REAL_DEVICE_RELEASE_CHECKLIST.md`](docs/REAL_DEVICE_RELEASE_CHECKLIST.md)を正とします。
+`knitting-local://bundle/index.html`という固定originを`WKURLSchemeHandler`で提供し、`WKWebsiteDataStore.default()`を使います。実行時に外部URLを許可しません。`AppResources/Web/`にはCanvas、Pointer Events、Blob、IndexedDB、module Worker、全31記号を含むVite成果物を同梱します。型付きブリッジを通じたFiles・共有シート・ネイティブ保存、Privacy Manifest、アプリ内のプライバシー／サポート説明も実装済みです。実機で確認済みの往復範囲と残作業は[`docs/REAL_DEVICE_RELEASE_CHECKLIST.md`](docs/REAL_DEVICE_RELEASE_CHECKLIST.md)を正とします。
 
 ## 4. 共通実装と環境固有実装
 
@@ -101,7 +101,7 @@ SIMULATOR_UDID=<booted-simulator-udid> ios/scripts/simulate-app-update.sh "iPhon
 5. 既存IDの変更・再利用を禁止する。追加記号には未使用IDを割り当てる。
 6. `.knit`の`stitchCatalogVersion`がアプリより新しい場合は読み込みを拒否し、破損扱いにしない。
 
-現在のカタログバージョンと永続IDの一覧は[`packages/editor-core/README.md`](../packages/editor-core/README.md)の「永続記号IDスナップショット」を正とします（リポジトリ統合時はカタログv3の26記号で、v4で3記号を足しました）。IDの並び順と表示順は同一とは限らないため、配列インデックスを永続IDとして扱ってはいけません。
+現在のカタログバージョンと永続IDの一覧は[`packages/editor-core/README.md`](../packages/editor-core/README.md)の「永続記号IDスナップショット」を正とします（リポジトリ統合時はカタログv3の26記号で、v4で3記号、v5で2記号を足しました）。IDの並び順と表示順は同一とは限らないため、配列インデックスを永続IDとして扱ってはいけません。
 
 ## 6. 保存とデータ保全
 

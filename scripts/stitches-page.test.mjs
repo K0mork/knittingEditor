@@ -106,7 +106,7 @@ describe('編み目記号の一覧ページ', () => {
     expect(page).toContain('<meta property="og:url" content="https://knittingeditor.com/stitches/" />');
     expect(page).toContain('<meta property="og:image" content="https://knittingeditor.com/og-image.png" />');
     expect(page).toContain('<title>編み目記号の一覧｜棒針編み図エディタ</title>');
-    expect(page).toMatch(/<meta name="description" content="[^"]*編み目記号[^"]*29種類[^"]*"/);
+    expect(page).toMatch(new RegExp(`<meta name="description" content="[^"]*編み目記号[^"]*${STITCHES.length}種類[^"]*"`));
   });
 
   it('サイトマップとllms.txtから辿れる', () => {
