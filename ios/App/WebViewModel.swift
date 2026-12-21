@@ -39,6 +39,14 @@ final class WebViewModel {
     /// 編集画面を一度でも表示したかどうか。準備中の表示の色を、起動画面に続くときと
     /// アプリ内で編集画面へ戻るときとで変える。
     private(set) var hasShownEditor = false
+    /// 編み進めモード（Pro）に入っているか。Web側の`knitMode`で更新し、文書が替わると戻す。
+    @ObservationIgnored private(set) var isKnitModeActive = false
+    /// アプリが前面で操作を受けられる状態か（`scenePhase`が`.active`）。
+    @ObservationIgnored private var isSceneActive = true
+    /// 画面の自動消灯を止めているか。変わったときだけ`setIdleTimerDisabled`を呼ぶ。
+    @ObservationIgnored private(set) var isIdleTimerDisabled = false
+    /// テストでは差し替えて、システムの設定を変えずに呼び出しを記録する。
+    @ObservationIgnored var setIdleTimerDisabled: (Bool) -> Void = { UIApplication.shared.isIdleTimerDisabled = $0 }
 
     private(set) var editorLoadFailure: String?
     @ObservationIgnored private var isEditorDocument = true
@@ -59,6 +67,8 @@ final class WebViewModel {
     func webContentProcessDidTerminate(now: Date = Date()) -> Bool {
         webContentReady = false
         editorCommandState = EditorCommandState()
+        // 読み直した編集画面は編み進めモードではないので、自動消灯を戻す。
+        knitModeDidChange(active: false)
         guard isEditorDocument else { return true }
         isPreparingEditor = true
         if editorLoadFailure != nil || consecutiveRecoveries >= 2 || lastAutomaticRecovery.map({ now.timeIntervalSince($0) < 10 }) == true {
@@ -112,6 +122,7 @@ final class WebViewModel {
         if self.webView !== webView {
             webContentReady = false
             isPreparingEditor = true
+            knitModeDidChange(active: false)
         }
         self.webView = webView
         flushPendingDeliveriesIfReady()
@@ -137,6 +148,8 @@ final class WebViewModel {
     /// 一度破棄される。新しい文書が`webReady`を送るまで配送を保留する。
     func webContentDidStartNavigation(to url: URL?) {
         webContentReady = false
+        // 使い方ページへ移るときや編集画面を読み直すときは、編み進めモードを抜けたものとして扱う。
+        knitModeDidChange(active: false)
         isEditorDocument = Self.isEditorPage(url)
         isPreparingEditor = isEditorDocument
         if !isPreparingEditor {
@@ -145,6 +158,26 @@ final class WebViewModel {
             recoveryID = nil
             editorLoadFailure = nil
         }
+    }
+
+    /// Web側の`knitMode`を受けたとき。モード中でアプリが前面にある間だけ、画面の自動消灯を止める。
+    func knitModeDidChange(active: Bool) {
+        isKnitModeActive = active
+        updateIdleTimer()
+    }
+
+    /// `scenePhase`が変わったとき。バックグラウンドへ移る間は自動消灯を戻し、前面に戻ってまだ
+    /// 編み進めモードなら再び止める。
+    func scenePhaseDidChange(isActive: Bool) {
+        isSceneActive = isActive
+        updateIdleTimer()
+    }
+
+    private func updateIdleTimer() {
+        let disabled = isKnitModeActive && isSceneActive
+        guard disabled != isIdleTimerDisabled else { return }
+        isIdleTimerDisabled = disabled
+        setIdleTimerDisabled(disabled)
     }
 
     /// 同梱ページのうち、Reactの編集画面を読み込むものだけを判定する。

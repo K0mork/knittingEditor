@@ -190,6 +190,57 @@ final class KnittingEditorUITests: XCTestCase {
         )
     }
 
+    /// 編み進めモード（Pro、#541）では、1本指のドラッグで盤面が動き、タップしても記号が増えない。
+    /// 道具列と元に戻すを隠し、「編集に戻る」で入る前の描画モードと編集履歴に戻る。
+    func testKnitModeScrollsWithoutEditingAndKeepsHistory() {
+        let app = XCUIApplication()
+        app.launch()
+        XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: Self.editorAppearanceTimeout))
+        createDocument(named: "編み進め確認", in: app)
+
+        let webView = app.webViews.firstMatch
+        let canvas = webView.otherElements
+            .matching(NSPredicate(format: "label CONTAINS %@", "編み図編集盤面"))
+            .firstMatch
+        XCTAssertTrue(canvas.waitForExistence(timeout: Self.editorAppearanceTimeout), app.debugDescription)
+        waitForStitchCount(0, on: canvas, in: app)
+        canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        waitForStitchCount(1, on: canvas, in: app)
+
+        let knit = app.buttons["編む"]
+        XCTAssertTrue(knit.waitForExistence(timeout: Self.editorAppearanceTimeout), app.debugDescription)
+        knit.tap()
+        let backToEditing = app.buttons["編集に戻る"]
+        XCTAssertTrue(backToEditing.waitForExistence(timeout: Self.editorAppearanceTimeout), app.debugDescription)
+        XCTAssertTrue(canvas.label.contains("編み進めモード"), canvas.label)
+        XCTAssertFalse(app.buttons["元に戻す"].exists, app.debugDescription)
+        XCTAssertFalse(app.switches["描く"].exists, app.debugDescription)
+        XCTAssertFalse(app.buttons["編み図"].exists, app.debugDescription)
+
+        // 1本指のドラッグで盤面が動く。番号帯の数字が変わるので、盤面の画像で比べる。
+        let before = canvas.screenshot().pngRepresentation
+        canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.3))
+            .press(forDuration: 0.05, thenDragTo: canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.7)))
+        XCTAssertNotEqual(canvas.screenshot().pngRepresentation, before, "1本指のドラッグで盤面が動かない: \(app.debugDescription)")
+        XCTAssertEqual(stitchCount(of: canvas), 1, canvas.label)
+
+        // タップしても記号は入らない。
+        canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        let edited = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "NOT (label CONTAINS %@)", "記号1個"),
+            object: canvas
+        )
+        XCTAssertEqual(XCTWaiter.wait(for: [edited], timeout: 3), .timedOut, "編み進めモードのタップで盤面が変わった: \(canvas.label)")
+
+        backToEditing.tap()
+        let undo = app.buttons["元に戻す"]
+        XCTAssertTrue(undo.waitForExistence(timeout: Self.editorAppearanceTimeout), app.debugDescription)
+        XCTAssertEqual(app.switches["描く"].value as? String, "1", app.debugDescription)
+        XCTAssertTrue(undo.isEnabled, app.debugDescription)
+        undo.tap()
+        waitForStitchCount(0, on: canvas, in: app)
+    }
+
     /// 大きな文字で番号帯を確認し、消去モードのピンチが記号を消さないことを確認する。
     func testCanvasLabelsWithLargeTextAndErasePinch() {
         let app = XCUIApplication()

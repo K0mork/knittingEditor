@@ -1,7 +1,7 @@
 import { useCallback, type Dispatch, type SetStateAction } from 'react';
 import { boardSizeBucket, type EditorAnalytics } from '../analytics';
 import { failureReason } from '../analyticsFailure';
-import type { CanvasMode } from '../canvas/BoardCanvas';
+import type { EditMode } from '../canvas/BoardCanvas';
 import { backgroundColorOf } from '../model/boardColors';
 import type { Board, PatternBlock, Rect } from '../model/Board';
 import type { SaveOutcome, SwitchOutcome } from '../state/useEditorSession';
@@ -28,7 +28,7 @@ export interface DocumentCommandsOptions {
   activeDocument: ChartDocument | undefined;
   documents: ChartDocument[];
   setSelection: Dispatch<SetStateAction<Rect | undefined>>;
-  setMode: Dispatch<SetStateAction<CanvasMode>>;
+  setMode: Dispatch<SetStateAction<EditMode>>;
   setPanel: Dispatch<SetStateAction<EditorPanel | undefined>>;
   switchSessionDocument: (document: ChartDocument, saveCurrent?: boolean, remember?: boolean) => Promise<SwitchOutcome>;
   saveNow: () => Promise<SaveOutcome>;

@@ -23,6 +23,8 @@
 
 Swift側は`webReady`を受けると、準備中の表示（「編み図を準備しています…」）を0.2秒で薄くして消す（「視差効果を減らす」がオンのときはすぐ消す）。以前は端末内データの読み込みより前に`webReady`を送っていたため、準備中の表示が消えてから編集画面が出るまでに、Web側の「編み図を読み込んでいます…」が一瞬見えていた（#117）。
 
+編み進めモード（Pro、#541）に入ったとき・抜けたときは`{"version":1,"type":"knitMode","active":true}`（抜けたときは`false`）を送る。Swiftはモード中で、かつシーンが前面にある間だけ`UIApplication.isIdleTimerDisabled`を真にして、画面の自動消灯を止める。使い方ページなどへの移動、WebContentプロセスの終了、WebViewの作り直しでは、Webからの通知を待たずにモードを抜けたものとして扱う。`active`が真偽値でないメッセージは拒否する。
+
 Swiftはファイル種別、ファイル名、Base64、128 MiBの上限を検証し、失敗時は`knittingEditorNativeError`イベントを発生させる。出力は一時ファイルを介して「ファイルに保存」または共有シートへ渡す。
 
 `id`は書き出しの結果を返す先の要求ID（#122）で、英数字・`-`・`_`の1〜64文字に限る。`id`が無い`exportFile`も受け付け（`version: 1`のまま後方互換）、結果を返さない。形の合わない`id`は`knittingEditorNativeError`で拒否する。結果は「書き出しの結果（Swift → Web）」の節を参照。
@@ -94,6 +96,8 @@ Apple Pencil（ダブルタップに対応する機種）のダブルタップ�
 ```
 
 `canEraseSelection`は、範囲を選んでいて、入力欄の編集中でもモーダル表示中でもないときだけ真にする（#428）。画面の「消去」ボタンと同じく、出力や復元の処理中かどうかは含めない。`canUndo`・`canRedo`の無い状態は受け付けないが、`canEraseSelection`の無い古いWeb bundleの状態は、破壊的な操作を有効にしないよう偽として受け付ける。
+
+編み進めモードの間、Webは`canUndo`・`canRedo`を偽にして送る。盤面や編み図の一覧を変える操作（`newDocument`・`restoreBackup`・`undo`・`redo`・`eraseSelection`）とPencilのダブルタップ（`toggleEraser`）は実行しない。Pencil以外の操作では「編集に戻る」を押すよう通知する（`KNIT_MODE_LOCKED_COMMANDS`）。書き出し・拡大・縮小・使い方はモード中も使える。
 
 「選んだ範囲を消去」は「編集」メニューの「すべてを選択」の後ろ（`CommandGroup(after: .pasteboard)`）に置き、`delete`キー（修飾キーなし）を割り当てる（#428）。iPadOS 27.2のSimulatorで測ると、盤面に入力欄以外のフォーカスがあるとき、WKWebViewはハードウェアキーの押下をページの`keydown`へ渡さない（Deleteに限らず`x`も届かない）。このためページの`useEraseShortcuts`は盤面では動かず、#428はこれが原因だった。項目が選べるときはUIKitがこの項目でDeleteを受け、Webへ`eraseSelection`を送る。項目が選べないとき（入力欄にフォーカスがあるとき）は、UIKitがキーをそのまま入力欄へ渡し、入力中の文字が1文字消える。ページ側に同じキーを受ける受け口や重複排除は置かない。1回の押下がメニューとページの両方へ届くことはなく、範囲の消去は画面の「消去」と同じ`editor.eraseSelection`で1件の履歴になる。
 

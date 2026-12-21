@@ -148,6 +148,8 @@ struct WebViewContainer: UIViewRepresentable {
                 (webView as? FoldAwareWebView)?.foldEditorDidBecomeReady()
             case let .success(.commandState(state)):
                 model.editorCommandState = state
+            case let .success(.knitMode(active)):
+                model.knitModeDidChange(active: active)
             case .success(.openBackup):
                 let documentID = self.documentID
                 DispatchQueue.main.async { [weak self] in

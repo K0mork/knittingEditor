@@ -14,6 +14,7 @@ import { useEditorPanel } from './useEditorPanel';
 import { useEditorTools } from './useEditorTools';
 import { useExportCommands } from './useExportCommands';
 import { useBackupCommands } from './useBackupCommands';
+import { useKnitMode } from './useKnitMode';
 import { useSelectionCommands } from './useSelectionCommands';
 
 export type BusyTask = 'PNGを生成中' | 'PDFを生成中' | 'バックアップを処理中';
@@ -112,14 +113,31 @@ export function useEditorController(options: EditorControllerOptions) {
   const { countEdit } = backupReminder;
 
   const reportFailure = createReportFailure({ analytics, notify, saveFailedRef });
+  const knit = useKnitMode({ activeDocumentId, saveNow, notify });
   const { strokeChanged, commitStroke, changed, undo, redo } = useEditCommands({
     analytics, metric, markChanged, commitEdit, board, recordedCellsRef, countEdit, sessionUndo, sessionRedo, notify,
-    setSelection: tools.setSelection,
+    setSelection: tools.setSelection, locked: knit.active,
   });
   const { startSelecting, copySelection, choosePasteBlock, handlePasteComplete, eraseSelection } = useSelectionCommands({
     analytics, board, selection: tools.selection, copiedBlock: tools.copiedBlock, changed, notify,
-    startPaste: tools.startPaste, setSelection: tools.setSelection, setMode: tools.setMode, setPanel,
+    startPaste: tools.startPaste, setSelection: tools.setSelection, setMode: tools.setMode, setPanel, locked: knit.active,
   });
+  const { enter: enterKnit, exit: exitKnitMode } = knit;
+  const { setSelection, setMode, setColorPickerOpen, setStitchPickerOpen } = tools;
+  /**
+   * 編み進めモードに入る。なぞり描きの途中の書き換えを履歴に確定し、盤面の保存を終えてから切り替える。
+   * 入るときは、開いているパネル・選択範囲・貼り付け待ちを解除する。描画モードはそのまま残し、戻ると続きから描ける。
+   */
+  const enterKnitMode = useCallback(() => {
+    commitStroke();
+    return enterKnit(() => {
+      setSelection(undefined);
+      setMode((current) => (current === 'paste' ? 'draw' : current));
+      setColorPickerOpen(false);
+      setStitchPickerOpen(false);
+      setPanel(undefined);
+    });
+  }, [commitStroke, enterKnit, setSelection, setMode, setColorPickerOpen, setStitchPickerOpen, setPanel]);
   const { switchDocument, createNewDocument, renameChart, duplicateChart, deleteCharts, deleteChart, saveSelectionAsBlock, removeBlock } = useDocumentCommands({
     analytics, metric, notify, askText, askConfirm, board, selection: tools.selection,
     activeDocument, documents: session.documents,
@@ -169,6 +187,7 @@ export function useEditorController(options: EditorControllerOptions) {
     notices: { message, notificationAction, notify, busy, initializationError },
     canvas: { boardZoomRef, zoomBoard, pointerZoomGesture: options.pointerZoomGesture },
     dialogs: { askText, askConfirm },
+    knitting: { active: knit.active, enter: enterKnitMode, exit: exitKnitMode },
   };
 }
 

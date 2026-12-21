@@ -550,6 +550,102 @@ describe('EditorView', () => {
   });
 });
 
+describe('EditorView knitting mode', () => {
+  const canvasPointer = async (container: HTMLElement, type: string, x: number, y: number, button = 0) => {
+    const canvas = container.querySelector('canvas')!;
+    canvas.setPointerCapture = () => {};
+    await act(async () => {
+      const event = new Event(type, { bubbles: true });
+      Object.assign(event, { pointerId: 1, clientX: x, clientY: y, pointerType: 'touch', button });
+      canvas.dispatchEvent(event);
+    });
+  };
+
+  it('offers the entry only when the host passes knitting', async () => {
+    const web = await renderEditor();
+    expect(web.container.querySelector('.action-bar')?.textContent).not.toContain('編む');
+    await web.unmount();
+
+    const ios = await renderEditor({}, { knitting: {} });
+    // 狭い画面で操作メニューを1段に収めるCSS（`.action-bar:has(> .knit-entry)`）の目印。
+    expect(ios.button('編む').classList.contains('knit-entry')).toBe(true);
+    expect(ios.button('編む').parentElement?.classList.contains('action-bar')).toBe(true);
+  });
+
+  it('hides editing, locks the board and history, and returns to the previous mode', async () => {
+    const onActiveChange = vi.fn();
+    const { container, button, click, editor } = await renderEditor({}, { knitting: { onActiveChange } });
+    const boardLabel = () => container.querySelector('canvas')?.getAttribute('aria-label') ?? '';
+    // 履歴を1件作り、範囲を選んでから入る。
+    await click('盤面');
+    await click('上に段');
+    await click('閉じる');
+    await click('範囲');
+    await act(async () => { editor().range.setSelection({ top: 0, left: 0, bottom: 1, right: 1 }); });
+    expect(editor().session.canUndo).toBe(true);
+    expect(onActiveChange).toHaveBeenLastCalledWith(false);
+
+    await click('編む');
+    await waitUntil(() => container.querySelector('.action-bar')?.textContent === '編集に戻る');
+    expect(onActiveChange).toHaveBeenLastCalledWith(true);
+    expect(container.querySelector('.primary-tools')).toBeNull();
+    expect(container.querySelector('.header-document')).toBeNull();
+    expect(container.querySelector('button[aria-label="元に戻す"]')).toBeNull();
+    expect(container.querySelector('canvas')?.classList.contains('mode-knit')).toBe(true);
+    expect(container.querySelector('.gesture-hint')?.textContent).toMatch(/^ドラッグ・ホイール：移動/);
+    expect(editor().range.selection).toBeUndefined();
+
+    // 盤面のタップ・右クリック、キーボードとメニューの履歴操作、コピー・貼付・消去のキーは何もしない。
+    const labelBefore = boardLabel();
+    expect(labelBefore).toBe('編み図編集盤面。151段、60目。記号0個。編み進めモード。選択範囲なし');
+    const revision = editor().session.revision;
+    await canvasPointer(container, 'pointerdown', 75, 75);
+    await canvasPointer(container, 'pointerup', 75, 75);
+    await canvasPointer(container, 'pointerdown', 75, 75, 2);
+    await canvasPointer(container, 'pointerup', 75, 75, 2);
+    for (const init of [{ key: 'z', metaKey: true }, { key: 'z', ctrlKey: true, shiftKey: true }, { key: 'y', ctrlKey: true }, { key: 'v', metaKey: true }, { key: 'Backspace' }]) {
+      await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', init)); });
+    }
+    await act(async () => { editor().edits.undo(); editor().edits.redo(); editor().range.eraseSelection(); });
+    expect(boardLabel()).toBe(labelBefore);
+    expect(editor().session.revision).toBe(revision);
+    expect(editor().session.canUndo).toBe(true);
+    expect(editor().session.dirty).toBe(false);
+    expect(editor().tools.mode).toBe('select');
+
+    await click('編集に戻る');
+    expect(onActiveChange).toHaveBeenLastCalledWith(false);
+    expect(button('範囲').getAttribute('aria-pressed')).toBe('true');
+    expect(container.querySelector('canvas')?.classList.contains('mode-select')).toBe(true);
+    const undo = container.querySelector<HTMLButtonElement>('button[aria-label="元に戻す"]')!;
+    expect(undo.disabled).toBe(false);
+    await act(async () => { undo.click(); });
+    expect(boardLabel()).toContain('150段');
+  });
+
+  it('commits an unfinished stroke and saves before entering, then cancels paste', async () => {
+    const { container, click, editor } = await renderEditor({ autosaveDelayMs: 60_000 }, { knitting: {} });
+    await act(async () => { editor().range.startPaste(editor().session.board!.createBlock({ top: 0, left: 0, bottom: 0, right: 0 }, '貼付')); });
+    expect(editor().tools.mode).toBe('paste');
+    // 指を離す前の書き換え（`onEditEnd`をまだ受けていない）。
+    await act(async () => {
+      editor().session.board!.place(0, 0, 'knit', '#123456');
+      editor().edits.strokeChanged();
+    });
+    expect(editor().session.dirty).toBe(true);
+    expect(editor().session.canUndo).toBe(false);
+
+    await click('編む');
+    await waitUntil(() => container.querySelector('.action-bar')?.textContent === '編集に戻る');
+    expect(editor().session.dirty).toBe(false);
+    expect(editor().session.canUndo).toBe(true);
+    expect(container.querySelector('.paste-actions')).toBeNull();
+
+    await click('編集に戻る');
+    expect(editor().tools.mode).toBe('draw');
+  });
+});
+
 describe('saveErrorMessage', () => {
   it('names the save that failed', () => {
     expect(saveErrorMessage('autosave')).toBe('自動保存に失敗しました。バックアップを保存してください。');

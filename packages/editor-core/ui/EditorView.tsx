@@ -41,6 +41,16 @@ export interface EditorViewProps {
   notice?: ReactNode;
   /** 盤面の上に重ねる環境固有の要素。iOS版のアプリ内ダイアログなど。 */
   children?: ReactNode;
+  /**
+   * 編み進めモード（Pro）。iOS版だけが渡す。渡さないと操作メニューに「編む」を出さない。
+   * Web版には編み進めモードの入口を出さない。
+   */
+  knitting?: EditorKnitting;
+}
+
+export interface EditorKnitting {
+  /** 編み進めモードに入ったとき・抜けたときに呼ぶ。iOS版は画面の自動消灯を切り替える。 */
+  onActiveChange?: (active: boolean) => void;
 }
 
 const ACTION_BAR_PANELS: Array<{ panel: EditorPanel; label: string }> = [
@@ -92,8 +102,10 @@ export function watchHeaderLayout(header: HTMLElement, shell: HTMLElement) {
 }
 
 /** 編集画面の組み立て。Web版とiOS版で共通。 */
-export function EditorView({ editor, renderTitle, onGuideClick, requestRestore, backupNote, documentsNote, notice, children }: EditorViewProps) {
+export function EditorView({ editor, renderTitle, onGuideClick, requestRestore, backupNote, documentsNote, notice, children, knitting }: EditorViewProps) {
   const { session, tools, panels, edits, range, charts, blocks, exports, backups, notices, canvas, dialogs } = editor;
+  // 入口を出さない（Web版）ときは、編み進めモードの状態があっても編集画面として扱う。
+  const knitActive = knitting !== undefined && editor.knitting.active;
   const { mode } = tools;
   const { panel } = panels;
   const { selection, copiedBlock } = range;
@@ -114,6 +126,8 @@ export function EditorView({ editor, renderTitle, onGuideClick, requestRestore, 
     if (!header || !shell) return;
     return watchHeaderLayout(header, shell);
   }, [editorShown]);
+  const onKnitActiveChange = knitting?.onActiveChange;
+  useEffect(() => { onKnitActiveChange?.(knitActive); }, [knitActive, onKnitActiveChange]);
   if (notices.initializationError) return <main className="loading" role="alert">編み図を読み込めませんでした：{notices.initializationError}<button onClick={() => window.location.reload()}>再読み込み</button></main>;
   if (!board || !activeDocument) return <main className="loading">編み図を読み込んでいます…</main>;
 
@@ -137,14 +151,15 @@ export function EditorView({ editor, renderTitle, onGuideClick, requestRestore, 
       {renderTitle(documentStatus)}
       <div className="header-actions">
         <a className="header-guide" href="/guide/" onClick={onGuideClick}>使い方</a>
-        <button className="header-document" aria-controls="app-drawer" aria-expanded={panel === 'documents'} onClick={() => panels.togglePanel('documents')}>編み図</button>
+        {/* 編み進めモードでは編み図の切り替え・作成・削除をさせない。 */}
+        {!knitActive && <button className="header-document" aria-controls="app-drawer" aria-expanded={panel === 'documents'} onClick={() => panels.togglePanel('documents')}>編み図</button>}
       </div>
     </header>
 
-    <main className="workspace">
-      <EditorToolbar selectedColor={tools.selectedColor} colorPickerOpen={tools.colorPickerOpen} onColorPickerOpenChange={tools.setColorPickerOpen} currentStitch={tools.currentStitch} stitchPickerOpen={tools.stitchPickerOpen} onStitchPickerOpenChange={tools.setStitchPickerOpen} mode={mode} onChooseMode={tools.chooseMode} copiedBlock={copiedBlock} onStartPaste={range.startPaste} />
+    <main className={knitActive ? 'workspace knitting' : 'workspace'}>
+      {!knitActive && <EditorToolbar selectedColor={tools.selectedColor} colorPickerOpen={tools.colorPickerOpen} onColorPickerOpenChange={tools.setColorPickerOpen} currentStitch={tools.currentStitch} stitchPickerOpen={tools.stitchPickerOpen} onStitchPickerOpenChange={tools.setStitchPickerOpen} mode={mode} onChooseMode={tools.chooseMode} copiedBlock={copiedBlock} onStartPaste={range.startPaste} />}
 
-      {tools.colorPickerOpen && <ColorPicker
+      {!knitActive && tools.colorPickerOpen && <ColorPicker
         board={board}
         revision={session.revision}
         selectedColor={tools.selectedColor}
@@ -153,14 +168,14 @@ export function EditorView({ editor, renderTitle, onGuideClick, requestRestore, 
         onClose={() => tools.setColorPickerOpen(false)}
       />}
 
-      {tools.stitchPickerOpen && <StitchPicker
+      {!knitActive && tools.stitchPickerOpen && <StitchPicker
         selectedStitch={tools.selectedStitch}
         onClose={() => tools.setStitchPickerOpen(false)}
         onSelect={tools.selectStitch}
       />}
 
-      {mode === 'paste' && <PasteToolbar onCancel={() => tools.chooseMode('draw')} />}
-      {selection && <SelectionToolbar onCopy={range.copySelection} onSaveSelectionAsBlock={() => void blocks.saveSelectionAsBlock()}
+      {!knitActive && mode === 'paste' && <PasteToolbar onCancel={() => tools.chooseMode('draw')} />}
+      {!knitActive && selection && <SelectionToolbar onCopy={range.copySelection} onSaveSelectionAsBlock={() => void blocks.saveSelectionAsBlock()}
         onErase={range.eraseSelection} onCancel={range.clearSelection} />}
 
       {/* 保存の失敗は勧めと同じ段に出し、勧めより優先する。どちらも手を止めたときだけ出し入れする。 */}
@@ -172,23 +187,29 @@ export function EditorView({ editor, renderTitle, onGuideClick, requestRestore, 
         lastBackupAt={backups.backupReminder.lastBackupAt} onBackup={() => void backups.backup(false)} onSnooze={backups.backupReminder.snooze} />}
 
       <section className="canvas-wrap">
-        <BoardCanvas zoomRef={canvas.boardZoomRef} board={board} background={session.backgroundColor} revision={session.revision} stitchKey={tools.selectedStitch} color={tools.selectedColor} mode={mode}
-          selection={selection} pasteBlock={range.pasteBlock} onChange={edits.strokeChanged} onEditEnd={edits.commitStroke} onSelectionChange={range.setSelection} onPasteComplete={range.handlePasteComplete} />
-        <GestureHint mode={mode} pointerZoomGesture={canvas.pointerZoomGesture} />
+        <BoardCanvas zoomRef={canvas.boardZoomRef} board={board} background={session.backgroundColor} revision={session.revision} stitchKey={tools.selectedStitch} color={tools.selectedColor} mode={knitActive ? 'knit' : mode}
+          selection={knitActive ? undefined : selection} pasteBlock={range.pasteBlock} onChange={edits.strokeChanged} onEditEnd={edits.commitStroke} onSelectionChange={range.setSelection} onPasteComplete={range.handlePasteComplete} />
+        {/* 編み進めモードの出入りで操作が変わるので、ヒントを出し直す。 */}
+        <GestureHint key={knitActive ? 'knit' : 'edit'} mode={knitActive ? 'knit' : mode} pointerZoomGesture={canvas.pointerZoomGesture} />
       </section>
 
-      <p className="visually-hidden" role="status" aria-live="polite" aria-atomic="true">{tools.modeLabel}モード。{selection ? '選択範囲あり' : '選択範囲なし'}</p>
+      <p className="visually-hidden" role="status" aria-live="polite" aria-atomic="true">{knitActive ? '編み進めモード。盤面は編集できません。' : `${tools.modeLabel}モード。${selection ? '選択範囲あり' : '選択範囲なし'}`}</p>
 
-      <nav className="action-bar" aria-label="操作メニュー">
-        {ACTION_BAR_PANELS.map((item) => <button key={item.panel} aria-controls="app-drawer" aria-expanded={panel === item.panel} onClick={() => panels.togglePanel(item.panel)}>{item.label}</button>)}
-        {/* 上の道具列は狭い画面で余白が無いので、親指の届く操作メニューに置く。盤面には重ねない。 */}
-        <HistoryButtons className={panel === 'grid' ? 'history-tools grid-panel-open' : 'history-tools'}
-          undoTitle={history.undo} redoTitle={history.redo} canUndo={session.canUndo} canRedo={session.canRedo}
-          onUndo={edits.undo} onRedo={edits.redo} showLabels />
-      </nav>
+      {knitActive
+        ? <nav className="action-bar" aria-label="操作メニュー">
+          <button type="button" onClick={editor.knitting.exit}>編集に戻る</button>
+        </nav>
+        : <nav className="action-bar" aria-label="操作メニュー">
+          {ACTION_BAR_PANELS.map((item) => <button key={item.panel} aria-controls="app-drawer" aria-expanded={panel === item.panel} onClick={() => panels.togglePanel(item.panel)}>{item.label}</button>)}
+          {knitting && <button type="button" className="knit-entry" onClick={() => void editor.knitting.enter()}>編む</button>}
+          {/* 上の道具列は狭い画面で余白が無いので、親指の届く操作メニューに置く。盤面には重ねない。 */}
+          <HistoryButtons className={panel === 'grid' ? 'history-tools grid-panel-open' : 'history-tools'}
+            undoTitle={history.undo} redoTitle={history.redo} canUndo={session.canUndo} canRedo={session.canRedo}
+            onUndo={edits.undo} onRedo={edits.redo} showLabels />
+        </nav>}
     </main>
 
-    {panel && <EditorDrawer panel={panel} panelRef={panels.panelRef}
+    {panel && !knitActive && <EditorDrawer panel={panel} panelRef={panels.panelRef}
       headingTools={panel === 'grid' && <HistoryButtons className="history-tools" undoTitle={history.undo} redoTitle={history.redo} canUndo={session.canUndo} canRedo={session.canRedo} onUndo={edits.undo} onRedo={edits.redo} />}
       onClose={panels.closePanel}>
       {panel === 'documents' && <DocumentsPanel documents={session.documents} activeDocumentId={activeDocument.id} documentsNote={documentsNote}

@@ -52,6 +52,8 @@ export function useBoardPointers({ props, propsRef, requestDraw, viewport }: Boa
   const touchChangedRef = useRef(false);
   const touchOriginRef = useRef<{ board: Board; revision: number } | undefined>(undefined);
   const previousSelectionRef = useRef<Rect | undefined>(undefined);
+  // 編み進めモードで、1本指のドラッグの直前の位置。2本指の間と指が無い間は持たない。
+  const panFromRef = useRef<PointerPosition | undefined>(undefined);
 
   const eventPosition = (event: ReactPointerEvent<HTMLCanvasElement>): PointerPosition => {
     const rect = event.currentTarget.getBoundingClientRect();
@@ -130,6 +132,11 @@ export function useBoardPointers({ props, propsRef, requestDraw, viewport }: Boa
     pointersRef.current.set(event.pointerId, position);
     pointerButtonsRef.current.set(event.pointerId, event.button);
     resetGesture();
+    if (props.mode === 'knit') {
+      // 表示専用。右クリックを含め、どのボタン・指でも盤面は書き換えない。
+      panFromRef.current = pointersRef.current.size === 1 ? position : undefined;
+      return;
+    }
     const cell = cellAt(position);
     lastCellRef.current = cell;
     if (pointersRef.current.size === 2) {
@@ -176,6 +183,21 @@ export function useBoardPointers({ props, propsRef, requestDraw, viewport }: Boa
   const handlePointerMove = (event: ReactPointerEvent<HTMLCanvasElement>) => {
     const position = eventPosition(event);
     if (pointersRef.current.has(event.pointerId)) pointersRef.current.set(event.pointerId, position);
+    if (props.mode === 'knit') {
+      if (pointersRef.current.size >= 2 && gestureRef.current) {
+        const [a, b] = [...pointersRef.current.values()];
+        setViewport(pinchViewport(gestureRef.current, a, b));
+        return;
+      }
+      const from = panFromRef.current;
+      if (from && pointersRef.current.size === 1 && pointersRef.current.has(event.pointerId)) {
+        // 前回の位置との差分だけ動かす。範囲の外へは`setViewport`が戻す。
+        const view = viewportRef.current;
+        setViewport({ ...view, x: view.x + position.x - from.x, y: view.y + position.y - from.y });
+        panFromRef.current = position;
+      }
+      return;
+    }
     const cell = cellAt(position);
     if (props.mode === 'paste' && !gestureBlockedRef.current) {
       lastCellRef.current = cell;
@@ -224,6 +246,27 @@ export function useBoardPointers({ props, propsRef, requestDraw, viewport }: Boa
     pointerButtonsRef.current.delete(event.pointerId);
     pointersRef.current.delete(event.pointerId);
     resetGesture();
+
+    if (props.mode === 'knit') {
+      // 2本指から1本指に戻ったときは、残った指の位置を起点にして盤面が飛ばないようにする。
+      const remaining = [...pointersRef.current.values()];
+      panFromRef.current = remaining.length === 1 ? remaining[0] : undefined;
+      if (remaining.length === 0) {
+        // 編集中にモードが変わった場合も、確定していない書き換えを残さない。`onEditEnd`は呼ばない。
+        pendingTapRef.current = undefined;
+        lineDragRef.current = undefined;
+        provisionalRef.current = undefined;
+        touchChangedRef.current = false;
+        touchOriginRef.current = undefined;
+        gestureBlockedRef.current = false;
+        strokeStartedRef.current = false;
+        lastCellRef.current = undefined;
+        selectionStartRef.current = undefined;
+        strokeFootprintRef.current.clear();
+      }
+      requestDraw();
+      return;
+    }
 
     // 1本指で触れて離した場合だけ、保留していたタップを確定する。
     const pendingTap = cellAt(eventPosition(event)) ? pendingTapRef.current : undefined;
@@ -288,6 +331,7 @@ export function useBoardPointers({ props, propsRef, requestDraw, viewport }: Boa
     lineStartRef.current = undefined;
     lineDragRef.current = undefined;
     pendingTapRef.current = undefined;
+    panFromRef.current = undefined;
     requestDraw();
   }, [props.mode, props.board, requestDraw]);
 

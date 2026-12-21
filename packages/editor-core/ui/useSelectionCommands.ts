@@ -1,6 +1,6 @@
 import { useCallback, type Dispatch, type SetStateAction } from 'react';
 import type { EditorAnalytics } from '../analytics';
-import type { CanvasMode } from '../canvas/BoardCanvas';
+import type { EditMode } from '../canvas/BoardCanvas';
 import type { Board, PatternBlock, Rect } from '../model/Board';
 import { useClipboardShortcuts, useEraseShortcuts, type NotificationAction } from './hooks';
 import type { EditorPanel } from './useEditorController';
@@ -14,8 +14,10 @@ export interface SelectionCommandsOptions {
   notify: (text: string, action?: NotificationAction) => void;
   startPaste: (block: PatternBlock) => void;
   setSelection: Dispatch<SetStateAction<Rect | undefined>>;
-  setMode: Dispatch<SetStateAction<CanvasMode>>;
+  setMode: Dispatch<SetStateAction<EditMode>>;
   setPanel: Dispatch<SetStateAction<EditorPanel | undefined>>;
+  /** 編み進めモードの間は真。コピー・貼付・消去のショートカットを止める。 */
+  locked: boolean;
 }
 
 export interface SelectionCommands {
@@ -29,7 +31,7 @@ export interface SelectionCommands {
 /** 範囲の選択・コピー・貼付・消去と、そのキーボードショートカットを扱う。 */
 export function useSelectionCommands(options: SelectionCommandsOptions): SelectionCommands {
   const {
-    analytics, board, selection, copiedBlock, changed, notify, startPaste, setSelection, setMode, setPanel,
+    analytics, board, selection, copiedBlock, changed, notify, startPaste, setSelection, setMode, setPanel, locked,
   } = options;
 
   const startSelecting = () => { setMode('select'); setPanel(undefined); };
@@ -51,19 +53,19 @@ export function useSelectionCommands(options: SelectionCommandsOptions): Selecti
 
   /** 選択範囲の記号と線を消す。1回の消去で1件の履歴にする。 */
   const eraseSelection = useCallback(() => {
-    if (!board || !selection) return;
+    if (!board || !selection || locked) return;
     if (!board.eraseSelection(selection)) { notify('選択範囲に消すものがありません'); return; }
     changed();
     // 続けて別の範囲を選べるよう、範囲選択のまま選択だけを外す。
     setSelection(undefined);
     notify('選択範囲を消去しました');
-  }, [board, selection, changed, notify, setSelection]);
-  useEraseShortcuts({ canErase: selection !== undefined, onErase: eraseSelection });
+  }, [board, selection, locked, changed, notify, setSelection]);
+  useEraseShortcuts({ canErase: selection !== undefined && !locked, onErase: eraseSelection });
 
   const pasteCopiedBlock = useCallback(() => { if (copiedBlock) startPaste(copiedBlock); }, [copiedBlock, startPaste]);
   useClipboardShortcuts({
-    canCopy: selection !== undefined,
-    canPaste: copiedBlock !== undefined,
+    canCopy: selection !== undefined && !locked,
+    canPaste: copiedBlock !== undefined && !locked,
     onCopy: copySelection,
     onPaste: pasteCopiedBlock,
   });

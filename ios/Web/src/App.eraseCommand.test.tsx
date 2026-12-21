@@ -26,6 +26,7 @@ vi.mock('@knitting-editor/editor-core/ui/useEditorController', () => ({
     exports: { runPngExport: vi.fn(), runPdfExport: vi.fn() },
     edits: { undo: vi.fn(), redo: vi.fn() },
     tools: { mode: 'draw', chooseMode: vi.fn() },
+    knitting: { active: false, enter: vi.fn(), exit: vi.fn() },
   }),
 }));
 vi.mock('@knitting-editor/editor-core/ui/EditorView', () => ({ EditorView: () => null }));
@@ -43,6 +44,7 @@ vi.mock('./nativeBridge', () => ({
   listenNativeError: () => () => {},
   listenNativeZoom: () => () => {},
   notifyNativeCommandState: state.notifyState,
+  notifyNativeKnitMode: () => true,
   notifyNativeReady: () => {},
   requestNativeBackupOpen: () => false,
 }));

@@ -46,7 +46,18 @@ export function nativeCommandHandlers(editor: CommandEditor, actions: {
   };
 }
 
-export type NativeCommandOutcome = 'performed' | 'textEditing' | 'blocked';
+export type NativeCommandOutcome = 'performed' | 'textEditing' | 'blocked' | 'knitting';
+
+/**
+ * 編み進めモードの間は受け付けない操作。盤面・履歴を書き換える操作と、編み図を作る・差し替える操作。
+ * 書き出し・拡大縮小・使い方は盤面を変えないので、モード中も行える。
+ */
+export const KNIT_MODE_LOCKED_COMMANDS: ReadonlySet<NativeCommand> = new Set<NativeCommand>([
+  'newDocument', 'restoreBackup', 'undo', 'redo', 'eraseSelection', 'toggleEraser',
+]);
+
+/** 編み進めモードで止めた操作のうち、黙って何も起きないと迷うものに出す案内。 */
+export const KNIT_MODE_LOCKED_MESSAGE = '編み進めモードでは使えません。「編集に戻る」を押してから操作してください。';
 
 /**
  * ネイティブから届いた操作を実行する。
@@ -59,8 +70,9 @@ export type NativeCommandOutcome = 'performed' | 'textEditing' | 'blocked';
  *   メニューの有効状態が入力欄のフォーカスより遅れて届いても、盤面を書き換えない。
  * - ほかの操作は、出力や復元などの処理中と、ダイアログ・記号の一覧を開いている間は始めない。
  *   範囲の消去は画面の「消去」ボタンと同じく処理中でも実行し、モーダル表示中だけ始めない。
+ * - 編み進めモードの間は、`KNIT_MODE_LOCKED_COMMANDS`の操作を行わず`knitting`を返す。
  */
-export function runNativeCommand(command: NativeCommand, handlers: NativeCommandHandlers, state: { busy: boolean }, doc: Document = document): NativeCommandOutcome {
+export function runNativeCommand(command: NativeCommand, handlers: NativeCommandHandlers, state: { busy: boolean; knitting?: boolean }, doc: Document = document): NativeCommandOutcome {
   const history = command === 'undo' || command === 'redo';
   const textEditing = isEditableTarget(doc.activeElement);
   if (history && textEditing) {
@@ -73,6 +85,8 @@ export function runNativeCommand(command: NativeCommand, handlers: NativeCommand
     if (typeof doc.execCommand === 'function') doc.execCommand('delete');
     return 'textEditing';
   }
+  // 編み進めモードでは盤面を書き換えない。入力欄の文字の取り消しは上で済ませている。
+  if (state.knitting && KNIT_MODE_LOCKED_COMMANDS.has(command)) return 'knitting';
   if (command === 'eraseSelection') {
     // 画面の「消去」ボタンと同じく、出力・復元の処理中でも消せる。モーダル表示中だけ止める。
     if (hasOpenModal(doc)) return 'blocked';

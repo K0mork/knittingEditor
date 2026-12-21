@@ -16,6 +16,8 @@ export interface EditCommandsOptions {
   sessionRedo: () => boolean;
   notify: (text: string, action?: NotificationAction) => void;
   setSelection: Dispatch<SetStateAction<Rect | undefined>>;
+  /** 編み進めモードの間は真。元に戻す・やり直すを、ボタン・メニュー・ショートカットのどれからも行わない。 */
+  locked: boolean;
 }
 
 export interface EditCommands {
@@ -30,7 +32,7 @@ export interface EditCommands {
 export function useEditCommands(options: EditCommandsOptions): EditCommands {
   const {
     analytics, metric, markChanged, commitEdit, board, recordedCellsRef, countEdit,
-    sessionUndo, sessionRedo, notify, setSelection,
+    sessionUndo, sessionRedo, notify, setSelection, locked,
   } = options;
   // 指を離すたびに盤面全体を比べないよう、書き換えがあったときだけ履歴へ積む。
   const strokePendingRef = useRef(false);
@@ -59,6 +61,7 @@ export function useEditCommands(options: EditCommandsOptions): EditCommands {
   }, [analytics, markChanged, commitEdit, countEdit, board, metric, recordedCellsRef]);
 
   const stepHistory = useCallback((direction: 'undo' | 'redo') => {
+    if (locked) return;
     const moved = direction === 'undo' ? sessionUndo() : sessionRedo();
     if (!moved) return;
     if (board) metric((tracker) => tracker.historyStep(board));
@@ -66,7 +69,7 @@ export function useEditCommands(options: EditCommandsOptions): EditCommands {
     // 寸法が戻ると選択範囲が盤面の外を指しうるので、選択は解除する。
     setSelection(undefined);
     notify(direction === 'undo' ? '元に戻しました' : 'やり直しました');
-  }, [sessionUndo, sessionRedo, notify, countEdit, board, metric, setSelection]);
+  }, [locked, sessionUndo, sessionRedo, notify, countEdit, board, metric, setSelection]);
   const undo = useCallback(() => stepHistory('undo'), [stepHistory]);
   const redo = useCallback(() => stepHistory('redo'), [stepHistory]);
   useHistoryShortcuts({ onUndo: undo, onRedo: redo });

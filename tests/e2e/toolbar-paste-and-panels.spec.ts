@@ -88,3 +88,14 @@ for (const size of [
     }
   });
 }
+
+// 編み進めモード（Pro）はiOSアプリだけの機能。Web版の操作メニューには入口を出さない。
+test('keeps the knit mode entry out of the web action menu', async ({ page }) => {
+  await page.goto('/');
+  const menu = page.getByRole('navigation', { name: '操作メニュー' });
+  await expect(menu.getByRole('button', { name: '盤面', exact: true })).toBeVisible();
+  await expect(menu.getByRole('button', { name: '出力', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '編む', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '編集に戻る', exact: true })).toHaveCount(0);
+  await expect(page.getByLabel('編み図編集盤面')).toHaveAttribute('aria-label', /描画モード/);
+});

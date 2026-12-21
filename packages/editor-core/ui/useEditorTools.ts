@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState, type Dispatch, type SetStateAction } from 'react';
 import type { EditorAnalytics } from '../analytics';
-import type { CanvasMode } from '../canvas/BoardCanvas';
+import type { EditMode } from '../canvas/BoardCanvas';
 import type { PatternBlock, Rect } from '../model/Board';
 import { STITCHES, type StitchDefinition } from '../stitches/catalog';
 
@@ -16,13 +16,13 @@ export interface EditorTools {
   setSelectedColor: Dispatch<SetStateAction<string>>;
   colorPickerOpen: boolean;
   setColorPickerOpen: Dispatch<SetStateAction<boolean>>;
-  mode: CanvasMode;
-  setMode: Dispatch<SetStateAction<CanvasMode>>;
+  mode: EditMode;
+  setMode: Dispatch<SetStateAction<EditMode>>;
   selection: Rect | undefined;
   setSelection: Dispatch<SetStateAction<Rect | undefined>>;
   pasteBlock: PatternBlock | undefined;
   copiedBlock: PatternBlock | undefined;
-  chooseMode: (nextMode: CanvasMode) => void;
+  chooseMode: (nextMode: EditMode) => void;
   clearSelection: () => void;
   selectStitch: (key: string) => void;
   selectColor: (color: string) => void;
@@ -36,12 +36,12 @@ export function useEditorTools({ analytics }: EditorToolsOptions): EditorTools {
   const [stitchPickerOpen, setStitchPickerOpen] = useState(false);
   const [selectedColor, setSelectedColor] = useState('#d33c32');
   const [colorPickerOpen, setColorPickerOpen] = useState(false);
-  const [mode, setMode] = useState<CanvasMode>('draw');
+  const [mode, setMode] = useState<EditMode>('draw');
   const [selection, setSelection] = useState<Rect>();
   const [pasteBlock, setPasteBlock] = useState<PatternBlock>();
   const [copiedBlock, setCopiedBlock] = useState<PatternBlock>();
 
-  const chooseMode = (nextMode: CanvasMode) => { setMode(nextMode); setSelection(undefined); };
+  const chooseMode = (nextMode: EditMode) => { setMode(nextMode); setSelection(undefined); };
   /** 「キャンセル」。保存・消去のあとと同じく、範囲選択のまま選択だけを外す。 */
   const clearSelection = () => { setSelection(undefined); };
 
