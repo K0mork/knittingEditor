@@ -36,6 +36,20 @@ async function renderDialog() {
 }
 
 describe('AppDialog', () => {
+  it('shows the number keyboard only for prompts that ask for a number', async () => {
+    const view = await renderDialog();
+    const resolved = vi.fn();
+    await act(async () => { void view.api().askText('何段目に移動しますか？（1〜80段）', '12', { inputMode: 'numeric' }).then(resolved); });
+    const input = view.container.querySelector('input')!;
+    expect(input.inputMode).toBe('numeric');
+    expect(input.value).toBe('12');
+    await act(async () => { view.button('決定').click(); });
+    expect(resolved).toHaveBeenCalledWith('12');
+
+    await act(async () => { void view.api().askText('編み図名', 'はるの'); });
+    expect(view.container.querySelector('input')!.hasAttribute('inputmode')).toBe(false);
+  });
+
   it.each([
     { isComposing: true, keyCode: 13 },
     { isComposing: false, keyCode: 229 },

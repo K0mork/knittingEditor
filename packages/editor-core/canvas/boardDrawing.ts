@@ -112,11 +112,55 @@ export interface BoardDrawingInput {
   lineStart?: Point;
   lineDrag?: Point;
   lastCell?: Point;
+  /** 編み進めモードで今編んでいる段（下から数えた段番号）。ほかの段を少し暗くし、その段の番号を強調する。 */
+  knitRow?: number;
+}
+
+/**
+ * 今編んでいる段の見分け方。記号の色と地の色を読み違えないよう、色味は変えずに明暗だけで見分ける。
+ * ほかの段は少し暗くし、今の段は少し明るくする。
+ */
+export const KNIT_ROW_STYLE = {
+  dim: 'rgba(0, 0, 0, .14)',
+  lift: 'rgba(255, 255, 255, .2)',
+} as const;
+
+/** 今編んでいる段のほかを少し暗くし、今の段を少し明るくする。番号は`drawKnitRowLabel`で帯の上に描く。 */
+export function drawKnitRow(context: CanvasRenderingContext2D, board: Pick<Board, 'rows' | 'cols'>, view: Viewport, rowIndex: number): void {
+  const left = view.x;
+  const width = board.cols * view.cell;
+  const top = view.y + rowIndex * view.cell;
+  context.fillStyle = KNIT_ROW_STYLE.dim;
+  context.fillRect(left, view.y, width, rowIndex * view.cell);
+  context.fillRect(left, top + view.cell, width, (board.rows - rowIndex - 1) * view.cell);
+  context.fillStyle = KNIT_ROW_STYLE.lift;
+  context.fillRect(left, top, width, view.cell);
+}
+
+/** 段番号の帯で、今編んでいる段の番号を強調する札の高さ。 */
+export function knitRowLabelHeight(fontSize: number): number {
+  return fontSize + 8;
+}
+
+/**
+ * 段番号の帯に、今編んでいる段の番号を間引きに関係なく強調して描く。帯の外（画面外）なら描かない。
+ * 番号の文字色と帯の色を入れ替えた札にし、明るい外観でも暗い外観でも色味を足さずに目立たせる。
+ */
+export function drawKnitRowLabel(context: CanvasRenderingContext2D, row: number, position: number, band: number, fontSize: number, height: number, chrome: CanvasChrome): void {
+  const labelHeight = knitRowLabelHeight(fontSize);
+  if (position - labelHeight / 2 < band || position + labelHeight / 2 > height) return;
+  context.fillStyle = chrome.label;
+  context.fillRect(2, position - labelHeight / 2, band - 4, labelHeight);
+  context.fillStyle = chrome.surround;
+  context.font = `bold ${fontSize}px system-ui`;
+  context.fillText(String(row), band / 2, position);
 }
 
 /** 表示範囲の盤面・記号・罫線・線のプレビュー・選択と貼り付けの枠・番号を描く。 */
 export function drawBoard(context: CanvasRenderingContext2D, input: BoardDrawingInput): void {
-  const { board, viewport: view, band, fontSize, colExtent, width, height, chrome, background, mode, selection, pasteBlock, lineStart, lineDrag, lastCell } = input;
+  const { board, viewport: view, band, fontSize, colExtent, width, height, chrome, background, mode, selection, pasteBlock, lineStart, lineDrag, lastCell, knitRow } = input;
+  // 段番号（下から数える）を上から数えた行に直す。盤面の外を指していたら強調しない。
+  const knitIndex = knitRow !== undefined && Number.isInteger(knitRow) && knitRow >= 1 && knitRow <= board.rows ? board.rows - knitRow : undefined;
   const surface = boardSurface(background, 'screen');
   const firstCol = Math.max(0, Math.floor((-view.x + band) / view.cell));
   const firstRow = Math.max(0, Math.floor((-view.y + band) / view.cell));
@@ -156,6 +200,8 @@ export function drawBoard(context: CanvasRenderingContext2D, input: BoardDrawing
     }
   }
 
+  if (knitIndex !== undefined) drawKnitRow(context, board, view, knitIndex);
+
   const preview = mode === 'paste' && pasteBlock && lastCell
     ? { top: lastCell.row, left: lastCell.col, bottom: lastCell.row + pasteBlock.rows - 1, right: lastCell.col + pasteBlock.cols - 1 }
     : selection;
@@ -182,7 +228,11 @@ export function drawBoard(context: CanvasRenderingContext2D, input: BoardDrawing
   for (const label of canvasLabels(board.cols, firstCol, lastCol, view.x, view.cell, colExtent, band, width)) {
     context.fillText(String(label.number), label.position, band / 2);
   }
+  const knitLabelPosition = knitIndex === undefined ? undefined : view.y + (knitIndex + 0.5) * view.cell;
   for (const label of canvasLabels(board.rows, firstRow, lastRow, view.y, view.cell, fontSize, band, height)) {
+    // 強調する番号と重なる番号は描かない。
+    if (knitLabelPosition !== undefined && Math.abs(label.position - knitLabelPosition) < knitRowLabelHeight(fontSize)) continue;
     context.fillText(String(label.number), band / 2, label.position);
   }
+  if (knitRow !== undefined && knitLabelPosition !== undefined) drawKnitRowLabel(context, knitRow, knitLabelPosition, band, fontSize, height, chrome);
 }

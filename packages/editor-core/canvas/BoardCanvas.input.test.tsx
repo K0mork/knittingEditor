@@ -2,7 +2,7 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Board, type Rect } from '../model/Board';
-import { BoardCanvas, type CanvasMode } from './BoardCanvas';
+import { BoardCanvas, type BoardZoom, type CanvasMode } from './BoardCanvas';
 
 afterEach(() => { vi.unstubAllGlobals(); document.body.innerHTML = ''; });
 
@@ -474,6 +474,69 @@ it('keeps the viewport stable when the active pinch fingers change', () => {
     expect(rects[1][3]).toBe(36);
   } finally {
     ui.close();
+    spy.mockRestore();
+    delete (HTMLCanvasElement.prototype as unknown as Record<string, unknown>).clientWidth;
+    delete (HTMLCanvasElement.prototype as unknown as Record<string, unknown>).clientHeight;
+  }
+});
+
+it('scrolls only vertically to keep the knit row on screen after zooming in and jumping rows', () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+  const frames: FrameRequestCallback[] = [];
+  vi.stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) => frames.push(frame));
+  vi.stubGlobal('cancelAnimationFrame', () => {});
+  // 今の段を明るくする矩形（`KNIT_ROW_STYLE.lift`）の位置を記録する。
+  let lifted: number[] | undefined;
+  const state: Record<string | symbol, unknown> = {};
+  const context = new Proxy(state, {
+    get: (target, key) => {
+      if (key in target) return target[key];
+      if (key === 'measureText') return () => ({ width: 10 });
+      if (key === 'fillRect') return (...args: number[]) => { if (target.fillStyle === 'rgba(255, 255, 255, .2)') lifted = args; };
+      return () => {};
+    },
+    set: (target, key, value) => { target[key] = value; return true; },
+  });
+  const spy = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => context as unknown as CanvasRenderingContext2D);
+  Object.defineProperty(HTMLCanvasElement.prototype, 'clientWidth', { configurable: true, get: () => 600 });
+  Object.defineProperty(HTMLCanvasElement.prototype, 'clientHeight', { configurable: true, get: () => 400 });
+  const board = new Board(150, 20);
+  const zoomRef: { current: BoardZoom | null } = { current: null };
+  const host = document.createElement('div');
+  document.body.append(host);
+  const root = createRoot(host);
+  const render = (knitRow: number) => act(() => root.render(<BoardCanvas zoomRef={zoomRef} board={board} revision={0} mode="knit" stitchKey="knit" color="#000000"
+    knitRow={knitRow} onChange={() => {}} onSelectionChange={() => {}} onPasteComplete={() => {}} />));
+  const flush = () => act(() => { while (frames.length) frames.shift()!(0); });
+  // 番号の帯（28px）を除いた表示領域の中央。
+  const centerY = 28 + (400 - 28) / 2;
+  try {
+    render(1);
+    flush();
+    host.querySelector('canvas')!.getBoundingClientRect = () => DOMRect.fromRect({ x: 0, y: 0, width: 600, height: 400 });
+    // いちばん拡大し（1マス72px）、今の段が表示領域の中にあることを確かめる。
+    act(() => zoomRef.current!.zoom(3));
+    render(1);
+    flush();
+    const [x, y, , height] = lifted!;
+    expect(height).toBe(72);
+    expect(y).toBeGreaterThanOrEqual(28);
+    expect(y + height).toBeLessThanOrEqual(400);
+
+    // 遠くの段へ移ると、横の位置と倍率は変えずに縦だけ動かし、段を中央に置く。
+    render(80);
+    flush();
+    expect(lifted![0]).toBe(x);
+    expect(lifted![3]).toBe(72);
+    expect(lifted![1] + 36).toBeCloseTo(centerY, 6);
+
+    // 1段送るだけなら画面の中にあるので動かさない。
+    render(81);
+    flush();
+    expect(lifted![1] + 36).toBeCloseTo(centerY - 72, 6);
+  } finally {
+    act(() => root.unmount());
     spy.mockRestore();
     delete (HTMLCanvasElement.prototype as unknown as Record<string, unknown>).clientWidth;
     delete (HTMLCanvasElement.prototype as unknown as Record<string, unknown>).clientHeight;

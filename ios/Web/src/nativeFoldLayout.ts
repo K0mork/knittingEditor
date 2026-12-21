@@ -1,7 +1,7 @@
 /** CSSだけでは実際の矩形と帯の交差を判定できないため、元の配置を測って補正する。 */
 export function observeFoldOverlays(): { update: () => void; stop: () => void } {
   const root = document.documentElement;
-  const selector = '.drawer, .toast, .busy, .selection-actions';
+  const selector = '.drawer, .toast, .busy, .selection-actions, .knit-row-controls';
   const properties = ['--fold-shift-x', '--fold-shift-y', '--fold-max-width', '--fold-max-height'];
   let frame = 0;
   const reset = (element: HTMLElement) => {

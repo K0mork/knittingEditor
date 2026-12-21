@@ -241,6 +241,51 @@ final class KnittingEditorUITests: XCTestCase {
         waitForStitchCount(0, on: canvas, in: app)
     }
 
+    /// 編み進めモードの段送り（#546）。1段目から始まり、∧∨で1段ずつ送り、端では無効になる。
+    /// 「1段 / 150段」の表示から段番号を入力して移り、範囲外の入力は理由を伝えて動かない。
+    func testKnitRowStepsAndJumpsToTypedRow() {
+        let app = XCUIApplication()
+        app.launch()
+        XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: Self.editorAppearanceTimeout))
+        createDocument(named: "段送り確認", in: app)
+
+        let canvas = app.webViews.firstMatch.otherElements
+            .matching(NSPredicate(format: "label CONTAINS %@", "編み図編集盤面"))
+            .firstMatch
+        XCTAssertTrue(canvas.waitForExistence(timeout: Self.editorAppearanceTimeout), app.debugDescription)
+        let knit = app.buttons["編む"]
+        XCTAssertTrue(knit.waitForExistence(timeout: Self.editorAppearanceTimeout), app.debugDescription)
+        knit.tap()
+        XCTAssertTrue(app.buttons["編集に戻る"].waitForExistence(timeout: Self.editorAppearanceTimeout), app.debugDescription)
+
+        let next = app.buttons["次の段へ"]
+        let previous = app.buttons["前の段へ"]
+        XCTAssertTrue(next.waitForExistence(timeout: Self.editorAppearanceTimeout), app.debugDescription)
+        waitForKnitRow(1, on: canvas, in: app)
+        XCTAssertTrue(next.isEnabled, app.debugDescription)
+        XCTAssertFalse(previous.isEnabled, "1段目で「前の段へ」が無効にならない: \(app.debugDescription)")
+
+        next.tap()
+        next.tap()
+        waitForKnitRow(3, on: canvas, in: app)
+        previous.tap()
+        waitForKnitRow(2, on: canvas, in: app)
+        XCTAssertTrue(previous.isEnabled, app.debugDescription)
+
+        // 段数の表示から最終段へ移る。数字のキーボードで入力する。
+        jumpToKnitRow("150", in: app)
+        waitForKnitRow(150, on: canvas, in: app)
+        XCTAssertFalse(next.isEnabled, "最終段で「次の段へ」が無効にならない: \(app.debugDescription)")
+
+        // 範囲外の段番号は理由を伝え、段を変えない。
+        jumpToKnitRow("0", in: app)
+        XCTAssertTrue(
+            app.staticTexts["段番号は1〜150の整数で入力してください。"].waitForExistence(timeout: Self.editorAppearanceTimeout),
+            app.debugDescription
+        )
+        XCTAssertTrue(canvas.label.contains("150段目を編んでいます"), canvas.label)
+    }
+
     /// 大きな文字で番号帯を確認し、消去モードのピンチが記号を消さないことを確認する。
     func testCanvasLabelsWithLargeTextAndErasePinch() {
         let app = XCUIApplication()
@@ -2675,6 +2720,30 @@ final class KnittingEditorUITests: XCTestCase {
             waitForDisappearance(of: field, timeout: Self.editorAppearanceTimeout),
             "「決定」でダイアログが閉じない: \(app.debugDescription)"
         )
+    }
+
+    /// 編み進めモードで、盤面の読み上げが`row`段目になるまで待つ。
+    private func waitForKnitRow(_ row: Int, on canvas: XCUIElement, in app: XCUIApplication) {
+        let reached = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "label CONTAINS %@", "。\(row)段目を編んでいます"),
+            object: canvas
+        )
+        XCTAssertEqual(
+            XCTWaiter.wait(for: [reached], timeout: Self.editorAppearanceTimeout),
+            .completed,
+            "\(row)段目にならない: \(canvas.label) \(app.debugDescription)"
+        )
+    }
+
+    /// 編み進めモードの段数の表示を押し、段番号を入力して決定する。
+    private func jumpToKnitRow(_ text: String, in app: XCUIApplication) {
+        let current = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "段番号を入力して移動")).firstMatch
+        XCTAssertTrue(current.waitForExistence(timeout: Self.editorAppearanceTimeout), app.debugDescription)
+        current.tap()
+        let field = app.textFields["入力"]
+        XCTAssertTrue(field.waitForExistence(timeout: Self.editorAppearanceTimeout), app.debugDescription)
+        replaceText(text, in: field, app: app)
+        confirmDialog(closing: field, in: app)
     }
 
     /// 盤面の編集が記号数へ反映されるまで待つ。CIの遅い区間ではXCUITestの操作1回に

@@ -10,6 +10,7 @@ import { EditorToolbar } from './EditorToolbar';
 import { ExportControls } from './ExportControls';
 import { GridControls } from './GridControls';
 import { HistoryButtons } from './HistoryButtons';
+import { KnitRowControls } from './KnitRowControls';
 import { gestureHintText, historyTitles, useInputEnvironment } from './inputEnvironment';
 import { PasteToolbar, SelectionToolbar } from './SelectionToolbars';
 import { StitchPicker } from './StitchPicker';
@@ -188,9 +189,12 @@ export function EditorView({ editor, renderTitle, onGuideClick, requestRestore, 
 
       <section className="canvas-wrap">
         <BoardCanvas zoomRef={canvas.boardZoomRef} board={board} background={session.backgroundColor} revision={session.revision} stitchKey={tools.selectedStitch} color={tools.selectedColor} mode={knitActive ? 'knit' : mode}
-          selection={knitActive ? undefined : selection} pasteBlock={range.pasteBlock} onChange={edits.strokeChanged} onEditEnd={edits.commitStroke} onSelectionChange={range.setSelection} onPasteComplete={range.handlePasteComplete} />
+          selection={knitActive ? undefined : selection} pasteBlock={range.pasteBlock} onChange={edits.strokeChanged} onEditEnd={edits.commitStroke} onSelectionChange={range.setSelection} onPasteComplete={range.handlePasteComplete}
+          knitRow={knitActive ? editor.knitting.row : undefined} />
         {/* 編み進めモードの出入りで操作が変わるので、ヒントを出し直す。 */}
         <GestureHint key={knitActive ? 'knit' : 'edit'} mode={knitActive ? 'knit' : mode} pointerZoomGesture={canvas.pointerZoomGesture} />
+        {knitActive && <KnitRowControls row={editor.knitting.row} total={editor.knitting.totalRows}
+          onNext={editor.knitting.nextRow} onPrevious={editor.knitting.previousRow} onChooseRow={() => void editor.knitting.chooseRow()} />}
       </section>
 
       <p className="visually-hidden" role="status" aria-live="polite" aria-atomic="true">{knitActive ? '編み進めモード。盤面は編集できません。' : `${tools.modeLabel}モード。${selection ? '選択範囲あり' : '選択範囲なし'}`}</p>
