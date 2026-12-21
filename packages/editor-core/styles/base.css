@@ -352,6 +352,10 @@ button:disabled { opacity: .45; cursor: not-allowed; }
   .app-shell[data-large-text] .selection-actions.paste-actions { flex-wrap: wrap; overflow-x: visible; -webkit-mask-image: none; mask-image: none; }
   .app-shell[data-large-text] .paste-actions > span { flex: 1 1 100%; white-space: normal; }
   .app-shell[data-large-text] .paste-actions > button { margin-left: auto; margin-right: 0; }
+  /* iOS版は操作メニューに「編む」が加わる。iPhone SEの幅・標準の文字サイズで1段に収まるよう、余白だけ詰める。 */
+  .action-bar:has(> .knit-entry) { gap: 6px; }
+  .action-bar:has(> .knit-entry) > button { padding-inline: 4px; }
+  .action-bar:has(> .knit-entry) .history-tools { gap: 4px; }
   /* 操作メニューは折り返して全部見せる（originの挙動）。余白だけ詰めて盤面を確保する。 */
   .app-shell[data-large-text] .action-bar { gap: 6px; padding-top: 4px; padding-bottom: calc(4px + env(safe-area-inset-bottom)); }
   .app-shell[data-large-text] .action-bar button { padding-inline: max(3px, 8px - .1em); }

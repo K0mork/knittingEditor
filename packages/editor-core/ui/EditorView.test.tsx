@@ -567,7 +567,9 @@ describe('EditorView knitting mode', () => {
     await web.unmount();
 
     const ios = await renderEditor({}, { knitting: {} });
-    expect(ios.button('編む')).toBeDefined();
+    // 狭い画面で操作メニューを1段に収めるCSS（`.action-bar:has(> .knit-entry)`）の目印。
+    expect(ios.button('編む').classList.contains('knit-entry')).toBe(true);
+    expect(ios.button('編む').parentElement?.classList.contains('action-bar')).toBe(true);
   });
 
   it('hides editing, locks the board and history, and returns to the previous mode', async () => {

@@ -201,7 +201,7 @@ export function EditorView({ editor, renderTitle, onGuideClick, requestRestore, 
         </nav>
         : <nav className="action-bar" aria-label="操作メニュー">
           {ACTION_BAR_PANELS.map((item) => <button key={item.panel} aria-controls="app-drawer" aria-expanded={panel === item.panel} onClick={() => panels.togglePanel(item.panel)}>{item.label}</button>)}
-          {knitting && <button type="button" onClick={() => void editor.knitting.enter()}>編む</button>}
+          {knitting && <button type="button" className="knit-entry" onClick={() => void editor.knitting.enter()}>編む</button>}
           {/* 上の道具列は狭い画面で余白が無いので、親指の届く操作メニューに置く。盤面には重ねない。 */}
           <HistoryButtons className={panel === 'grid' ? 'history-tools grid-panel-open' : 'history-tools'}
             undoTitle={history.undo} redoTitle={history.redo} canUndo={session.canUndo} canRedo={session.canRedo}
