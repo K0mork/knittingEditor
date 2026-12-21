@@ -8,7 +8,7 @@
 
 | 順 | 説明文 | iPhone 6.3インチ（登録用） | iPhone 6.9インチ（元） | iPad 13インチ |
 | ---: | --- | --- | --- | --- |
-| 1 | 29種類の編み目記号で作る | [app-store-iphone-6.3-01-editor.png](screenshots/app-store-iphone-6.3-01-editor.png) | [app-store-iphone-6.9-01-editor.png](screenshots/app-store-iphone-6.9-01-editor.png) | [app-store-ipad-13-01-editor.png](screenshots/app-store-ipad-13-01-editor.png) |
+| 1 | 31種類の編み目記号で作る | [app-store-iphone-6.3-01-editor.png](screenshots/app-store-iphone-6.3-01-editor.png) | [app-store-iphone-6.9-01-editor.png](screenshots/app-store-iphone-6.9-01-editor.png) | [app-store-ipad-13-01-editor.png](screenshots/app-store-ipad-13-01-editor.png) |
 | 2 | 記号は一覧から選ぶだけ | [app-store-iphone-6.3-02-stitches.png](screenshots/app-store-iphone-6.3-02-stitches.png) | [app-store-iphone-6.9-02-stitches.png](screenshots/app-store-iphone-6.9-02-stitches.png) | [app-store-ipad-13-02-stitches.png](screenshots/app-store-ipad-13-02-stitches.png) |
 | 3 | PDFにしてA4で印刷 | [app-store-iphone-6.3-03-export.png](screenshots/app-store-iphone-6.3-03-export.png) | [app-store-iphone-6.9-03-export.png](screenshots/app-store-iphone-6.9-03-export.png) | [app-store-ipad-13-03-export.png](screenshots/app-store-ipad-13-03-export.png) |
 | 4 | 背景色を変えて見やすく | [app-store-iphone-6.3-04-background.png](screenshots/app-store-iphone-6.3-04-background.png) | [app-store-iphone-6.9-04-background.png](screenshots/app-store-iphone-6.9-04-background.png) | [app-store-ipad-13-04-background.png](screenshots/app-store-ipad-13-04-background.png) |
@@ -41,7 +41,7 @@
 
 | 順 | 説明文 | 外側（1398×2034） | 内側（2007×2853） |
 | ---: | --- | --- | --- |
-| 1 | 29種類の編み目記号で作る | [app-store-iphone-duo-outer-01-editor.png](screenshots/app-store-iphone-duo-outer-01-editor.png) | [app-store-iphone-duo-inner-01-editor.png](screenshots/app-store-iphone-duo-inner-01-editor.png) |
+| 1 | 31種類の編み目記号で作る | [app-store-iphone-duo-outer-01-editor.png](screenshots/app-store-iphone-duo-outer-01-editor.png) | [app-store-iphone-duo-inner-01-editor.png](screenshots/app-store-iphone-duo-inner-01-editor.png) |
 | 2 | 記号は一覧から選ぶだけ | [app-store-iphone-duo-outer-02-stitches.png](screenshots/app-store-iphone-duo-outer-02-stitches.png) | [app-store-iphone-duo-inner-02-stitches.png](screenshots/app-store-iphone-duo-inner-02-stitches.png) |
 | 3 | PDFにしてA4で印刷 | [app-store-iphone-duo-outer-03-export.png](screenshots/app-store-iphone-duo-outer-03-export.png) | [app-store-iphone-duo-inner-03-export.png](screenshots/app-store-iphone-duo-inner-03-export.png) |
 | 4 | 背景色を変えて見やすく | [app-store-iphone-duo-outer-04-background.png](screenshots/app-store-iphone-duo-outer-04-background.png) | [app-store-iphone-duo-inner-04-background.png](screenshots/app-store-iphone-duo-inner-04-background.png) |
