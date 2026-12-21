@@ -612,3 +612,31 @@ v1.0の公開後、審査中に`main`へ入った変更をまとめたv1.1を提
 - App Storeの検索API（`curl -s "https://itunes.apple.com/lookup?bundleId=com.k0mork.knittingEditor&country=jp&_=$(date +%s)"`、08:50 JST）が返した`version`は`1.2.1`、`currentVersionReleaseDate`は`2026-12-17T19:49:24Z`で、`releaseNotes`は[`APP_STORE_METADATA.md`](APP_STORE_METADATA.md)の「1.2.1」の「このバージョンの新機能」（箇条書きの記号を除く）と一致した。
 - 日本の製品ページ（`trackViewUrl`）をcurlで取得し、版1.2.1、「このバージョンの新機能」の2つの文、「アクセシビリティ」の4つの機能（ダークインターフェイス・カラーだけによらない区別・十分なコントラスト・視差効果を減らす）が出ていることを確かめた。
 - 承認の時刻は、App Store Connectで確かめていない（Claude in Chromeがつながらなかった）。
+
+## 2026-12-21 v1.2.2のアーカイブ作成と提出
+
+#560の編み目記号2つ（右上2×1交差・左上2×1交差。記号は31種類、記号カタログはv5）を、無料の更新として先に届けるために作った版（#565）。v5のバックアップは1.2.1では復元できないため、早く出す。
+
+| 項目 | 記録 |
+|---|---|
+| 実施日 | 2026-12-21 |
+| 実施者 | Claude Code（アーカイブ、検査、アップロード、App Store Connectでの登録と提出。App Store ConnectはClaude in Chromeで、利用者の指示による）、利用者（サインイン、版番号・新機能の文・1枚目のスクリーンショットの作り直し・公開方法と提出の判断） |
+| Git commit | `1c3cd10`（`main`、#564のマージ） |
+| Xcode / SDK | Xcode 27.3 (27C47) / iphoneos27.3 |
+| 版・ビルド | 1.2.2 (1) |
+| アーカイブ | `~/Library/Developer/Xcode/Archives/2026-12-21/knittingEditor 1.2.2 1c3cd10.xcarchive` |
+| タグ | `ios-v1.2.2-build1`（`1c3cd10`） |
+| 提出 | 2026-12-21 16:08（JST）、自動公開 |
+
+- `1c3cd10`で、`CI and deploy Pages`のrun [50742348942](https://github.com/K0mork/knittingEditor/actions/runs/50742348942)と、`Full iOS validation`のrun [50742348900](https://github.com/K0mork/knittingEditor/actions/runs/50742348900)が、1回目で全ジョブ成功した。
+- Xcode 27.3のReleaseで、汎用のiOS実機向けにアーカイブを作り、`ios/scripts/check-release-assets.sh`が成功した。アーカイブのアプリは`CFBundleShortVersionString=1.2.2`、`CFBundleVersion=1`、`DTSDKName=iphoneos27.3`、`DTXcodeBuild=27C47`、`CFBundlePackageType=APPL`、`ITSAppUsesNonExemptEncryption=false`で、同梱のWebに新しい2つの記号が入っている。1.2.1 (1)と同じ方法で16:01にアップロードし、TestFlightで1.2.2 (1)が提出準備完了になってから、タグを付けた。
+- 提出前の実機確認は行っていない。1.2.2は[提出前](DEVICE_TESTING.md#提出前)の条件に当たらない（`needs-device`のIssueが無く、Xcodeは1.2.1と同じ27.3）。
+- App Store Connectの1.2.2の版に入れたもの:
+  - プロモーションテキスト、説明文、「このバージョンの新機能」、キーワード、著作権は[`APP_STORE_METADATA.md`](APP_STORE_METADATA.md)と、審査メモは[`APP_REVIEW_NOTES.md`](APP_REVIEW_NOTES.md)の転記範囲（3518文字）と、保存して読み込み直したあとに文字単位で一致した。「このバージョンの新機能」は、箇条書きの記号を付けずに入力した。
+  - スクリーンショットは、iPhone（6.3インチ）・iPhone Duo（外側）・iPad 13インチの各枠を版の中で入れ替え、1枚目を#564で作り直した31種類の画像にした。2〜5枚目はリポジトリの既存の画像。
+- 提出の前に確かめたこと:
+  - Appleの開発者ニュース（`https://developer.apple.com/news/`）に、年末年始の審査の休止の告知は無かった（最新は2026-12-18の記事）。
+  - 1.2.2の版のビルドは1.2.2 (1)、公開方法は「このバージョンを自動でリリースする」、自動アップデートは「すべてのユーザ向けに今すぐ」、評価は「既存の評価を維持」だった。ビルドを選んで保存し、読み込み直したあとも、上の文と審査メモが文書と一致していた（両方で同じチェックサムを計算した）。
+- 提出物は1.2.2の1件で、App Reviewの提出内容の一覧で「審査待ち」になった。
+- 年齢制限の質問票の新しい質問（位置情報の共有、出会い系）は、2027-01-15まで回答しなくてよいため、回答していない。
+- 残り: 審査の結果、承認・公開と公開後の確認。
