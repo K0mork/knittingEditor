@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { initializeStorage, listBlocks } from '@knitting-editor/editor-core/storage/database';
 import { base64ToBytes } from '@knitting-editor/editor-core/util/base64';
-import { EditorView } from '@knitting-editor/editor-core/ui/EditorView';
+import { EditorView, type EditorKnitting } from '@knitting-editor/editor-core/ui/EditorView';
 import { noteHardwareKeyboard } from '@knitting-editor/editor-core/ui/inputEnvironment';
 import { useEditorController } from '@knitting-editor/editor-core/ui/useEditorController';
 import { createGuideNavigation } from '@knitting-editor/editor-core/ui/guideNavigation';
@@ -9,10 +9,11 @@ import { useAppDialog } from './AppDialog';
 import { withTimeout } from './async';
 import { useNotifyWhenEditorShown } from './editorReady';
 import {
-  listenNativeBackupSelected, listenNativeCommand, listenNativeZoom, listenNativeError, notifyNativeCommandState, notifyNativeReady, requestNativeBackupOpen,
+  listenNativeBackupSelected, listenNativeCommand, listenNativeZoom, listenNativeError, notifyNativeCommandState, notifyNativeKnitMode,
+  notifyNativeReady, requestNativeBackupOpen,
 } from './nativeBridge';
 import {
-  nativeCommandHandlers, nativeEraseSelectionState, nativeInteractionBlocked, nativeHistoryState,
+  KNIT_MODE_LOCKED_MESSAGE, nativeCommandHandlers, nativeEraseSelectionState, nativeInteractionBlocked, nativeHistoryState,
   runNativeCommand, watchTextEditing,
 } from './nativeCommands';
 import { nativeAutosaveDelayMs } from './nativeEditorConfiguration';
@@ -25,6 +26,9 @@ declare global {
 }
 
 export const STORAGE_INITIALIZATION_TIMEOUT_MS = 10_000;
+
+/** 編み進めモード（Pro）の入口を出し、出入りをネイティブ側へ伝えて画面の自動消灯を切り替える。 */
+const KNITTING: EditorKnitting = { onActiveChange: notifyNativeKnitMode };
 export { GUIDE_NAVIGATION_SAVE_TIMEOUT_MS } from '@knitting-editor/editor-core/ui/guideNavigation';
 
 function initialize() {
@@ -105,6 +109,8 @@ export default function App() {
   zoomRef.current = editor.canvas.zoomBoard;
   const busyRef = useRef(editor.notices.busy);
   busyRef.current = editor.notices.busy;
+  const knittingRef = useRef(editor.knitting.active);
+  knittingRef.current = editor.knitting.active;
 
   useEffect(() => {
     const removeBackupListener = listenNativeBackupSelected(({ filename, dataBase64 }) => {
@@ -133,7 +139,9 @@ export default function App() {
       // 記号の一覧の「Escapeで閉じます。」などを出せるよう、キーボードがあるとみなす。
       // Apple Pencilのダブルタップはキーボードの操作ではないので除く。
       if (command !== 'toggleEraser') noteHardwareKeyboard();
-      runNativeCommand(command, commandsRef.current, { busy: busyRef.current !== undefined });
+      const outcome = runNativeCommand(command, commandsRef.current, { busy: busyRef.current !== undefined, knitting: knittingRef.current });
+      // Apple Pencilのダブルタップは編むあいだに触れてしまうことがあるので、案内せずに無視する。
+      if (outcome === 'knitting' && command !== 'toggleEraser') notifyRef.current(KNIT_MODE_LOCKED_MESSAGE);
     });
     return () => {
       removeBackupListener();
@@ -152,7 +160,12 @@ export default function App() {
   // 入力欄で文字を打っている間は、文字の取り消しのために常に選べるようにする。
   const [textEditing, setTextEditing] = useState(false);
   useEffect(() => watchTextEditing(setTextEditing), []);
-  const { canUndo, canRedo } = nativeHistoryState(editor.session, textEditing);
+  // 編み進めモードの間は盤面の履歴を動かさないので、メニューでも選べなくする。
+  const knitting = editor.knitting.active;
+  const { canUndo, canRedo } = nativeHistoryState({
+    canUndo: editor.session.canUndo && !knitting,
+    canRedo: editor.session.canRedo && !knitting,
+  }, textEditing);
   // 範囲の消去は、モーダルの開閉のようにReactの状態だけでは追えないDOMの変化でも
   // 有効・無効が変わる。描画のたびに、反映後のDOMを読んで変わったときだけ送る。
   const lastCommandStateRef = useRef('');
@@ -174,6 +187,7 @@ export default function App() {
     onGuideClick={openGuide}
     requestRestore={requestNativeBackupOpen}
     backupNote="アプリを削除すると端末内のデータも消えます。定期的にバックアップを保存してください。"
+    knitting={KNITTING}
   >
     {dialog}
   </EditorView>;

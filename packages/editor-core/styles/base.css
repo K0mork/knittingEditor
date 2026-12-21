@@ -188,6 +188,7 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .canvas-wrap { min-height: 0; position: relative; overflow: hidden; margin-left: var(--safe-left); margin-right: var(--safe-right); }
 .board-canvas { display: block; width: 100%; height: 100%; touch-action: none; user-select: none; cursor: crosshair; }
 .board-canvas.mode-erase { cursor: cell; }
+.board-canvas.mode-knit { cursor: grab; }
 .gesture-hint { position: absolute; right: 8px; bottom: 8px; max-width: calc(100% - 16px); padding: 5px 8px; border-radius: 12px; color: var(--hint-text); background: var(--hint); font-size: .68rem; overflow-wrap: anywhere; pointer-events: none; }
 /* 盤面の下の段を隠すので、しばらくしたら消す。消えたあとは読み上げとタップの対象にもしない。 */
 .gesture-hint.is-hidden { opacity: 0; visibility: hidden; transition: opacity .6s ease, visibility 0s linear .6s; }
@@ -372,7 +373,7 @@ button:disabled { opacity: .45; cursor: not-allowed; }
   .backup-reminder { grid-column: 1 / 3; padding-left: max(16px, var(--safe-left)); padding-right: max(16px, var(--safe-right)); }
   /* 操作メニューが右の列になるので、右のセーフエリアは操作メニューの余白で取る。 */
   .canvas-wrap { grid-column: 1; grid-row: 3; margin-right: 0; }
-  .action-bar { grid-column: 2; grid-row: 3 / 5; min-width: calc(6rem + var(--safe-right)); display: grid; grid-template: repeat(4, auto) 1fr / minmax(0, 1fr); align-content: start; min-height: 0; overflow-y: auto; border-left: 1px solid var(--border); border-top: 0; padding: 12px calc(8px + var(--safe-right)) 12px 8px; }
+  .action-bar { grid-column: 2; grid-row: 3 / 5; min-width: calc(6rem + var(--safe-right)); display: grid; grid-template: repeat(5, auto) 1fr / minmax(0, 1fr); align-content: start; min-height: 0; overflow-y: auto; border-left: 1px solid var(--border); border-top: 0; padding: 12px calc(8px + var(--safe-right)) 12px 8px; }
   .action-bar > button { min-width: 0; }
   .history-tools { flex-direction: column; margin: 6px 0 0; padding-top: 12px; border-top: 1px solid var(--border); }
   .history-tools button { padding-inline: 4px; font-size: .8rem; }

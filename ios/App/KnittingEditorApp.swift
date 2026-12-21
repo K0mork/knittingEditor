@@ -13,6 +13,7 @@ struct KnittingEditorApp: App {
             ContentView(model: webViewModel)
                 .onAppear { appDelegate.model = webViewModel }
                 .onChange(of: scenePhase) { _, phase in
+                    webViewModel.scenePhaseDidChange(isActive: phase == .active)
                     guard phase == .background || phase == .inactive else { return }
                     webViewModel.flushPendingSave()
                 }

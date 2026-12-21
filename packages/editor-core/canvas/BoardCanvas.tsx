@@ -4,11 +4,14 @@ import { useBoardPointers } from './useBoardPointers';
 import { useBoardRenderer, useDrawScheduler } from './useBoardRenderer';
 import { useBoardViewport } from './useBoardViewport';
 
-export type CanvasMode = 'draw' | 'erase' | 'select' | 'paste' | 'line';
+/** 道具列で選ぶ編集のモード。 */
+export type EditMode = 'draw' | 'erase' | 'select' | 'paste' | 'line';
+/** `knit`は編み進めモードの表示専用。盤面を書き換えず、1本指のドラッグで表示位置を動かす。 */
+export type CanvasMode = EditMode | 'knit';
 
 /** 画面の案内と読み上げで使うモード名。 */
 export const CANVAS_MODE_LABELS: Record<CanvasMode, string> = {
-  line: '線', draw: '描画', erase: '消去', select: '範囲選択', paste: '貼付',
+  line: '線', draw: '描画', erase: '消去', select: '範囲選択', paste: '貼付', knit: '編み進め',
 };
 
 /** ホストから盤面の表示だけを変更する。座標を省略すると表示領域の中央。 */
@@ -29,9 +32,9 @@ export interface BoardCanvasProps {
   mode: CanvasMode;
   selection?: Rect;
   pasteBlock?: PatternBlock;
-  /** 盤面を書き換えるたびに呼ぶ。なぞり描きでは1筆の間に何度も呼ばれる。 */
+  /** 盤面を書き換えるたびに呼ぶ。なぞり描きでは1筆の間に何度も呼ばれる。`knit`モードでは呼ばない。 */
   onChange: () => void;
-  /** すべての指を離したときに呼ぶ。直前の`onChange`までを元に戻す単位にまとめる。 */
+  /** すべての指を離したときに呼ぶ。直前の`onChange`までを元に戻す単位にまとめる。`knit`モードでは呼ばない。 */
   onEditEnd?: () => void;
   onSelectionChange: (rect?: Rect) => void;
   onPasteComplete: (ok: boolean) => void;
@@ -53,8 +56,12 @@ export function BoardCanvas(props: BoardCanvasProps) {
   // ガイド線は盤面に残る内容なので、数を記号数のあとに読み上げる。線が無い盤面では読み上げを伸ばさない。
   const linesLabel = props.board.lines.length ? `ガイド線${props.board.lines.length}本。` : '';
 
+  const instructions = props.mode === 'knit'
+    ? '編み進めモードでは盤面を編集できません。1本指でドラッグして移動し、2本指またはトラックパッドで移動・拡大できます。'
+    : `盤面をタップまたはドラッグして編集します。2本指またはトラックパッドで移動・拡大できます。現在は${modeLabel}モードです。`;
+
   return <>
-    <p id="board-instructions" className="visually-hidden">盤面をタップまたはドラッグして編集します。2本指またはトラックパッドで移動・拡大できます。現在は{modeLabel}モードです。</p>
+    <p id="board-instructions" className="visually-hidden">{instructions}</p>
     <canvas
       ref={canvasRef}
       className={`board-canvas mode-${props.mode}`}

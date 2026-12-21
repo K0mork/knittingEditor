@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Board } from '@knitting-editor/editor-core/model/Board';
 import { defaultPngCellSize } from '@knitting-editor/editor-core/export/exporters';
-import { isNativeCommand, listenNativeCommand, NATIVE_COMMANDS, notifyNativeCommandState } from './nativeBridge';
+import { isNativeCommand, listenNativeCommand, NATIVE_COMMANDS, notifyNativeCommandState, notifyNativeKnitMode } from './nativeBridge';
 import {
-  MENU_PDF_OPTIONS, nativeCommandHandlers, nativeEraseSelectionState,
+  KNIT_MODE_LOCKED_COMMANDS, MENU_PDF_OPTIONS, nativeCommandHandlers, nativeEraseSelectionState,
   nativeHistoryState, runNativeCommand, watchTextEditing, type NativeCommandHandlers,
 } from './nativeCommands';
 
@@ -81,6 +81,38 @@ describe('native menu commands', () => {
       expect(runNativeCommand(command, handlers, { busy: true })).toBe(allowedWhileBusy ? 'performed' : 'blocked');
       expect(handlers[command]).toHaveBeenCalledTimes(allowedWhileBusy ? 1 : 0);
     }
+  });
+
+  it('tells the app when knit mode starts and ends', () => {
+    const postMessage = vi.fn();
+    window.webkit = { messageHandlers: { knittingEditor: { postMessage } } };
+    expect(notifyNativeKnitMode(true)).toBe(true);
+    expect(notifyNativeKnitMode(false)).toBe(true);
+    expect(postMessage.mock.calls).toEqual([
+      [{ version: 1, type: 'knitMode', active: true }],
+      [{ version: 1, type: 'knitMode', active: false }],
+    ]);
+  });
+
+  it('keeps the board and chart list unchanged in knit mode but still exports, zooms and opens the guide', () => {
+    const handlers = fakeHandlers();
+    for (const command of NATIVE_COMMANDS) {
+      const locked = KNIT_MODE_LOCKED_COMMANDS.has(command);
+      expect(runNativeCommand(command, handlers, { busy: false, knitting: true })).toBe(locked ? 'knitting' : 'performed');
+      expect(handlers[command]).toHaveBeenCalledTimes(locked ? 0 : 1);
+    }
+    expect([...KNIT_MODE_LOCKED_COMMANDS].sort()).toEqual(['eraseSelection', 'newDocument', 'redo', 'restoreBackup', 'toggleEraser', 'undo']);
+  });
+
+  it('still undoes typing in a focused text field in knit mode', () => {
+    document.body.innerHTML = '<input value="abc">';
+    document.querySelector('input')!.focus();
+    const execCommand = vi.fn(() => true);
+    Object.defineProperty(document, 'execCommand', { value: execCommand, configurable: true });
+    const handlers = fakeHandlers();
+    expect(runNativeCommand('undo', handlers, { busy: false, knitting: true })).toBe('textEditing');
+    expect(execCommand).toHaveBeenCalledWith('undo');
+    expect(handlers.undo).not.toHaveBeenCalled();
   });
 
   it('keeps a dialog in front: no command reaches the board while a button in it has focus', () => {

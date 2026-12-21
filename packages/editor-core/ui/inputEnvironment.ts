@@ -98,6 +98,12 @@ export function useInputEnvironment(): InputEnvironment {
 
 /** 盤面の右下に出す操作のヒント。 */
 export function gestureHintText(mode: CanvasMode, environment: InputEnvironment, pointerZoomGesture?: 'pinch'): string {
+  // 編み進めモードは表示専用で、1本指（ポインタではドラッグ）も移動に使う。
+  if (mode === 'knit') {
+    if (environment.pointer === 'touch') return '1本指：移動　2本指：移動・拡大';
+    if (pointerZoomGesture === 'pinch') return 'ドラッグ・スクロール：移動　ピンチ：拡大';
+    return `ドラッグ・ホイール：移動　${environment.apple ? '⌘' : 'Ctrl'}＋ホイール：拡大`;
+  }
   const modeLabel = CANVAS_MODE_LABELS[mode];
   if (environment.pointer === 'touch') return `1本指：${modeLabel}　2本指：移動・拡大`;
   // 貼り付けはドラッグではなく、置く位置をクリックして確定する。

@@ -58,6 +58,11 @@ describe('guidance text', () => {
     expect(gestureHintText('select', macMouse)).toBe('ドラッグ：範囲選択　ホイール：移動　⌘＋ホイール：拡大');
     expect(gestureHintText('paste', macMouse)).toBe('クリック：貼付　ホイール：移動　⌘＋ホイール：拡大');
   });
+  it('describes one-finger scrolling in knit mode', () => {
+    expect(gestureHintText('knit', touch, 'pinch')).toBe('1本指：移動　2本指：移動・拡大');
+    expect(gestureHintText('knit', macMouse, 'pinch')).toBe('ドラッグ・スクロール：移動　ピンチ：拡大');
+    expect(gestureHintText('knit', windowsMouse)).toBe('ドラッグ・ホイール：移動　Ctrl＋ホイール：拡大');
+  });
 
   it('shows only the shortcuts of the current platform', () => {
     expect(historyTitles(macMouse)).toEqual({ undo: '元に戻す（⌘Z）', redo: 'やり直す（⇧⌘Z）' });

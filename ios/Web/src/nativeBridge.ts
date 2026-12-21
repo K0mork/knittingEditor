@@ -9,7 +9,7 @@ export interface NativeBackupDetail {
 
 interface NativeBridgeMessage {
   version: 1;
-  type: 'exportFile' | 'openBackup' | 'webReady' | 'commandState';
+  type: 'exportFile' | 'openBackup' | 'webReady' | 'commandState' | 'knitMode';
   /** `exportFile`の要求ID。ネイティブ側は書き出しを終えたら`knittingEditorNativeExportFinished`で返す。 */
   id?: string;
   filename?: string;
@@ -19,6 +19,8 @@ interface NativeBridgeMessage {
   canRedo?: boolean;
   /** 範囲を選んでいて、入力欄の編集中でもモーダル表示中でもないときだけ真（#428）。 */
   canEraseSelection?: boolean;
+  /** `knitMode`で、編み進めモードに入っているか。ネイティブ側はモード中だけ画面の自動消灯を止める。 */
+  active?: boolean;
 }
 
 /**
@@ -163,6 +165,14 @@ export function requestNativeBackupOpen(): boolean {
 
 export function notifyNativeReady(): boolean {
   return post({ version: 1, type: 'webReady' });
+}
+
+/**
+ * 編み進めモードに入った・抜けたことをネイティブ側へ伝える。ネイティブ側は、モード中でアプリが前面にある間だけ
+ * 画面の自動消灯を止める。使い方ページへの移動やWebの読み直しでは、ネイティブ側が自分で止めるのをやめる。
+ */
+export function notifyNativeKnitMode(active: boolean): boolean {
+  return post({ version: 1, type: 'knitMode', active });
 }
 
 /** 元に戻す・やり直す・選んだ範囲の消去をメニューで選べるかどうかをネイティブ側へ伝える。 */

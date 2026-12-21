@@ -30,6 +30,22 @@ final class NativeBridgeMessageTests: XCTestCase {
         )
     }
 
+    func testDecodeKnitMode() {
+        XCTAssertEqual(
+            NativeBridgeMessage.decode(body: ["version": 1, "type": "knitMode", "active": true]),
+            .success(.knitMode(active: true))
+        )
+        XCTAssertEqual(
+            NativeBridgeMessage.decode(body: ["version": 1, "type": "knitMode", "active": false]),
+            .success(.knitMode(active: false))
+        )
+        XCTAssertEqual(NativeBridgeMessage.decode(body: ["version": 1, "type": "knitMode"]), .failure(.invalidEnvelope))
+        XCTAssertEqual(
+            NativeBridgeMessage.decode(body: ["version": 1, "type": "knitMode", "active": "true"]),
+            .failure(.invalidEnvelope)
+        )
+    }
+
     func testDecodeExportFile() {
         let message = NativeBridgeMessage.decode(body: [
             "version": 1,

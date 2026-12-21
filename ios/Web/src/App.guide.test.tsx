@@ -19,6 +19,7 @@ vi.mock('@knitting-editor/editor-core/ui/useEditorController', () => ({
     edits: { undo: vi.fn(), redo: vi.fn() },
     range: { selection: undefined, eraseSelection: vi.fn() },
     canvas: { zoomBoard: vi.fn() },
+    knitting: { active: false, enter: vi.fn(), exit: vi.fn() },
   }),
 }));
 vi.mock('@knitting-editor/editor-core/ui/EditorView', () => ({
@@ -34,7 +35,7 @@ vi.mock('./nativeBridge', () => ({
   listenNativeZoom: () => () => {},
   listenNativeBackupSelected: () => () => {},
   listenNativeError: (listener: (message: string, guideSection?: string) => void) => { mocks.nativeError = listener; return () => {}; },
-  notifyNativeCommandState: () => {}, notifyNativeReady: () => {}, requestNativeBackupOpen: () => false,
+  notifyNativeCommandState: () => {}, notifyNativeKnitMode: () => true, notifyNativeReady: () => {}, requestNativeBackupOpen: () => false,
 }));
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;

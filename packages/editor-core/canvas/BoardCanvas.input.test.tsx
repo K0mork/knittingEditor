@@ -99,6 +99,90 @@ describe('canvas touch editing', () => {
   }
 });
 
+describe('knit mode', () => {
+  /** 範囲選択に切り替えて同じ位置を押し、表示位置がどれだけ動いたかをマスで読む。 */
+  const cellUnder = (ui: ReturnType<typeof setup>, x: number, y: number) => {
+    ui.setMode('select');
+    ui.pointer('pointerdown', 9, x, y, 'mouse');
+    ui.pointer('pointerup', 9, x, y, 'mouse');
+    return ui.selection();
+  };
+
+  it('never edits the board for taps, drags, right clicks or two fingers', () => {
+    const ui = setup('knit');
+    ui.board.place(1, 1, 'knit', '#000000');
+    const before = ui.board.cells.slice();
+    ui.pointer('pointerdown', 1, 75, 75);
+    ui.pointer('pointerup', 1, 75, 75);
+    ui.pointer('pointerdown', 1, 75, 75);
+    ui.pointer('pointermove', 1, 135, 105);
+    ui.pointer('pointerup', 1, 135, 105);
+    act(() => {
+      const event = new Event('pointerdown', { bubbles: true });
+      Object.assign(event, { pointerId: 2, clientX: 75, clientY: 75, pointerType: 'mouse', button: 2 });
+      ui.canvas.dispatchEvent(event);
+    });
+    ui.pointer('pointerup', 2, 75, 75, 'mouse');
+    ui.pointer('pointerdown', 1, 75, 75);
+    ui.pointer('pointerdown', 2, 135, 75);
+    ui.pointer('pointerup', 2, 135, 75);
+    ui.pointer('pointerup', 1, 75, 75);
+    expect(ui.board.cells).toEqual(before);
+    expect(ui.onChange).not.toHaveBeenCalled();
+    expect(ui.onEditEnd).not.toHaveBeenCalled();
+    expect(ui.onPasteComplete).not.toHaveBeenCalled();
+    ui.close();
+  });
+
+  it('scrolls the board with one finger in both directions', () => {
+    const ui = setup('knit');
+    expect(cellUnder(ui, 75, 75)).toEqual({ top: 1, left: 1, bottom: 1, right: 1 });
+    ui.setMode('knit');
+    ui.pointer('pointerdown', 1, 200, 200);
+    ui.pointer('pointermove', 1, 170, 140);
+    ui.pointer('pointermove', 1, 140, 110);
+    ui.pointer('pointerup', 1, 140, 110);
+    // 横に60px（2マス）、縦に90px（3マス）動いた。
+    expect(cellUnder(ui, 75, 75)).toEqual({ top: 4, left: 3, bottom: 4, right: 3 });
+    ui.close();
+  });
+
+  for (const lifted of [1, 2]) {
+    it(`continues one-finger scrolling from the remaining finger after finger ${lifted} lifts`, () => {
+      const ui = setup('knit');
+      ui.pointer('pointerdown', 1, 200, 200);
+      ui.pointer('pointerdown', 2, 300, 200);
+      ui.pointer('pointerup', lifted, lifted === 1 ? 200 : 300, 200);
+      const remaining = lifted === 1 ? 2 : 1;
+      const start = remaining === 1 ? 200 : 300;
+      ui.pointer('pointermove', remaining, start - 30, 200);
+      ui.pointer('pointerup', remaining, start - 30, 200);
+      expect(cellUnder(ui, 75, 75)).toEqual({ top: 1, left: 2, bottom: 1, right: 2 });
+      ui.close();
+    });
+  }
+
+  it('drops an unfinished touch stroke when knit mode starts mid-stroke', () => {
+    const ui = setup('draw');
+    ui.pointer('pointerdown', 1, 75, 75);
+    ui.pointer('pointermove', 1, 105, 75);
+    ui.setMode('knit');
+    ui.pointer('pointerup', 1, 105, 75);
+    expect(ui.board.occupiedStitchCount).toBe(0);
+    expect(ui.onChange).not.toHaveBeenCalled();
+    expect(ui.onEditEnd).not.toHaveBeenCalled();
+    ui.close();
+  });
+
+  it('describes the read-only board', () => {
+    const ui = setup('knit');
+    expect(ui.canvas.getAttribute('aria-label')).toContain('編み進めモード');
+    expect(document.getElementById('board-instructions')?.textContent).toContain('編み進めモードでは盤面を編集できません');
+    expect(ui.canvas.classList.contains('mode-knit')).toBe(true);
+    ui.close();
+  });
+});
+
 it('keeps single-finger selection working and ignores the band endpoint', () => {
   const ui = setup('select');
   ui.pointer('pointerdown', 1, 75, 75);

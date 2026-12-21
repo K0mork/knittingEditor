@@ -10,6 +10,8 @@ enum NativeBridgeMessage: Equatable {
     case openBackup
     case webReady
     case commandState(EditorCommandState)
+    /// 編み進めモード（Pro）に入った・抜けた。モード中でアプリが前面にある間だけ、画面の自動消灯を止める。
+    case knitMode(active: Bool)
 
     enum MessageError: Error, Equatable {
         case invalidEnvelope
@@ -64,6 +66,11 @@ enum NativeBridgeMessage: Equatable {
                 canRedo: canRedo,
                 canEraseSelection: canEraseSelection
             )))
+        case "knitMode":
+            guard let active = dictionary["active"] as? Bool else {
+                return .failure(.invalidEnvelope)
+            }
+            return .success(.knitMode(active: active))
         case "exportFile":
             let requestID = exportRequestID(body: body)
             guard dictionary["id"] == nil || requestID != nil else {
