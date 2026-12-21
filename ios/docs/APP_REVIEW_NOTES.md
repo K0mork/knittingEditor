@@ -12,7 +12,7 @@ This app lets users create hand-knitting charts on iPhone and iPad. No account i
 
 Main features:
 
-- Editing charts with 29 stitch symbols, with pan and pinch zoom
+- Editing charts with 31 stitch symbols, with pan and pinch zoom
 - Automatic saving on the device
 - Exporting PNG images and PDFs (one page, or split across A4 pages)
 - Backing up charts to .knit files and restoring them, including through the Files app
@@ -29,11 +29,9 @@ The app is in Japanese only. Below, each button is written as "English (日本�
 5. In the same panel, tap "Restore from backup (バックアップから復元)", choose the .knit file from step 4, and check the restored chart.
 6. Tap "Guide (使い方)" at the top right. "Privacy (プライバシー)" explains data handling. Its privacy policy link and the support page link in "Support (サポート)" open in Safari.
 
-### New in version 1.2
+### New in version 1.2.2
 
-1. In "Export (出力)", "Include credit (クレジットを入れる（サイト名・URL・QRコード）)" is on by default: PNG and PDF get the site name, https://knittingeditor.com/ and a QR code at the bottom.
-2. When saving, "Share (共有)" adds "棒針編み図エディタで作成 https://knittingeditor.com/" for Mail, Messages and other apps. "Save to Files (ファイルに保存)", AirDrop and Copy get only the file.
-3. On iPad with a keyboard, delete erases the range selected with "Select (範囲)".
+1. In the stitch picker (the stitch button next to the color), "Cables (交差)" has two new symbols: "右上2×1交差" (right over) and "左上2×1交差" (left over). Each takes three stitches in one row.
 
 ### Other input methods
 
@@ -51,7 +49,7 @@ These have no on-screen button. They are optional, do the same as existing butto
 
 主な機能：
 
-- 29種類の編み目記号による編み図の編集（移動、ピンチでの拡大・縮小）
+- 31種類の編み目記号による編み図の編集（移動、ピンチでの拡大・縮小）
 - 端末内への自動保存
 - PNG画像とPDF（1ページ、またはA4の複数ページ）の書き出し
 - .knitファイルへのバックアップと復元（「ファイル」アプリからの読み込みを含む）
@@ -66,11 +64,9 @@ These have no on-screen button. They are optional, do the same as existing butto
 5. 同じ画面の「バックアップから復元」を押し、手順4の.knitファイルを選んで、編み図が復元されることを確認してください。
 6. 右上の「使い方」を開くと、「プライバシー」にデータの扱いが書かれています。そこにあるプライバシーポリシーと、「サポート」のサポートページへのリンクはSafariで開きます。
 
-### バージョン1.2の変更点
+### バージョン1.2.2の変更点
 
-1. 「出力」の「クレジットを入れる（サイト名・URL・QRコード）」は既定でオンで、PNGとPDFの下端にサイト名・https://knittingeditor.com/・QRコードが入ります。
-2. 保存の確認で「共有」を選ぶと、メール・メッセージなどの共有先に文面「棒針編み図エディタで作成 https://knittingeditor.com/」が付きます。「ファイルに保存」・AirDrop・コピーにはファイルだけを渡します。
-3. キーボードを接続したiPadでは、「範囲」で選んだ部分をdeleteキーで消せます。
+1. 記号の選択（色の隣の記号のボタン）の「交差」に、「右上2×1交差」と「左上2×1交差」が加わりました。どちらも1段×3目を使います。
 
 ### 画面のボタン以外の操作
 

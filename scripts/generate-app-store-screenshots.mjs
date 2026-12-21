@@ -53,7 +53,7 @@ const DEVICES = {
 };
 
 const SHOTS = {
-  '01-editor': '29種類の編み目記号で作る',
+  '01-editor': '31種類の編み目記号で作る',
   '02-stitches': '記号は一覧から選ぶだけ',
   '03-export': 'PDFにしてA4で印刷',
   '04-background': '背景色を変えて見やすく',
