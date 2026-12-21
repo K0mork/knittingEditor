@@ -6,6 +6,8 @@ const EXPECTED_IDS = {
   right_increase: 27,
   left_increase: 28,
   float_stitch: 29,
+  right_up_two_one_cross: 30,
+  left_up_two_one_cross: 31,
   knit: 1,
   purl: 2,
   yo: 3,
@@ -67,6 +69,8 @@ const EXPECTED_METADATA = [
   [27, 'right_increase', 1, 1, 1, 2, 'basic', 'jis', 'JIS 2090'],
   [28, 'left_increase', 1, 1, 1, 2, 'basic', 'jis', 'JIS 2100'],
   [29, 'float_stitch', 1, 2, 1, 1, 'basic', 'jis', 'JIS 2170'],
+  [30, 'right_up_two_one_cross', 3, 1, 3, 3, 'cable', 'extension', 'JIS交差記号の拡張'],
+  [31, 'left_up_two_one_cross', 3, 1, 3, 3, 'cable', 'extension', 'JIS交差記号の拡張'],
 ] as const;
 
 describe('stitch catalog', () => {
@@ -159,6 +163,7 @@ describe('stitch catalog', () => {
     const pairs = [
       ['right_cross', 'left_cross', 1],
       ['purl_right_cross', 'purl_left_cross', 1],
+      ['right_up_two_one_cross', 'left_up_two_one_cross', 2],
       ['purl_right_up_two_cross', 'purl_left_up_two_cross', 2],
       ['right_up_two_cross', 'left_up_two_cross', 2],
       ['right_up_three_cross', 'left_up_three_cross', 3],

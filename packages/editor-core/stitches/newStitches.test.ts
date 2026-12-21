@@ -15,8 +15,8 @@ const additions = [
 ] as const;
 
 describe('increase and float stitches', () => {
-  it('pins the new catalog version and metadata', () => {
-    expect(STITCH_CATALOG_VERSION).toBe(4);
+  it('keeps the metadata added in catalog v4', () => {
+    expect(STITCH_CATALOG_VERSION).toBeGreaterThanOrEqual(4);
     for (const [key, id, name, height, consumes, produces, standardReference] of additions) {
       expect(STITCH_BY_KEY.get(key)).toMatchObject({
         id, key, name, width: 1, height, consumes, produces, category: 'basic', standardStatus: 'jis', standardReference,
@@ -62,12 +62,12 @@ describe('increase and float stitches', () => {
     expect(STITCH_BY_KEY.get(key)!.svg).toContain('<svg');
   });
 
-  it('round-trips all new IDs, colors and footprints with v4 metadata', () => {
+  it('round-trips all v4 IDs, colors and footprints with the current catalog version', () => {
     const board = new Board(2, 3);
     additions.forEach(([key], col) => expect(board.place(0, col, key, '#123456', false)).toBe(true));
     expect(board.ownerAt(1, 2)).toBe(board.ownerAt(0, 2));
     const encoded = encodeBackup([{ id: 'fixture', name: '追加記号', rows: 2, cols: 3, cells: board.cells.buffer as ArrayBuffer, createdAt: 0, updatedAt: 0 }], []);
-    expect(JSON.parse(strFromU8(gunzipSync(encoded))).stitchCatalogVersion).toBe(4);
+    expect(JSON.parse(strFromU8(gunzipSync(encoded))).stitchCatalogVersion).toBe(STITCH_CATALOG_VERSION);
     expect(new Uint32Array(decodeBackup(encoded).documents[0].cells)).toEqual(board.cells);
   });
 
@@ -82,7 +82,7 @@ describe('increase and float stitches', () => {
   });
 
   it('continues rejecting backups from a newer catalog', () => {
-    const fixture = gzipSync(strToU8(JSON.stringify({ format: 'knitting-editor', version: 2, stitchCatalogVersion: 5, documents: [], blocks: [] })));
+    const fixture = gzipSync(strToU8(JSON.stringify({ format: 'knitting-editor', version: 2, stitchCatalogVersion: STITCH_CATALOG_VERSION + 1, documents: [], blocks: [] })));
     expect(() => decodeBackup(fixture)).toThrow('新しい記号カタログ');
   });
 });
