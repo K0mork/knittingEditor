@@ -26,7 +26,7 @@ iOS 17.0以上のSwiftUIユニバーサルアプリで、固定originのロー�
 - [SPECIFICATION.md](SPECIFICATION.md): 機能仕様、データ互換、非機能要件
 - [docs/NATIVE_BRIDGE.md](docs/NATIVE_BRIDGE.md): WebとSwiftの間のメッセージとイベント
 - [../docs/WEB_SYNC.md](../docs/WEB_SYNC.md): Web版と共通にするコード、分けるファイルとその理由
-- [docs/PRO_PLAN.md](docs/PRO_PLAN.md): 有料機能（Pro）の検討メモ。まだ実装しない
+- [docs/PRO_PLAN.md](docs/PRO_PLAN.md): 有料機能（Pro）の実装計画
 
 リリース:
 
