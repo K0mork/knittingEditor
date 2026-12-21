@@ -1,0 +1,22 @@
+# 2026-12-21 — 編み進めモードの段のハイライトと段送り（Pro）
+
+- 影響: iOS版の編み進めモード（#541）で、今編んでいる段を示し、1段ずつ・指定した段へ移れるようにした（#546、`feat/pro`向け）。Web版には編み進めモードが無いので変わらない。
+  - 段: 盤面の表示と同じく下から数え、1段目から始める。段番号は開いている編み図ごとにメモリ上で持ち、編集に戻って入り直しても残る。別の編み図に替わると1段目に戻る（保存と再開は#548）。段数が減ったら最終段に丸めて見せる。
+  - 描き方（試作の画面写真を比べて利用者が決定）: 記号と地の色を読み違えないよう、今の段の色味は変えずに明暗だけで見分ける。ほかの段を少し暗くし（黒14%）、今の段は少し明るくする（白20%）。色付きの帯や枠線は重ねない。左の段番号の帯では、間引きに関係なく今の段の番号を出し、番号の文字色と帯の色を入れ替えた札で強調する。重なる番号は描かない。
+  - 段送り: 盤面の右下に「12段 / 80段」と∧（次の段へ）・∨（前の段へ）を縦に並べた（右下・右の中ほど・下の中央を比べて利用者が右下に決定）。∧∨は48pt・円形で、普段は不透明度0.45、押している間は0.9。1段目の∨と最終段の∧は無効の表示にし、押しても動かない（`aria-disabled`にして、押した指とVoiceOverの位置を失わない）。広い画面ではホームインジケータの上に置く。Duoの折り目にかかるときは、ほかの重ねる要素と同じく折り目の外へ動かす。操作のヒントは段送りと重ならないよう左に出す。
+  - 指定段: 「12段 / 80段」を押すと段番号を入力できる。iOSのアプリ内ダイアログは数字のキーボードを出す（`askText`に`inputMode`を足した）。全角数字と末尾の「段」「段目」は受け付け、整数で1〜段数でなければ「段番号は1〜80の整数で入力してください。」と通知して動かない。無料で試せる範囲の判定を差し込む口（`canReachRow`）を用意した（判定そのものは#543）。
+  - キー: 編み進めモードの間だけ、↑で次の段、↓で前の段へ送る。入力欄・ダイアログ・修飾キー付き・押し続け（`repeat`）では送らない。
+  - 表示位置: 編み進めモードに入ったときと段が変わったとき、今の段が表示領域の上下の端（高さの2割）に近いか外にあれば、縦だけ動かして中央に置く。横の位置と倍率は変えない。
+  - 読み上げ: ボタンは「次の段へ」「前の段へ」、段数の表示は「12段目、全80段。段番号を入力して移動」。段が変わるたびに「12段目」と読み上げ、盤面の説明にも「12段目を編んでいます」を入れる。
+  - `ios/docs/PRO_PLAN.md`の§3.4・§3.5に描き方と配置の決定を書き、未決事項から「他の段を暗くする」を外した。
+- 主なファイル: `packages/editor-core/ui/useKnitRow.ts`、`packages/editor-core/ui/KnitRowControls.tsx`、`packages/editor-core/ui/useEditorController.ts`、`packages/editor-core/ui/EditorView.tsx`、`packages/editor-core/canvas/boardDrawing.ts`、`packages/editor-core/canvas/viewportGeometry.ts`、`packages/editor-core/canvas/useBoardViewport.ts`、`packages/editor-core/canvas/useBoardRenderer.ts`、`packages/editor-core/canvas/BoardCanvas.tsx`、`packages/editor-core/styles/base.css`、`ios/Web/src/AppDialog.tsx`、`ios/Web/src/nativeFoldLayout.ts`、`ios/docs/PRO_PLAN.md`
+- テスト:
+  - Vitest: `useKnitRow.test.tsx`（端で止まること、描画前の連続押し、指定段の範囲と整数、`canReachRow`、段数が減ったときの丸めと戻ったとき、編み図の切り替え、入力の読み取りと不正な入力、↑↓キーと押し続け・修飾キー・入力欄・ダイアログ）、`boardDrawing.test.ts`（暗くする範囲と明るくする段、下から数えた段番号の変換、間引かれる番号の強調と重なる番号の省略、画面外では札を描かないこと、範囲外の段では何も足さないこと）、`viewportGeometry.test.ts`（`revealRow`: 内側では動かさない、端に近いと縦だけ中央へ、最大に拡大したとき、最初と最後の段、大きさが無いとき）、`BoardCanvas.input.test.tsx`（最大に拡大した盤面で遠くの段へ移ると横と倍率を変えずに縦だけ中央へ動き、1段送りでは動かないこと）、`EditorView.test.tsx`（編み進めモードの間だけ段送りを出すこと、読み上げ、∧∨と↑↓、端、入り直しても段が残ること、編集中は↑↓で送らないこと、段番号の入力・数字のキーボードの指定・不正な入力・キャンセル）。iOS版Webの`AppDialog.test.tsx`（数字のキーボードを求めた入力だけ`inputmode="numeric"`にすること）。
+  - UI: `KnittingEditorUITests.testKnitRowStepsAndJumpsToTypedRow`（1段目から∧∨で送り、1段目の∨と最終段の∧が無効になること、段数の表示から150段目へ移ること、0を入れると理由を通知して動かないこと）。PRのUIスモークには入れず、Full iOS validationで流す。
+  - Playwright: `ios-fold-layout.spec.ts`の折り目の確認に段送り（`.knit-row-controls`）を足した（`@webkit-only`）。編み進めモードはiOS版にしか無く、Web版のE2Eからは開けないため、操作の確認はVitestとXCUITestで行う。
+- 検証:
+  - 手元（Node 26.8.1）で`npm run typecheck`、`npm run lint`、`npm test`（107ファイル・1313件）、`npm run build`、`npm run check:dist`、iOS版Webの`tsc -p tsconfig.app.json --noEmit`と`vitest run --config vite.config.ts`（22ファイル・172件）、`npm run test:e2e`（3プロジェクトで536件成功・8件スキップ）、`sh ios/scripts/check-app-store-docs.sh`、`git diff --check`が成功した。
+  - KE verify iPhone（iOS 27.2）で`xcodebuild build-for-testing`と、UIテスト`testKnitRowStepsAndJumpsToTypedRow`・`testKnitModeScrollsWithoutEditingAndKeepsHistory`が成功した（再試行なし）。Swiftのファイルとプロジェクトの構成は変えていないので、`xcodegen generate`は流していない。
+  - iOS版Webの画面をPlaywrightのWebKitで開き、見本の編み図で、iPhone 14（縦・横）、iPhone SE（標準と本文23px）、iPad（横）、ダークモードの段送りと段のハイライトを画面写真で確かめた。配置3案と暗くする・しないの比較画像から、利用者が配置と描き方を決めた。
+  - Full iOS validationと、PRのiPhone 17のSimulatorのジョブはPRで確かめる。
+- デプロイ影響: なし（`feat/pro`へのマージではPagesもアプリも配信されない）。
