@@ -6,6 +6,7 @@ import {
   pinchGestureStart,
   pinchViewport,
   resizeViewport,
+  revealRow,
   zoomViewportAt,
 } from './viewportGeometry';
 
@@ -210,5 +211,52 @@ describe('pinchViewport', () => {
   it('clamps the cell size to the supported range', () => {
     expect(pinchViewport(start, { x: 0, y: 100 }, { x: 1000, y: 100 }).cell).toBe(72);
     expect(pinchViewport(start, { x: 100, y: 100 }, { x: 100, y: 100 }).cell).toBe(4);
+  });
+});
+
+describe('revealRow', () => {
+  // 表示領域は番号の帯を除いた400×300。端に近いとみなす幅は高さの2割（60px）。
+  const canvas = { width: LABEL_SIZE + 400, height: LABEL_SIZE + 300 };
+  const centerY = LABEL_SIZE + 150;
+  const board = { rows: 100, cols: 40 };
+  const rowCenter = (view: { y: number; cell: number }, row: number) => view.y + (row + 0.5) * view.cell;
+
+  it('leaves the view alone while the row is well inside', () => {
+    const view = { x: -30, y: -200, cell: 20 };
+    // 内側とみなすのは上辺が(LABEL_SIZE + 60)px以上、下辺が(LABEL_SIZE + 240)px以下。行15〜22はその中。
+    expect(revealRow(view, 15, board, canvas)).toBe(view);
+    expect(revealRow(view, 22, board, canvas)).toBe(view);
+  });
+
+  it('moves only vertically to center a row near the bottom or the top edge', () => {
+    for (const row of [23, 14, 5, 50]) {
+      const view = { x: -30, y: -200, cell: 20 };
+      const next = revealRow(view, row, board, canvas);
+      expect(next.x, String(row)).toBe(-30);
+      expect(next.cell, String(row)).toBe(20);
+      expect(rowCenter(next, row), String(row)).toBe(centerY);
+    }
+  });
+
+  it('centers the row when zoomed in so far that no row fits between the margins', () => {
+    const view = { x: 10, y: 0, cell: 72 };
+    const small = { width: LABEL_SIZE + 400, height: LABEL_SIZE + 150 };
+    const next = revealRow(view, 40, board, small);
+    expect(rowCenter(next, 40)).toBe(LABEL_SIZE + 75);
+    expect(next.x).toBe(10);
+    // 中央に置いた後も、端に近いとみなして同じ位置へ置き直すだけで動かない。
+    expect(rowCenter(revealRow(next, 40, board, small), 40)).toBe(LABEL_SIZE + 75);
+  });
+
+  it('keeps the first and the last rows reachable at the center', () => {
+    for (const row of [0, 99]) {
+      const next = revealRow({ x: 0, y: 5000, cell: 20 }, row, board, canvas);
+      expect(rowCenter(next, row), String(row)).toBe(centerY);
+    }
+  });
+
+  it('does not move before the canvas has a size', () => {
+    const view = { x: 0, y: 0, cell: 20 };
+    expect(revealRow(view, 99, board, { width: 0, height: 0 })).toBe(view);
   });
 });

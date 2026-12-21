@@ -39,6 +39,20 @@ export function clampViewport(view: Viewport, board: Pick<Board, 'rows' | 'cols'
 }
 
 /**
+ * 指定の行（上から数えた行index）が表示領域の上下の端に近いか外にあるとき、縦だけ動かして
+ * 行の中心を表示領域（番号の帯を除いた部分）の中央に置く。端に近いとみなす幅は表示領域の高さの2割。
+ * 横の位置と倍率は変えない。十分内側にあるときは同じ値を返す。
+ */
+export function revealRow(view: Viewport, rowIndex: number, board: Pick<Board, 'rows' | 'cols'>, canvas: { width: number; height: number }, band = LABEL_SIZE): Viewport {
+  const areaHeight = canvas.height - band;
+  if (canvas.width - band <= 0 || areaHeight <= 0) return view;
+  const margin = areaHeight * 0.2;
+  const top = view.y + rowIndex * view.cell;
+  if (top >= band + margin && top + view.cell <= canvas.height - margin) return view;
+  return clampViewport({ ...view, y: band + areaHeight / 2 - (rowIndex + 0.5) * view.cell }, board, canvas, band);
+}
+
+/**
  * ウィンドウが変わった場合だけ、キャンバス右下から編み始めまでの距離を保つ。
  * 縮小して右や下に空きがある盤面は、狭くなった画面では同じ距離の空きが大きな割合を占め、
  * 盤面の左や上が画面の外へ押し出される。その場合は狭くなった分までの空きを使って隠れた側を見せる。

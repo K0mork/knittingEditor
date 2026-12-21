@@ -75,7 +75,7 @@ test('iOS fold preserves a wide drawer below the header and flush with the right
   await stop.evaluate(layout => layout.stop());
 });
 
-for (const selector of ['toast', 'busy', 'selection-actions']) {
+for (const selector of ['toast', 'busy', 'selection-actions', 'knit-row-controls']) {
   test(`iOS ${selector} preserves overlays clear of either side and moves intersections only`, { tag: '@webkit-only' }, async ({ page }) => {
     await page.setViewportSize({ width: 951, height: 669 });
     for (const axis of ['vertical', 'horizontal']) {

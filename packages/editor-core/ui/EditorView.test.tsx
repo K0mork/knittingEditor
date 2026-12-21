@@ -597,7 +597,7 @@ describe('EditorView knitting mode', () => {
 
     // 盤面のタップ・右クリック、キーボードとメニューの履歴操作、コピー・貼付・消去のキーは何もしない。
     const labelBefore = boardLabel();
-    expect(labelBefore).toBe('編み図編集盤面。151段、60目。記号0個。編み進めモード。選択範囲なし');
+    expect(labelBefore).toBe('編み図編集盤面。151段、60目。記号0個。編み進めモード。1段目を編んでいます');
     const revision = editor().session.revision;
     await canvasPointer(container, 'pointerdown', 75, 75);
     await canvasPointer(container, 'pointerup', 75, 75);
@@ -643,6 +643,86 @@ describe('EditorView knitting mode', () => {
 
     await click('編集に戻る');
     expect(editor().tools.mode).toBe('draw');
+  });
+});
+
+describe('EditorView knit rows', () => {
+  const enterKnitting = async (options: Partial<EditorControllerOptions> = {}) => {
+    const ui = await renderEditor(options, { knitting: {} });
+    await ui.click('編む');
+    await waitUntil(() => ui.container.querySelector('.knit-row-controls') !== null);
+    const control = (label: string) => ui.container.querySelector<HTMLButtonElement>(`.knit-row-controls button[aria-label="${label}"]`)!;
+    const current = () => ui.container.querySelector<HTMLButtonElement>('.knit-row-current')!;
+    const announced = () => ui.container.querySelector('.knit-row-controls [role="status"]')?.textContent;
+    const boardLabel = () => ui.container.querySelector('canvas')?.getAttribute('aria-label') ?? '';
+    const press = async (label: string) => { await act(async () => { control(label).click(); }); };
+    const key = async (key: string) => { await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key, cancelable: true })); }); };
+    return { ...ui, control, current, announced, boardLabel, press, key };
+  };
+
+  it('shows the controls only while knitting and starts from the first row', async () => {
+    const ui = await enterKnitting();
+    expect(ui.current().textContent).toBe('1段 / 150段');
+    expect(ui.current().getAttribute('aria-label')).toBe('1段目、全150段。段番号を入力して移動');
+    expect(ui.announced()).toBe('1段目');
+    expect(ui.boardLabel()).toContain('編み進めモード。1段目を編んでいます');
+    // ボタンの意味が読み上げで分かる。端のボタンは押せる位置に残したまま無効と伝える。
+    expect(ui.control('次の段へ').getAttribute('aria-disabled')).toBeNull();
+    expect(ui.control('前の段へ').getAttribute('aria-disabled')).toBe('true');
+    expect(ui.control('前の段へ').disabled).toBe(false);
+    await ui.click('編集に戻る');
+    expect(ui.container.querySelector('.knit-row-controls')).toBeNull();
+    expect(ui.boardLabel()).not.toContain('段目を編んでいます');
+  });
+
+  it('steps rows with the buttons and the arrow keys, stops at the ends and keeps the row until the chart changes', async () => {
+    const ui = await enterKnitting();
+    await ui.press('前の段へ');
+    expect(ui.announced()).toBe('1段目');
+    await ui.press('次の段へ');
+    await ui.press('次の段へ');
+    expect(ui.announced()).toBe('3段目');
+    expect(ui.current().textContent).toBe('3段 / 150段');
+    expect(ui.boardLabel()).toContain('3段目を編んでいます');
+    await ui.key('ArrowDown');
+    expect(ui.announced()).toBe('2段目');
+    await ui.key('ArrowUp');
+    await ui.key('ArrowUp');
+    expect(ui.announced()).toBe('4段目');
+
+    // 編集に戻って入り直しても、同じ編み図なら段は残る。
+    await ui.click('編集に戻る');
+    await ui.click('編む');
+    await waitUntil(() => ui.announced() === '4段目');
+    await ui.click('編集に戻る');
+    // 編集中は↑↓で段を送らない。
+    await ui.key('ArrowUp');
+    expect(ui.editor().knitting.row).toBe(4);
+  });
+
+  it('jumps to a typed row, asks with a number keyboard and explains a refused input', async () => {
+    const answers = ['150', '０', '12段目', null];
+    const askText = vi.fn(async () => answers.shift() ?? null);
+    const ui = await enterKnitting({ askText });
+    await act(async () => { ui.current().click(); });
+    expect(askText).toHaveBeenLastCalledWith('何段目に移動しますか？（1〜150段）', '1', { inputMode: 'numeric' });
+    await waitUntil(() => ui.announced() === '150段目');
+    expect(ui.control('次の段へ').getAttribute('aria-disabled')).toBe('true');
+    await act(async () => { ui.control('次の段へ').click(); });
+    expect(ui.announced()).toBe('150段目');
+
+    await act(async () => { ui.current().click(); });
+    await waitUntil(() => ui.container.querySelector('.toast')?.textContent === '段番号は1〜150の整数で入力してください。');
+    expect(ui.announced()).toBe('150段目');
+
+    await act(async () => { ui.current().click(); });
+    expect(askText).toHaveBeenLastCalledWith('何段目に移動しますか？（1〜150段）', '150', { inputMode: 'numeric' });
+    await waitUntil(() => ui.announced() === '12段目');
+
+    // キャンセルでは動かない。
+    await act(async () => { ui.current().click(); });
+    expect(askText).toHaveBeenCalledTimes(4);
+    expect(ui.announced()).toBe('12段目');
   });
 });
 

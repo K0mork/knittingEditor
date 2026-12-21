@@ -15,6 +15,7 @@ import { useEditorTools } from './useEditorTools';
 import { useExportCommands } from './useExportCommands';
 import { useBackupCommands } from './useBackupCommands';
 import { useKnitMode } from './useKnitMode';
+import { parseKnitRowInput, useKnitRow, useKnitRowShortcuts } from './useKnitRow';
 import { useSelectionCommands } from './useSelectionCommands';
 
 export type BusyTask = 'PNGを生成中' | 'PDFを生成中' | 'バックアップを処理中';
@@ -34,6 +35,12 @@ export interface ConfirmOptions {
   destructive?: boolean;
 }
 
+/** 入力ダイアログの補助。`window.prompt`では使えないので、受け付ける値の検証は呼ぶ側で行う。 */
+export interface TextPromptOptions {
+  /** 数字だけを入れる欄では`numeric`にし、iPhoneで数字のキーボードを出す。 */
+  inputMode?: 'numeric';
+}
+
 export interface EditorControllerOptions {
   autosaveDelayMs?: number;
   /** ポインタ操作の案内。省略すると修飾キー＋ホイールを案内する。 */
@@ -44,7 +51,7 @@ export interface EditorControllerOptions {
   /** 省略すると何も送らない。iOS版は渡さない。 */
   analytics?: EditorAnalytics;
   /** 名前や位置の入力。Web版は`window.prompt`、iOS版はアプリ内ダイアログを渡す。 */
-  askText: (title: string, defaultValue?: string) => Promise<string | null>;
+  askText: (title: string, defaultValue?: string, options?: TextPromptOptions) => Promise<string | null>;
   askConfirm: (title: string, options?: ConfirmOptions) => Promise<boolean>;
   /** 編み図の保存が成功するたびに呼ぶ。Web版は最初の保存後に端末内データの永続化を求める。省略時は何もしない。 */
   onSaveSuccess?: () => void;
@@ -122,6 +129,20 @@ export function useEditorController(options: EditorControllerOptions) {
     analytics, board, selection: tools.selection, copiedBlock: tools.copiedBlock, changed, notify,
     startPaste: tools.startPaste, setSelection: tools.setSelection, setMode: tools.setMode, setPanel, locked: knit.active,
   });
+  const knitRow = useKnitRow({ documentId: activeDocumentId, total: board?.rows ?? 0 });
+  const { next: nextKnitRow, previous: previousKnitRow, goTo: goToKnitRow } = knitRow;
+  useKnitRowShortcuts({ active: knit.active, next: nextKnitRow, previous: previousKnitRow });
+  const knitRowRef = useRef(knitRow);
+  knitRowRef.current = knitRow;
+  /** 段番号を入力して、その段へ移る。入力の間に段数が変わっても、決定した時点の段数で確かめる。 */
+  const chooseKnitRow = useCallback(async () => {
+    const { row, total } = knitRowRef.current;
+    const text = await askText(`何段目に移動しますか？（1〜${total}段）`, String(row), { inputMode: 'numeric' });
+    if (text === null) return;
+    const parsed = parseKnitRowInput(text, knitRowRef.current.total);
+    if (parsed.ok) goToKnitRow(parsed.row);
+    else notify(parsed.message);
+  }, [askText, goToKnitRow, notify]);
   const { enter: enterKnit, exit: exitKnitMode } = knit;
   const { setSelection, setMode, setColorPickerOpen, setStitchPickerOpen } = tools;
   /**
@@ -187,7 +208,10 @@ export function useEditorController(options: EditorControllerOptions) {
     notices: { message, notificationAction, notify, busy, initializationError },
     canvas: { boardZoomRef, zoomBoard, pointerZoomGesture: options.pointerZoomGesture },
     dialogs: { askText, askConfirm },
-    knitting: { active: knit.active, enter: enterKnitMode, exit: exitKnitMode },
+    knitting: {
+      active: knit.active, enter: enterKnitMode, exit: exitKnitMode,
+      row: knitRow.row, totalRows: knitRow.total, nextRow: nextKnitRow, previousRow: previousKnitRow, chooseRow: chooseKnitRow,
+    },
   };
 }
 

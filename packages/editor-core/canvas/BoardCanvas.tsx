@@ -38,6 +38,11 @@ export interface BoardCanvasProps {
   onEditEnd?: () => void;
   onSelectionChange: (rect?: Rect) => void;
   onPasteComplete: (ok: boolean) => void;
+  /**
+   * `knit`モードで今編んでいる段（下から数えた段番号）。ほかの段を少し暗くしてその段を見分けやすくし、
+   * 変わったときに画面の上下の端に近ければ縦だけ動かして中央付近へ戻す。
+   */
+  knitRow?: number;
 }
 
 export function BoardCanvas(props: BoardCanvasProps) {
@@ -50,9 +55,11 @@ export function BoardCanvas(props: BoardCanvasProps) {
   useBoardRenderer({ props, propsRef, canvasRef, scheduler, syncViewport: viewport.syncViewport, readOverlay: pointers.readOverlay });
 
   const modeLabel = CANVAS_MODE_LABELS[props.mode];
-  const selectionLabel = props.selection
-    ? `選択範囲は${props.selection.bottom - props.selection.top + 1}段、${props.selection.right - props.selection.left + 1}目`
-    : '選択範囲なし';
+  const selectionLabel = props.mode === 'knit' && props.knitRow !== undefined
+    ? `${props.knitRow}段目を編んでいます`
+    : props.selection
+      ? `選択範囲は${props.selection.bottom - props.selection.top + 1}段、${props.selection.right - props.selection.left + 1}目`
+      : '選択範囲なし';
   // ガイド線は盤面に残る内容なので、数を記号数のあとに読み上げる。線が無い盤面では読み上げを伸ばさない。
   const linesLabel = props.board.lines.length ? `ガイド線${props.board.lines.length}本。` : '';
 

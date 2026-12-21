@@ -56,7 +56,7 @@ export function useBoardRenderer({ props, propsRef, canvasRef, scheduler, syncVi
     context.fillStyle = chrome.surround;
     context.fillRect(0, 0, width, height);
 
-    const { selection, pasteBlock, mode, background = DEFAULT_BACKGROUND_COLOR } = propsRef.current;
+    const { selection, pasteBlock, mode, background = DEFAULT_BACKGROUND_COLOR, knitRow } = propsRef.current;
     const overlay = readOverlay();
     const board = overlay.provisional ?? propsRef.current.board;
     const { fontSize, band } = measureCanvasLabels(context, board.rows);
@@ -79,6 +79,7 @@ export function useBoardRenderer({ props, propsRef, canvasRef, scheduler, syncVi
       lineStart: overlay.lineStart,
       lineDrag: overlay.lineDrag,
       lastCell: overlay.lastCell,
+      knitRow: mode === 'knit' ? knitRow : undefined,
     });
   };
   drawRef.current = draw;
@@ -106,5 +107,5 @@ export function useBoardRenderer({ props, propsRef, canvasRef, scheduler, syncVi
     };
   }, [canvasRef, frameRef, requestDraw]);
 
-  useEffect(requestDraw, [props.board, props.background, props.revision, props.selection, props.mode, props.pasteBlock, requestDraw]);
+  useEffect(requestDraw, [props.board, props.background, props.revision, props.selection, props.mode, props.pasteBlock, props.knitRow, requestDraw]);
 }

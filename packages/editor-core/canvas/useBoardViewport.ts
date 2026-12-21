@@ -8,6 +8,7 @@ import {
   clampViewport,
   initialViewport,
   resizeViewport,
+  revealRow,
   zoomViewportAt,
   type CanvasLayout,
   type PointerPosition,
@@ -108,6 +109,19 @@ export function useBoardViewport({ props, propsRef, canvasRef, requestDraw }: Bo
     bandRef.current = band;
     placeInitialViewport(canvas.clientWidth, canvas.clientHeight, band);
   }, [canvasRef, placeInitialViewport, props.board]);
+
+  // 編み進めモードに入ったときと段を送ったとき、今の段が画面の上下の端に近ければ縦だけ動かす。
+  // 利用者が自分で動かした位置は、段が変わるまでそのままにする。
+  const knitRow = props.mode === 'knit' ? props.knitRow : undefined;
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (knitRow === undefined || !canvas || !canvas.clientWidth || !canvas.clientHeight) return;
+    const board = propsRef.current.board;
+    if (knitRow < 1 || knitRow > board.rows) return;
+    const size = { width: canvas.clientWidth, height: canvas.clientHeight };
+    const next = revealRow(viewportRef.current, board.rows - knitRow, board, size, bandRef.current);
+    if (next !== viewportRef.current) setViewport(next);
+  }, [knitRow, canvasRef, propsRef, setViewport]);
 
   useImperativeHandle(props.zoomRef, () => ({
     zoom(factor, clientPosition) {

@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { ConfirmOptions } from '@knitting-editor/editor-core/ui/useEditorController';
+import type { ConfirmOptions, TextPromptOptions } from '@knitting-editor/editor-core/ui/useEditorController';
 import { useModalFocus } from '@knitting-editor/editor-core/ui/hooks';
 
 type DialogRequest =
-  | { kind: 'prompt'; title: string; defaultValue: string; resolve: (value: string | null) => void }
+  | { kind: 'prompt'; title: string; defaultValue: string; options?: TextPromptOptions; resolve: (value: string | null) => void }
   | { kind: 'confirm'; title: string; options?: ConfirmOptions; resolve: (value: boolean) => void };
 
 /**
@@ -13,8 +13,8 @@ type DialogRequest =
 export function useAppDialog() {
   const [request, setRequest] = useState<DialogRequest>();
 
-  const askText = useCallback((title: string, defaultValue = '') => new Promise<string | null>((resolve) => {
-    setRequest({ kind: 'prompt', title, defaultValue, resolve });
+  const askText = useCallback((title: string, defaultValue = '', options?: TextPromptOptions) => new Promise<string | null>((resolve) => {
+    setRequest({ kind: 'prompt', title, defaultValue, options, resolve });
   }), []);
   const askConfirm = useCallback((title: string, options?: ConfirmOptions) => new Promise<boolean>((resolve) => {
     setRequest({ kind: 'confirm', title, options, resolve });
@@ -64,7 +64,7 @@ function AppDialog({ request, onResolve }: {
       <p id="app-dialog-description" className={destructive ? undefined : 'visually-hidden'}>{destructive
         ? 'この操作は元に戻せません。'
         : '入力を確認して決定またはキャンセルを選択してください。Escapeでキャンセルできます。'}</p>
-      {request.kind === 'prompt' && <input ref={inputRef} aria-label="入力" value={value} onChange={(event) => setValue(event.target.value)} />}
+      {request.kind === 'prompt' && <input ref={inputRef} aria-label="入力" inputMode={request.options?.inputMode} value={value} onChange={(event) => setValue(event.target.value)} />}
       <div className="app-dialog-actions">
         <button autoFocus={destructive} onClick={() => onResolve(request.kind === 'prompt' ? null : false)}>キャンセル</button>
         <button className={destructive ? 'danger' : 'primary'} autoFocus={request.kind === 'confirm' && !destructive} onClick={() => onResolve(request.kind === 'prompt' ? value : true)}>{destructive ? '削除' : '決定'}</button>
