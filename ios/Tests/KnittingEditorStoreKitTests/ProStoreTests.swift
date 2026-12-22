@@ -5,6 +5,7 @@ import XCTest
 @testable import knittingEditor
 
 /// StoreKitTestの商品（`Tests/StoreKit/Pro.storekit`）で、購入・復元・返金と利用権限を確かめる（#542）。
+/// 新しいSimulatorでは、先に`knittingEditorTests`を流す（`StoreKitConfigurationTests`）。
 @MainActor
 final class ProStoreTests: XCTestCase {
     private static let otherProductID = "com.k0mork.knittingEditor.tests.other"
@@ -58,8 +59,7 @@ final class ProStoreTests: XCTestCase {
         XCTFail("時間内に終わらない: \(what)", file: file, line: line)
     }
 
-    /// 応答が返らないときに、テスト全体の時間切れまで待たず、止まった操作を示して失敗する。CIでは一度、
-    /// 応答が返らずに5分の上限まで止まった。
+    /// 応答が返らないときに、テスト全体の時間切れまで待たず、止まった操作を示して失敗する。
     private func finish(
         _ what: String, file: StaticString = #filePath, line: UInt = #line, _ operation: @escaping @MainActor () async throws -> Void
     ) async throws {

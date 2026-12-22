@@ -39,6 +39,8 @@ targets:
     scheme:
       testTargets:
         - knittingEditorTests
+        # 購入のテストは、`knittingEditorTests`の後に流す（`StoreKitConfigurationTests`）。
+        - knittingEditorStoreKitTests
         - knittingEditorUITests
 
   knittingEditorTests:
@@ -57,6 +59,20 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.k0mork.knittingEditor.tests
+        GENERATE_INFOPLIST_FILE: YES
+
+  knittingEditorStoreKitTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: Tests/KnittingEditorStoreKitTests
+      - path: Tests/StoreKit/Pro.storekit
+        buildPhase: resources
+    dependencies:
+      - target: knittingEditor
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.k0mork.knittingEditor.storekittests
         GENERATE_INFOPLIST_FILE: YES
 
   knittingEditorUITests:
