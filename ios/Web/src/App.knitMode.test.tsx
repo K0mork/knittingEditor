@@ -14,12 +14,14 @@ const state = vi.hoisted(() => ({
   createNewDocument: vi.fn(),
   runPdfExport: vi.fn(),
   chooseMode: vi.fn(),
+  saveNow: vi.fn(async () => 'idle'),
+  saveRow: vi.fn(async () => true),
   view: undefined as EditorViewProps | undefined,
 }));
 
 vi.mock('@knitting-editor/editor-core/ui/useEditorController', () => ({
   useEditorController: () => ({
-    session: { saveNow: vi.fn(async () => 'idle'), canUndo: true, canRedo: true },
+    session: { saveNow: state.saveNow, canUndo: true, canRedo: true },
     range: { selection: undefined, eraseSelection: vi.fn() },
     notices: { notify: state.notify, busy: undefined },
     backups: { restore: vi.fn(), backup: vi.fn() },
@@ -28,7 +30,7 @@ vi.mock('@knitting-editor/editor-core/ui/useEditorController', () => ({
     exports: { runPngExport: vi.fn(), runPdfExport: state.runPdfExport },
     edits: { undo: vi.fn(), redo: vi.fn() },
     tools: { mode: 'draw', chooseMode: state.chooseMode },
-    knitting: { active: state.knitting, enter: vi.fn(), exit: vi.fn() },
+    knitting: { active: state.knitting, enter: vi.fn(), exit: vi.fn(), saveRow: state.saveRow },
   }),
 }));
 vi.mock('@knitting-editor/editor-core/ui/EditorView', () => ({
@@ -87,4 +89,22 @@ it('explains why a locked menu command did nothing, but ignores a Pencil double 
   expect(state.notify).not.toHaveBeenCalled();
   send('exportPdf');
   expect(state.runPdfExport).toHaveBeenCalledOnce();
+});
+
+it('waits for the knit row before the app moves to the background, unless the board could not be saved', async () => {
+  let finish!: (saved: boolean) => void;
+  state.saveRow.mockImplementationOnce(() => new Promise<boolean>((resolve) => { finish = resolve; }));
+  const settled = vi.fn();
+  const flushing = window.knittingEditorFlushPendingSave!().then((saved) => { settled(); return saved; });
+  await vi.waitFor(() => expect(state.saveRow).toHaveBeenCalledOnce());
+  expect(settled).not.toHaveBeenCalled();
+  finish(true);
+  expect(await flushing).toBe(true);
+  state.saveRow.mockResolvedValueOnce(false);
+  expect(await window.knittingEditorFlushPendingSave!()).toBe(false);
+  // 盤面が未保存の間は、段番号だけを先に書かない。
+  state.saveRow.mockClear();
+  state.saveNow.mockResolvedValueOnce('failed');
+  expect(await window.knittingEditorFlushPendingSave!()).toBe(false);
+  expect(state.saveRow).not.toHaveBeenCalled();
 });

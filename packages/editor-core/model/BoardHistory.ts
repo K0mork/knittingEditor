@@ -1,11 +1,11 @@
-import type { Board } from './Board';
+import { sameRowLayout, type Board, type RowLayout } from './Board';
 import type { GuideLine } from './guideLines';
 
-interface BoardState { rows: number; cols: number; cells: Uint32Array; lines: readonly GuideLine[] }
+interface BoardState { rows: number; cols: number; cells: Uint32Array; lines: readonly GuideLine[]; rowLayout: RowLayout }
 
 /**
  * 1回分の編集。寸法が変わらない編集は変わったセルだけを持ち、1000×1000の盤面でも
- * 1筆ごとに盤面全体を複製しない。寸法が変わる編集は前後の盤面をそのまま持つ。
+ * 1筆ごとに盤面全体を複製しない。寸法や段の並びが変わる編集は前後の盤面をそのまま持つ。
  */
 type HistoryEntry =
   | { kind: 'cells'; indices: Uint32Array; before: Uint32Array; after: Uint32Array; lines?: { before: readonly GuideLine[]; after: readonly GuideLine[] } }
@@ -20,8 +20,8 @@ export interface BoardHistoryOptions {
   byteLimit?: number;
 }
 
-function copyState(board: Pick<Board, 'rows' | 'cols' | 'cells' | 'lines'>): BoardState {
-  return { rows: board.rows, cols: board.cols, cells: board.cells.slice(), lines: board.lines.slice() };
+function copyState(board: Pick<Board, 'rows' | 'cols' | 'cells' | 'lines' | 'rowLayout'>): BoardState {
+  return { rows: board.rows, cols: board.cols, cells: board.cells.slice(), lines: board.lines.slice(), rowLayout: board.rowLayout };
 }
 
 function entryBytes(entry: HistoryEntry): number {
@@ -93,7 +93,7 @@ export class BoardHistory {
 
   private diff(board: Board): HistoryEntry | undefined {
     const base = this.baseline;
-    if (base.rows !== board.rows || base.cols !== board.cols) {
+    if (base.rows !== board.rows || base.cols !== board.cols || !sameRowLayout(base.rowLayout, board.rowLayout)) {
       const entry: HistoryEntry = { kind: 'layout', before: base, after: copyState(board) };
       this.baseline = copyState(board);
       return entry;
@@ -126,7 +126,7 @@ export class BoardHistory {
       const values = entry[side];
       for (let cursor = 0; cursor < entry.indices.length; cursor++) this.baseline.cells[entry.indices[cursor]] = values[cursor];
     }
-    board.restore(this.baseline.rows, this.baseline.cols, this.baseline.cells, this.baseline.lines);
+    board.restore(this.baseline.rows, this.baseline.cols, this.baseline.cells, this.baseline.lines, this.baseline.rowLayout);
   }
 
   /** 古い履歴から捨てる。直前の1件は容量を超えても残す。 */

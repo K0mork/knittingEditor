@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { KnitAccess } from '@knitting-editor/editor-core/model/knitProgress';
 import { initializeStorage, listBlocks } from '@knitting-editor/editor-core/storage/database';
 import { base64ToBytes } from '@knitting-editor/editor-core/util/base64';
 import { EditorView, type EditorKnitting } from '@knitting-editor/editor-core/ui/EditorView';
@@ -29,6 +30,8 @@ export const STORAGE_INITIALIZATION_TIMEOUT_MS = 10_000;
 
 /** 編み進めモード（Pro）の入口を出し、出入りをネイティブ側へ伝えて画面の自動消灯を切り替える。 */
 const KNITTING: EditorKnitting = { onActiveChange: notifyNativeKnitMode };
+/** 購入状態の確認（#542）と無料範囲の案内（#543）が入るまでは、全段を使える扱いにする。このままでは提出しない。 */
+const KNIT_ACCESS: KnitAccess = 'pro';
 export { GUIDE_NAVIGATION_SAVE_TIMEOUT_MS } from '@knitting-editor/editor-core/ui/guideNavigation';
 
 function initialize() {
@@ -57,8 +60,9 @@ function initialize() {
 export default function App() {
   const { askText, askConfirm, dialog } = useAppDialog();
   // 分析は渡さない。アプリ版は製品イベントを一切送らない。
-  const editor = useEditorController({ initialize, pointerZoomGesture: 'pinch', platform: iosPlatform, askText, askConfirm, autosaveDelayMs: nativeAutosaveDelayMs() });
+  const editor = useEditorController({ initialize, pointerZoomGesture: 'pinch', platform: iosPlatform, askText, askConfirm, autosaveDelayMs: nativeAutosaveDelayMs(), knitAccess: KNIT_ACCESS });
   const { saveNow } = editor.session;
+  const { saveRow } = editor.knitting;
 
   // ネイティブ側からの通知は一度だけ購読し、最新の復元・通知処理をrefで参照する。
   const restoreRef = useRef(editor.backups.restore);
@@ -68,10 +72,11 @@ export default function App() {
 
   // アプリがバックグラウンドへ移るときは待たずに書き込む。共通の保存経路を通すので、
   // 書き込み中に入った編集は未保存のまま残り、「保存済み」表示にはならない。
+  // 段を送った直後に移っても残るよう、編んでいる段の書き込みも終わるまで待つ。
   const flushPendingSave = useCallback(async () => {
     const outcome = await saveNow('background');
-    return outcome === 'saved' || outcome === 'idle';
-  }, [saveNow]);
+    return (outcome === 'saved' || outcome === 'idle') && await saveRow();
+  }, [saveNow, saveRow]);
 
   useEffect(() => {
     const handler = () => { void flushPendingSave(); };
@@ -87,10 +92,15 @@ export default function App() {
   // 使い方ページへの遷移でReactは破棄される。WKWebViewはbeforeunloadの確認を
   // 表示しないため、保留中の自動保存を完了させてから移動する。
   const navigateToGuide = useMemo(() => createGuideNavigation({
-    save: () => saveNow(),
+    save: async () => {
+      const outcome = await saveNow();
+      // 段番号を保存できなくても、使い方は開く。保存の失敗は段を送ったときに知らせている。
+      if (outcome === 'saved' || outcome === 'idle') await saveRow();
+      return outcome;
+    },
     notify: editor.notices.notify,
     navigate: (destination) => window.location.assign(destination),
-  }), [saveNow, editor.notices.notify]);
+  }), [saveNow, saveRow, editor.notices.notify]);
   const navigateToGuideRef = useRef(navigateToGuide);
   navigateToGuideRef.current = navigateToGuide;
   const openGuide = useCallback((event: React.MouseEvent<HTMLAnchorElement>) => {

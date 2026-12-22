@@ -2,9 +2,12 @@ import { useCallback, useRef, useState } from 'react';
 import { CANVAS_MODE_LABELS, type BoardZoom } from '../canvas/BoardCanvas';
 import { countBucket, type EditorAnalytics } from '../analytics';
 import { failureReason } from '../analyticsFailure';
+import type { KnitAccess } from '../model/knitProgress';
 import type { EditorPlatform } from '../platform';
+import type { KnitProgressStorage } from '../state/knitProgressStore';
 import { useBackupReminder } from '../state/useBackupReminder';
 import { useEditorSession, type EditorSessionInit, type SaveTrigger } from '../state/useEditorSession';
+import { getKnitRows, saveKnitRows } from '../storage/database';
 import { useNotifier } from './hooks';
 import { createReportFailure } from './reportFailure';
 import { useChartProgressEffects, useEditorAnalytics } from './useEditorAnalytics';
@@ -23,6 +26,11 @@ export type EditorPanel = 'documents' | 'grid' | 'blocks' | 'export';
 
 export const EDITOR_PANEL_TITLES: Record<EditorPanel, string> = {
   documents: '編み図', grid: '盤面設定', blocks: 'ブロック', export: '出力',
+};
+
+const KNIT_PROGRESS_STORAGE: KnitProgressStorage = {
+  read: (documentId) => getKnitRows(documentId),
+  write: (documentId, rows) => saveKnitRows(documentId, rows),
 };
 
 export function saveErrorMessage(trigger: SaveTrigger): string {
@@ -55,6 +63,8 @@ export interface EditorControllerOptions {
   askConfirm: (title: string, options?: ConfirmOptions) => Promise<boolean>;
   /** 編み図の保存が成功するたびに呼ぶ。Web版は最初の保存後に端末内データの永続化を求める。省略時は何もしない。 */
   onSaveSuccess?: () => void;
+  /** 編み進めモードの利用権限。渡したときだけ、編んでいる段を編み図ごとに保存する。Web版は渡さない。 */
+  knitAccess?: KnitAccess;
 }
 
 /**
@@ -98,6 +108,7 @@ export function useEditorController(options: EditorControllerOptions) {
       notify(saveErrorMessage(trigger));
     },
     onSaveSuccess: () => { saveFailureTrackedRef.current = false; options.onSaveSuccess?.(); },
+    knitProgressStorage: options.knitAccess ? KNIT_PROGRESS_STORAGE : undefined,
     onSaveConflict: (saved) => notify(`別のタブで変更されたため、この編集を「${saved.name}」として保存しました。`),
   });
   const {
@@ -120,7 +131,9 @@ export function useEditorController(options: EditorControllerOptions) {
   const { countEdit } = backupReminder;
 
   const reportFailure = createReportFailure({ analytics, notify, saveFailedRef });
-  const knit = useKnitMode({ activeDocumentId, saveNow, notify });
+  const { knitProgress } = session;
+  const loadKnitProgress = useCallback(() => knitProgress?.load() ?? Promise.resolve(true), [knitProgress]);
+  const knit = useKnitMode({ activeDocumentId, loadProgress: loadKnitProgress, saveNow, notify });
   const { strokeChanged, commitStroke, changed, undo, redo } = useEditCommands({
     analytics, metric, markChanged, commitEdit, board, recordedCellsRef, countEdit, sessionUndo, sessionRedo, notify,
     setSelection: tools.setSelection, locked: knit.active,
@@ -129,7 +142,9 @@ export function useEditorController(options: EditorControllerOptions) {
     analytics, board, selection: tools.selection, copiedBlock: tools.copiedBlock, changed, notify,
     startPaste: tools.startPaste, setSelection: tools.setSelection, setMode: tools.setMode, setPanel, locked: knit.active,
   });
-  const knitRow = useKnitRow({ documentId: activeDocumentId, total: board?.rows ?? 0 });
+  const knitRow = useKnitRow({
+    store: knitProgress, total: board?.rows ?? 0, access: options.knitAccess ?? 'pro', active: knit.active, notify,
+  });
   const { next: nextKnitRow, previous: previousKnitRow, goTo: goToKnitRow } = knitRow;
   useKnitRowShortcuts({ active: knit.active, next: nextKnitRow, previous: previousKnitRow });
   const knitRowRef = useRef(knitRow);
@@ -211,6 +226,7 @@ export function useEditorController(options: EditorControllerOptions) {
     knitting: {
       active: knit.active, enter: enterKnitMode, exit: exitKnitMode,
       row: knitRow.row, totalRows: knitRow.total, nextRow: nextKnitRow, previousRow: previousKnitRow, chooseRow: chooseKnitRow,
+      saveRow: knitRow.save,
     },
   };
 }

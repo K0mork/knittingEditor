@@ -10,7 +10,7 @@ vi.mock('@knitting-editor/editor-core/ui/useEditorController', () => ({
     backups: { restore: vi.fn() }, edits: { undo: vi.fn(), redo: vi.fn() },
     range: { selection: undefined, eraseSelection: vi.fn() },
     session: { saveNow: vi.fn(), canUndo: false, canRedo: false },
-    knitting: { active: false, enter: vi.fn(), exit: vi.fn() },
+    knitting: { active: false, enter: vi.fn(), exit: vi.fn(), saveRow: vi.fn(async () => true) },
   }),
 }));
 vi.mock('@knitting-editor/editor-core/ui/EditorView', () => ({ EditorView: () => null }));

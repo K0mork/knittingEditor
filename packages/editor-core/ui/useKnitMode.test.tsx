@@ -2,7 +2,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SaveOutcome } from '../state/useEditorSession';
-import { KNIT_PENDING_MESSAGE, useKnitMode, type KnitMode } from './useKnitMode';
+import { KNIT_PENDING_MESSAGE, KNIT_PROGRESS_LOAD_ERROR_MESSAGE, useKnitMode, type KnitMode } from './useKnitMode';
 
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean | undefined; }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -13,12 +13,12 @@ afterEach(() => {
   root = undefined;
 });
 
-function renderKnitMode(saveNow: () => Promise<SaveOutcome>) {
+function renderKnitMode(saveNow: () => Promise<SaveOutcome>, loadProgress = async () => true) {
   const notify = vi.fn();
   let latest!: KnitMode;
   let documentId: string | undefined = 'a';
   function Probe() {
-    latest = useKnitMode({ activeDocumentId: documentId, saveNow, notify });
+    latest = useKnitMode({ activeDocumentId: documentId, loadProgress, saveNow, notify });
     return null;
   }
   root = createRoot(document.createElement('div'));
@@ -48,6 +48,18 @@ describe('useKnitMode', () => {
     expect(ui.knit().active).toBe(false);
     expect(prepare).not.toHaveBeenCalled();
     expect(ui.notify).toHaveBeenCalledWith(KNIT_PENDING_MESSAGE);
+  });
+
+  it('stays in the editor and explains why while the last row cannot be read, then enters on the next try', async () => {
+    const saveNow = vi.fn(async (): Promise<SaveOutcome> => 'saved');
+    const loadProgress = vi.fn(async () => true).mockResolvedValueOnce(false);
+    const ui = renderKnitMode(saveNow, loadProgress);
+    await act(async () => { expect(await ui.knit().enter(() => {})).toBe(false); });
+    expect(ui.knit().active).toBe(false);
+    expect(ui.notify.mock.calls).toEqual([[KNIT_PROGRESS_LOAD_ERROR_MESSAGE]]);
+    expect(saveNow).not.toHaveBeenCalled();
+    await act(async () => { expect(await ui.knit().enter(() => {})).toBe(true); });
+    expect(ui.knit().active).toBe(true);
   });
 
   it('leaves the failure notice to the save error and stays in the editor', async () => {

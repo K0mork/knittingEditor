@@ -10,6 +10,16 @@ export interface Rect { top: number; left: number; bottom: number; right: number
 export interface BlockAnchor extends Point { value: number }
 export interface PatternBlock { id: string; name: string; rows: number; cols: number; anchors: BlockAnchor[]; lines?: GuideLine[]; createdAt: number }
 
+/**
+ * 段の並び。上の段から順に、段ごとの番号を持つ。番号は段を追加・削除しても変わらず、使い回さない。
+ * 並びが変わるときは新しい配列に替えるので、受け取った側はそのまま持ち続けてよい。端末には保存しない。
+ */
+export type RowLayout = readonly number[];
+
+export function sameRowLayout(a: RowLayout, b: RowLayout): boolean {
+  return a === b || (a.length === b.length && a.every((id, index) => id === b[index]));
+}
+
 export function parseColor(color: string): number {
   const normalized = color.trim().replace('#', '');
   // #rgb 表記は各桁を複製して展開する。#0f0 を #0f0000 として取り込まない。
@@ -44,6 +54,10 @@ export class Board {
   private guideLines: readonly GuideLine[] = Object.freeze([]);
   /** 記号とは独立した線の読み取り専用一覧。 */
   get lines(): readonly GuideLine[] { return this.guideLines; }
+  private nextRowId = 1;
+  private layout: RowLayout;
+  /** 段の並び。段の追加・削除・取り消しの前後で、同じ段を見分けるのに使う。 */
+  get rowLayout(): RowLayout { return this.layout; }
 
   constructor(rows = 20, cols = 20, cells?: Uint32Array, lines?: unknown) {
     Board.validateSize(rows, cols);
@@ -54,6 +68,11 @@ export class Board {
     this.owners = new Int32Array(this.cells.length);
     this.rebuildOwners();
     this.guideLines = Object.freeze(normalizeGuideLines(lines, rows, cols));
+    this.layout = this.newRows(rows);
+  }
+
+  private newRows(count: number): number[] {
+    return Array.from({ length: count }, () => this.nextRowId++);
   }
 
   /** 線を追加し、重なる既存の線を置き換える。 */
@@ -146,7 +165,11 @@ export class Board {
 
   resize(newRows: number, newCols: number, rowOffset = 0, colOffset = 0): void {
     const lines = this.lines.map((line) => ({ col: line.col + colOffset, top: line.top + rowOffset, bottom: line.bottom + rowOffset }));
+    const previous = this.layout;
     this.relayout(newRows, newCols, (row, col) => ({ row: row + rowOffset, col: col + colOffset }));
+    if (newRows !== previous.length || rowOffset !== 0) {
+      this.layout = Array.from({ length: newRows }, (_, row) => previous[row - rowOffset] ?? this.nextRowId++);
+    }
     this.guideLines = Object.freeze(normalizeGuideLines(lines, newRows, newCols));
   }
 
@@ -169,10 +192,13 @@ export class Board {
   /**
    * 寸法とセル配列をまとめて差し替える。元に戻す・やり直すで使う。
    * `cells`は複製して持つので、呼び出し元は渡した配列を使い回してよい。
+   * `rowLayout`を省くと、段数が同じなら今の段の並びを保ち、違えばすべて新しい段とみなす。
    */
-  restore(rows: number, cols: number, cells: Uint32Array, lines?: unknown): void {
+  restore(rows: number, cols: number, cells: Uint32Array, lines?: unknown, rowLayout?: RowLayout): void {
     Board.validateSize(rows, cols);
-    if (cells.length !== rows * cols) throw new Error('盤面データのサイズが一致しません');
+    if (cells.length !== rows * cols || (rowLayout && rowLayout.length !== rows)) throw new Error('盤面データのサイズが一致しません');
+    if (rowLayout) this.layout = rowLayout;
+    else if (rows !== this.rows) this.layout = this.newRows(rows);
     this.rows = rows;
     this.cols = cols;
     this.guideLines = Object.freeze(normalizeGuideLines(lines, rows, cols));
@@ -359,6 +385,11 @@ export class Board {
       return axis === 'row' ? { row: row + delta, col } : { row, col: col + delta };
     });
     this.guideLines = Object.freeze(normalizeGuideLines(lines, nextRows, nextCols));
+    if (axis === 'row') {
+      this.layout = insert
+        ? [...this.layout.slice(0, index), this.nextRowId++, ...this.layout.slice(index)]
+        : this.layout.filter((_, row) => row !== index);
+    }
   }
 
   /**

@@ -4,6 +4,7 @@ import { BoardHistory } from '../model/BoardHistory';
 import { backgroundColorOf } from '../model/boardColors';
 import { compareDocuments } from '../storage/documentOrder';
 import { errorMessage } from '../util/errors';
+import { KnitProgressStore, type KnitProgressStorage } from './knitProgressStore';
 import { boardFromDocument, listBlocks, listDocuments, recordBackup, saveDocument, setSetting, type ChartDocument } from '../storage/database';
 
 export const AUTOSAVE_DELAY_MS = 400;
@@ -44,12 +45,16 @@ export interface EditorSessionOptions {
   onSaveError: (error: unknown, trigger: SaveTrigger) => void;
   onSaveSuccess?: () => void;
   onSaveConflict?: (document: ChartDocument) => void;
+  /** 編み進めモードで編んでいる段の保存先。省くと読み書きせず、メモリ上だけで持つ。 */
+  knitProgressStorage?: KnitProgressStorage;
 }
 
 export interface EditorSession {
   documents: ChartDocument[];
   activeDocument: ChartDocument | undefined;
   board: Board | undefined;
+  /** 開いている編み図の、編み進めモードで編んでいる段。`board`と同時に替わる。 */
+  knitProgress: KnitProgressStore | undefined;
   /** 開いている編み図の地の色（`#rrggbb`）。 */
   backgroundColor: string;
   blocks: PatternBlock[];
@@ -119,6 +124,7 @@ export function useEditorSession(options: EditorSessionOptions): EditorSession {
   const [documents, setDocuments] = useState<ChartDocument[]>([]);
   const [activeDocument, setActiveDocument] = useState<ChartDocument>();
   const [board, setBoard] = useState<Board>();
+  const [knitProgress, setKnitProgress] = useState<KnitProgressStore>();
   const [backgroundColor, setBackgroundColorState] = useState(() => backgroundColorOf({}));
   const [blocks, setBlocks] = useState<PatternBlock[]>([]);
   const [revision, setRevision] = useState(0);
@@ -130,6 +136,7 @@ export function useEditorSession(options: EditorSessionOptions): EditorSession {
   // 保存はイベントハンドラからも呼ばれる。再描画を待たずに最新値を読むためrefでも持つ。
   const activeDocumentRef = useRef<ChartDocument | undefined>(undefined);
   const boardRef = useRef<Board | undefined>(undefined);
+  const knitProgressRef = useRef<KnitProgressStore | undefined>(undefined);
   // 地の色は編み図の記録ではなくここを正とする。書き込み中に色を変えても、書き込み前の記録で
   // 上書きされて古い色へ戻らないようにするため。保存するときに記録へ入れる。
   const backgroundRef = useRef(backgroundColor);
@@ -158,12 +165,27 @@ export function useEditorSession(options: EditorSessionOptions): EditorSession {
     syncHistory();
   }, [syncHistory]);
 
-  const writeDocument = useCallback(async (document: ChartDocument, target: Board, trigger: SaveTrigger): Promise<SaveOutcome> => {
-    const documentId = document.id;
+  /** 盤面と一緒に、編んでいた段の読み込みも始める。盤面の表示は読み込みを待たない。 */
+  const openKnitProgress = useCallback((documentId: string, target: Board) => {
+    knitProgressRef.current = new KnitProgressStore(target, documentId, optionsRef.current.knitProgressStorage);
+    void knitProgressRef.current.load();
+    setKnitProgress(knitProgressRef.current);
+  }, []);
+
+  const writeDocument = useCallback(async (opened: ChartDocument, target: Board, trigger: SaveTrigger): Promise<SaveOutcome> => {
+    const documentId = opened.id;
+    const knit = knitProgressRef.current?.board === target ? knitProgressRef.current : undefined;
+    let document = opened;
+    if (knit && !knit.progress.loaded) {
+      // 段番号を読む前に段を増減した盤面だけを保存すると、段番号が古い並びのまま残る。
+      await knit.load();
+      if (activeDocumentRef.current?.id === documentId) document = activeDocumentRef.current;
+    }
     const generation = editGenerationRef.current;
     let saved: ChartDocument;
+    let knitRows: ReturnType<KnitProgressStore['rowsToSave']>;
     try {
-      saved = await saveDocument({ ...document, backgroundColor: backgroundRef.current }, target);
+      saved = await saveDocument({ ...document, backgroundColor: backgroundRef.current }, target, () => (knitRows = knit?.rowsToSave()));
     } catch (error) {
       setSaveFailed(true);
       const reported = reportedFailureGenerationRef.current === generation;
@@ -172,6 +194,11 @@ export function useEditorSession(options: EditorSessionOptions): EditorSession {
       return 'failed';
     }
     setSaveFailed(false);
+    if (knit) {
+      // 別の編み図として保存したときは、続きを編む側の記録にする。
+      knit.documentId = saved.id;
+      if (knitRows) knit.markSaved(knitRows);
+    }
     optionsRef.current.onSaveSuccess?.();
     if (saved.id !== documentId) optionsRef.current.onSaveConflict?.(saved);
     if (saved.id === documentId && exportedGenerationRef.current === `${documentId}:${generation}`) {
@@ -213,6 +240,7 @@ export function useEditorSession(options: EditorSessionOptions): EditorSession {
       boardRef.current = boardFromDocument(document);
       backgroundRef.current = backgroundColorOf(document);
       resetHistory(boardRef.current);
+      openKnitProgress(document.id, boardRef.current);
       setDocuments(initialized.documents);
       setActiveDocument(document);
       setBoard(boardRef.current);
@@ -222,7 +250,7 @@ export function useEditorSession(options: EditorSessionOptions): EditorSession {
     })().catch((error) => {
       optionsRef.current.onInitializationError(errorMessage(error), error);
     });
-  }, [resetHistory]);
+  }, [resetHistory, openKnitProgress]);
 
   useEffect(() => {
     if (!dirty || !activeDocument || !board) return;
@@ -248,6 +276,7 @@ export function useEditorSession(options: EditorSessionOptions): EditorSession {
   }, []);
 
   const changed = useCallback(() => {
+    if (boardRef.current) knitProgressRef.current?.progress.follow(boardRef.current.rowLayout);
     editGenerationRef.current += 1;
     dirtyRef.current = true;
     setRevision((value) => value + 1);
@@ -305,6 +334,7 @@ export function useEditorSession(options: EditorSessionOptions): EditorSession {
     boardRef.current = nextBoard;
     backgroundRef.current = backgroundColorOf(document);
     resetHistory(nextBoard);
+    openKnitProgress(document.id, nextBoard);
     dirtyRef.current = false;
     setActiveDocument(document);
     setBoard(nextBoard);
@@ -312,7 +342,7 @@ export function useEditorSession(options: EditorSessionOptions): EditorSession {
     setRevision((value) => value + 1);
     setDirty(false);
     return 'switched';
-  }, [saveNow, resetHistory]);
+  }, [saveNow, resetHistory, openKnitProgress]);
 
   const activeSnapshot = useCallback(() => {
     const document = activeDocumentRef.current;
@@ -371,7 +401,7 @@ export function useEditorSession(options: EditorSessionOptions): EditorSession {
   }, [backupGeneration]);
 
   return {
-    documents, activeDocument, board, backgroundColor, blocks, revision, dirty, saveFailed,
+    documents, activeDocument, board, knitProgress, backgroundColor, blocks, revision, dirty, saveFailed,
     backupGeneration, backupSnapshot, markBackupExported,
     changed, commitEdit, canUndo, canRedo, undo, redo, saveNow, switchDocument, refreshDocuments, refreshBlocks, applyActiveDocumentName,
     setBackgroundColor, activeSnapshot, updateDocument, removeDocument, updateBlock, removeBlock,

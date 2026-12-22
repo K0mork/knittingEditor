@@ -1,7 +1,13 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { clampKnitRow, parseKnitRowInput, useKnitRow, useKnitRowShortcuts, type KnitRow, type KnitRowOptions } from './useKnitRow';
+import { Board } from '../model/Board';
+import type { KnitRows } from '../model/knitProgress';
+import { KnitProgressStore } from '../state/knitProgressStore';
+import {
+  clampKnitRow, KNIT_ROW_SAVE_ERROR_MESSAGE, parseKnitRowInput, useKnitRow, useKnitRowShortcuts,
+  type KnitRow, type KnitRowOptions,
+} from './useKnitRow';
 
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean | undefined; }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -13,8 +19,12 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-function renderKnitRow(initial: KnitRowOptions) {
-  let options = initial;
+/** 保存先の無い（メモリ上だけの）編み図。 */
+const chart = (rows: number, id = 'a') => new KnitProgressStore(new Board(rows, 2), id);
+
+function renderKnitRow(initial: Partial<KnitRowOptions> & { store: KnitProgressStore }) {
+  const notify = vi.fn();
+  let options: KnitRowOptions = { total: initial.store.board.rows, access: 'pro', active: true, notify, ...initial };
   let latest!: KnitRow;
   function Probe() {
     latest = useKnitRow(options);
@@ -28,7 +38,7 @@ function renderKnitRow(initial: KnitRowOptions) {
     act(() => { result = action(latest); });
     return result;
   };
-  return { knitRow: () => latest, update, run };
+  return { knitRow: () => latest, update, run, notify };
 }
 
 describe('clampKnitRow', () => {
@@ -59,7 +69,7 @@ describe('parseKnitRowInput', () => {
 
 describe('useKnitRow', () => {
   it('starts at the first row and stops at both ends', () => {
-    const ui = renderKnitRow({ documentId: 'a', total: 3 });
+    const ui = renderKnitRow({ store: chart(3) });
     expect(ui.knitRow().row).toBe(1);
     expect(ui.run((knitRow) => knitRow.previous())).toBe(false);
     expect(ui.knitRow().row).toBe(1);
@@ -73,13 +83,13 @@ describe('useKnitRow', () => {
   });
 
   it('counts every press made before the next render', () => {
-    const ui = renderKnitRow({ documentId: 'a', total: 10 });
+    const ui = renderKnitRow({ store: chart(10) });
     ui.run((knitRow) => { knitRow.next(); knitRow.next(); knitRow.next(); });
     expect(ui.knitRow().row).toBe(4);
   });
 
   it('jumps only to whole rows within the board', () => {
-    const ui = renderKnitRow({ documentId: 'a', total: 80 });
+    const ui = renderKnitRow({ store: chart(80) });
     for (const target of [0, 81, 2.5, Number.NaN, -1]) expect(ui.run((knitRow) => knitRow.goTo(target)), String(target)).toBe(false);
     expect(ui.knitRow().row).toBe(1);
     expect(ui.run((knitRow) => knitRow.goTo(80))).toBe(true);
@@ -87,35 +97,77 @@ describe('useKnitRow', () => {
     expect(ui.run((knitRow) => knitRow.goTo(80))).toBe(true);
   });
 
-  it('asks whether a row can be reached before moving there', () => {
-    const canReachRow = vi.fn((row: number) => row <= 2);
-    const ui = renderKnitRow({ documentId: 'a', total: 20, canReachRow });
-    expect(ui.run((knitRow) => knitRow.next())).toBe(true);
+  it('stays at the first row while no chart is open', () => {
+    const ui = renderKnitRow({ store: chart(80) });
+    ui.update({ store: undefined, total: 0 });
+    expect(ui.knitRow().row).toBe(1);
     expect(ui.run((knitRow) => knitRow.next())).toBe(false);
-    expect(ui.run((knitRow) => knitRow.goTo(12))).toBe(false);
-    expect(ui.knitRow().row).toBe(2);
-    expect(canReachRow.mock.calls.map(([row]) => row)).toEqual([2, 3, 12]);
   });
 
-  it('shows the last row when the board loses rows and keeps the stored row when they come back', () => {
-    const ui = renderKnitRow({ documentId: 'a', total: 20 });
-    ui.run((knitRow) => knitRow.goTo(15));
-    ui.update({ total: 10 });
+  it('keeps the trial inside the free rows and leaves the purchased row alone', async () => {
+    const write = vi.fn(async (_id: string, _rows: KnitRows) => undefined);
+    const store = new KnitProgressStore(new Board(150, 2), 'a', { read: async () => ({ pro: 80 }), write });
+    await store.load();
+    const ui = renderKnitRow({ store, access: 'trial' });
+    expect(ui.knitRow().row).toBe(1);
+    ui.run((knitRow) => knitRow.goTo(10));
+    expect(ui.run((knitRow) => knitRow.next())).toBe(false);
+    expect(ui.run((knitRow) => knitRow.goTo(11))).toBe(false);
     expect(ui.knitRow().row).toBe(10);
-    expect(ui.run((knitRow) => knitRow.next())).toBe(false);
-    ui.update({ total: 20 });
-    expect(ui.knitRow().row).toBe(15);
+    await act(async () => { await ui.knitRow().save(); });
+    expect(store.progress.rows()).toEqual({ pro: 80, trial: 10 });
+    expect(write.mock.calls.every(([, rows]) => rows.pro === undefined)).toBe(true);
+    // 購入が確認できたら購入済みの記録へ、失効したら試用の記録へ戻る。どちらの記録も書き換えない。
+    ui.update({ access: 'pro' });
+    expect(ui.knitRow().row).toBe(80);
+    ui.update({ access: 'trial' });
+    expect(ui.knitRow().row).toBe(10);
+    expect(store.progress.rows()).toEqual({ pro: 80, trial: 10 });
   });
 
-  it('starts again from the first row in another chart', () => {
-    const ui = renderKnitRow({ documentId: 'a', total: 20 });
+  it('continues from the tried row after the first purchase', async () => {
+    const write = vi.fn(async (_id: string, _rows: KnitRows) => undefined);
+    const store = new KnitProgressStore(new Board(150, 2), 'a', { read: async () => ({}), write });
+    await store.load();
+    const ui = renderKnitRow({ store, access: 'trial' });
     ui.run((knitRow) => knitRow.goTo(7));
-    ui.update({ documentId: 'b' });
-    expect(ui.knitRow().row).toBe(1);
-    ui.run((knitRow) => knitRow.next());
-    expect(ui.knitRow().row).toBe(2);
-    ui.update({ documentId: 'a' });
-    expect(ui.knitRow().row).toBe(1);
+    await act(async () => { await ui.knitRow().save(); });
+    ui.update({ access: 'pro' });
+    expect(ui.knitRow().row).toBe(7);
+    ui.run((knitRow) => knitRow.goTo(11));
+    await act(async () => { await ui.knitRow().save(); });
+    expect(store.progress.rows()).toEqual({ pro: 11, trial: 7 });
+    expect(write).toHaveBeenLastCalledWith('a', { pro: 11 });
+  });
+
+  it('reports a failed save once until a save succeeds', async () => {
+    const write = vi.fn(async (_id: string, _rows: KnitRows) => undefined);
+    const store = new KnitProgressStore(new Board(20, 2), 'a', { read: async () => ({}), write });
+    await store.load();
+    const ui = renderKnitRow({ store });
+    await act(async () => { await ui.knitRow().save(); });
+    write.mockRejectedValue(new Error('quota'));
+    for (let press = 0; press < 2; press++) await act(async () => { ui.knitRow().next(); expect(await ui.knitRow().save()).toBe(false); });
+    expect(ui.knitRow().row).toBe(3);
+    expect(ui.notify.mock.calls).toEqual([[KNIT_ROW_SAVE_ERROR_MESSAGE]]);
+    write.mockResolvedValue(undefined);
+    await act(async () => { expect(await ui.knitRow().save()).toBe(true); });
+    expect(write).toHaveBeenLastCalledWith('a', { pro: 3 });
+    write.mockRejectedValue(new Error('quota'));
+    await act(async () => { ui.knitRow().next(); await ui.knitRow().save(); });
+    expect(ui.notify).toHaveBeenCalledTimes(2);
+  });
+
+  it('creates no record until knitting starts', async () => {
+    const write = vi.fn(async (_id: string, _rows: KnitRows) => undefined);
+    const store = new KnitProgressStore(new Board(20, 2), 'a', { read: async () => ({}), write });
+    await store.load();
+    const ui = renderKnitRow({ store, active: false });
+    expect(await ui.knitRow().save()).toBe(true);
+    expect(write).not.toHaveBeenCalled();
+    ui.update({ active: true });
+    await act(async () => { await ui.knitRow().save(); });
+    expect(write.mock.calls).toEqual([['a', { pro: 1 }]]);
   });
 });
 
