@@ -58,6 +58,28 @@ final class ProStoreTests: XCTestCase {
         XCTFail("時間内に終わらない: \(what)", file: file, line: line)
     }
 
+    /// 応答が返らないときに、テスト全体の時間切れまで待たず、止まった操作を示して失敗する。CIでは一度、
+    /// 応答が返らずに5分の上限まで止まった。
+    private func finish(
+        _ what: String, file: StaticString = #filePath, line: UInt = #line, _ operation: @escaping @MainActor () async throws -> Void
+    ) async throws {
+        var result: Result<Void, Error>?
+        Task {
+            do {
+                try await operation()
+                result = .success(())
+            } catch {
+                result = .failure(error)
+            }
+        }
+        try await waitUntil(what, file: file, line: line) { result != nil }
+        try XCTUnwrap(result, file: file, line: line).get()
+    }
+
+    private func simulate<API: FailableStoreKitAPI>(_ error: API.Failure?, forAPI api: API) async throws {
+        try await finish("失敗の設定") { [session] in try await session?.setSimulatedError(error, forAPI: api) }
+    }
+
     /// 起動する前に購入しておく。購入の直後は、アプリからまだ見えないことがある。
     @discardableResult
     private func buyBeforeLaunch() async throws -> Transaction {
@@ -77,7 +99,7 @@ final class ProStoreTests: XCTestCase {
 
     func testPurchaseUnlocksAndFinishesTheTransaction() async throws {
         let (store, recorder) = try await startedStore()
-        await store.purchase()
+        try await finish("購入") { await store.purchase() }
         XCTAssertEqual(store.status.pro, true)
         XCTAssertEqual(store.status.state, .ready)
         XCTAssertNotNil(store.status.displayPrice)
@@ -87,35 +109,35 @@ final class ProStoreTests: XCTestCase {
         // 次の起動では、保存した真偽値ではなく端末内の取引から判定する。
         _ = try await startedStore(pro: true)
         let count = session.allTransactions().count
-        await store.purchase()
+        try await finish("購入") { await store.purchase() }
         XCTAssertEqual(session.allTransactions().count, count, "購入済みなら、もう一度購入しない")
     }
 
     func testPriceComesFromTheStoreAndItsFailureKeepsTheEntitlement() async throws {
         try await buyBeforeLaunch()
         let (store, _) = try await startedStore(pro: true)
-        try await session.setSimulatedError(.generic(.networkError(URLError(.notConnectedToInternet))), forAPI: .loadProducts)
-        await store.loadPrice()
+        try await simulate(.generic(.networkError(URLError(.notConnectedToInternet))), forAPI: .loadProducts)
+        try await finish("価格の取得") { await store.loadPrice() }
         XCTAssertEqual(store.status, ProStoreStatus(pro: true, displayPrice: nil, state: .failed, failure: .productUnavailable))
 
-        try await session.setSimulatedError(nil, forAPI: .loadProducts)
-        await store.loadPrice()
+        try await simulate(nil, forAPI: .loadProducts)
+        try await finish("価格の取得") { await store.loadPrice() }
         let product = try await Product.products(for: [ProStore.productID]).first
         XCTAssertEqual(store.status, ProStoreStatus(pro: true, displayPrice: try XCTUnwrap(product).displayPrice, state: .ready))
     }
 
     func testPurchaseWithoutTheProductDoesNotUnlock() async throws {
         let (store, _) = try await startedStore()
-        try await session.setSimulatedError(.generic(.networkError(URLError(.notConnectedToInternet))), forAPI: .loadProducts)
-        await store.purchase()
+        try await simulate(.generic(.networkError(URLError(.notConnectedToInternet))), forAPI: .loadProducts)
+        try await finish("購入") { await store.purchase() }
         XCTAssertEqual(store.status, ProStoreStatus(pro: false, displayPrice: nil, state: .failed, failure: .productUnavailable))
         XCTAssertTrue(session.allTransactions().isEmpty)
     }
 
     func testCancelledPurchaseShowsNothing() async throws {
         let (store, _) = try await startedStore()
-        try await session.setSimulatedError(.generic(.userCancelled), forAPI: .purchase)
-        await store.purchase()
+        try await simulate(.generic(.userCancelled), forAPI: .purchase)
+        try await finish("購入") { await store.purchase() }
         XCTAssertEqual(store.status.pro, false)
         XCTAssertEqual(store.status.state, .ready)
         XCTAssertNil(store.status.failure)
@@ -123,12 +145,12 @@ final class ProStoreTests: XCTestCase {
 
     func testFailedPurchaseCanBeRetried() async throws {
         let (store, _) = try await startedStore()
-        try await session.setSimulatedError(.purchase(.productUnavailable), forAPI: .purchase)
-        await store.purchase()
+        try await simulate(.purchase(.productUnavailable), forAPI: .purchase)
+        try await finish("購入") { await store.purchase() }
         XCTAssertEqual(store.status.pro, false)
         XCTAssertEqual(store.status.failure, .purchaseFailed)
-        try await session.setSimulatedError(nil, forAPI: .purchase)
-        await store.purchase()
+        try await simulate(nil, forAPI: .purchase)
+        try await finish("購入") { await store.purchase() }
         XCTAssertEqual(store.status.pro, true)
         XCTAssertEqual(store.status.state, .ready)
     }
@@ -136,7 +158,7 @@ final class ProStoreTests: XCTestCase {
     func testPendingPurchaseUnlocksOnlyAfterApproval() async throws {
         session.askToBuyEnabled = true
         let (store, recorder) = try await startedStore()
-        await store.purchase()
+        try await finish("購入") { await store.purchase() }
         XCTAssertEqual(store.status.pro, false)
         XCTAssertEqual(store.status.state, .pending)
         let pending = try XCTUnwrap(session.allTransactions().first { $0.pendingAskToBuyConfirmation })
@@ -150,10 +172,10 @@ final class ProStoreTests: XCTestCase {
     func testRestoreDuringAPendingPurchaseKeepsWaiting() async throws {
         session.askToBuyEnabled = true
         let (store, _) = try await startedStore()
-        await store.purchase()
-        // StoreKitTestは、承認待ちの取引を復元の後に有効な取引として返す（iOS 27.2）。ここでは見つからなかった場合を確かめる。
-        store.checkEntitlement = { false }
-        await store.restore()
+        try await finish("購入") { await store.purchase() }
+        // StoreKitTestは、App Storeと同期すると、承認待ちの取引を有効な取引として返す（iOS 27.2）。ここでは同期させない。
+        try await simulate(.generic(.userCancelled), forAPI: .appStoreSync)
+        try await finish("復元") { await store.restore() }
         XCTAssertEqual(store.status.pro, false)
         XCTAssertEqual(store.status.state, .pending)
     }
@@ -182,31 +204,93 @@ final class ProStoreTests: XCTestCase {
 
     func testRestoreFindsThePurchase() async throws {
         let (store, recorder) = try await startedStore()
-        await store.restore()
+        try await finish("復元") { await store.restore() }
         XCTAssertEqual(store.status, ProStoreStatus(pro: false, displayPrice: nil, state: .ready), "購入が無ければ、未購入のまま終わる")
         XCTAssertTrue(recorder.statuses.contains { $0.state == .restoring })
 
         // 起動時の確認では見つからなかった購入を、復元で見つける。
-        store.checkEntitlement = { true }
-        await store.restore()
+        store.checkEntitlement = { .active }
+        try await finish("復元") { await store.restore() }
         XCTAssertEqual(store.status, ProStoreStatus(pro: true, displayPrice: nil, state: .ready))
     }
 
-    func testFailedRestoreKeepsTheEntitlement() async throws {
+    func testFailedRestoreIsReportedOnlyWithoutAPurchase() async throws {
+        let (store, _) = try await startedStore()
+        let offline = StoreKitError.networkError(URLError(.notConnectedToInternet))
+        try await simulate(.generic(offline), forAPI: .appStoreSync)
+        try await finish("復元") { await store.restore() }
+        XCTAssertEqual(store.status, ProStoreStatus(pro: false, displayPrice: nil, state: .failed, failure: .restoreFailed))
+        try await simulate(.generic(.userCancelled), forAPI: .appStoreSync)
+        try await finish("復元") { await store.restore() }
+        XCTAssertEqual(store.status, ProStoreStatus(pro: false, displayPrice: nil, state: .ready), "サインインの取りやめは失敗として扱わない")
+
+        // 同期できなくても、端末内で見つかれば使える。
+        try await simulate(.generic(offline), forAPI: .appStoreSync)
+        store.checkEntitlement = { .active }
+        try await finish("復元") { await store.restore() }
+        XCTAssertEqual(store.status, ProStoreStatus(pro: true, displayPrice: nil, state: .ready))
+    }
+
+    /// StoreKitが一時的に取引を返せなくても、確認済みのProを取り消さない。失効を確かめられたときだけ外す。
+    func testOnlyAConfirmedRevocationTakesProAway() async throws {
         try await buyBeforeLaunch()
         let (store, _) = try await startedStore(pro: true)
-        try await session.setSimulatedError(.generic(.networkError(URLError(.notConnectedToInternet))), forAPI: .appStoreSync)
-        await store.restore()
-        XCTAssertEqual(store.status, ProStoreStatus(pro: true, displayPrice: nil, state: .failed, failure: .restoreFailed))
-        try await session.setSimulatedError(.generic(.userCancelled), forAPI: .appStoreSync)
-        await store.restore()
-        XCTAssertEqual(store.status, ProStoreStatus(pro: true, displayPrice: nil, state: .ready), "サインインの取りやめは失敗として扱わない")
+        store.checkEntitlement = { .notFound }
+        await store.refreshEntitlement()
+        try await finish("復元") { await store.restore() }
+        XCTAssertEqual(store.status, ProStoreStatus(pro: true, displayPrice: nil, state: .ready))
+        store.checkEntitlement = { .revoked }
+        await store.refreshEntitlement()
+        XCTAssertEqual(store.status.pro, false)
+    }
+
+    /// 端末の暦によって`currentEntitlements`が空になるiOSの不具合がある。
+    func testEntitlementIsFoundWhenCurrentEntitlementsIsEmpty() async throws {
+        let missing = await ProStore.entitlementOnDevice(current: { [] })
+        XCTAssertEqual(missing, .notFound)
+        let transaction = try await buyBeforeLaunch()
+        let found = await ProStore.entitlementOnDevice(current: { [] })
+        XCTAssertEqual(found, .active)
+        try session.refundTransaction(identifier: UInt(transaction.id))
+        try await waitUntil("返金を失効として見分ける") { await ProStore.entitlementOnDevice() == .revoked }
+    }
+
+    /// 起動時に見つからなかった購入を、前面に戻ったときに確かめ直す。使えている間は確かめ直さない。
+    func testReturningToTheAppChecksAgainUntilEntitled() async throws {
+        let model = WebViewModel()
+        var checks = 0
+        var found = ProStore.Entitlement.notFound
+        model.proStore.checkEntitlement = { checks += 1; return found }
+        await model.proStore.recheckUnlessEntitled()
+        XCTAssertEqual(checks, 0, "始める前には確かめない")
+        model.proStore.start()
+        try await waitUntil("利用権限の確認が終わる") { model.proStore.status.pro == false }
+        XCTAssertEqual(checks, 1)
+
+        found = .active
+        model.scenePhaseDidChange(isActive: false)
+        model.scenePhaseDidChange(isActive: true)
+        try await waitUntil("購入を見つける") { model.proStore.status.pro == true }
+        XCTAssertEqual(checks, 2)
+        model.scenePhaseDidChange(isActive: true)
+        await model.proStore.recheckUnlessEntitled()
+        XCTAssertEqual(checks, 2)
+    }
+
+    /// 購入済みなのに見つけられていなかった人へ、もう一度支払わせない。
+    func testPurchaseChecksAgainBeforePaying() async throws {
+        let (store, recorder) = try await startedStore()
+        store.checkEntitlement = { .active }
+        try await finish("購入") { await store.purchase() }
+        XCTAssertEqual(store.status, ProStoreStatus(pro: true, displayPrice: nil, state: .ready))
+        XCTAssertTrue(session.allTransactions().isEmpty)
+        XCTAssertEqual(recorder.unlockCount, 1)
     }
 
     func testUnverifiedTransactionDoesNotUnlock() async throws {
         let (store, _) = try await startedStore()
-        try await session.setSimulatedError(.verification(.invalidSignature), forAPI: .verification)
-        await store.purchase()
+        try await simulate(.verification(.invalidSignature), forAPI: .verification)
+        try await finish("購入") { await store.purchase() }
         XCTAssertEqual(store.status.pro, false)
         XCTAssertEqual(store.status.failure, .unverified)
         _ = try await startedStore(pro: false)
@@ -221,16 +305,17 @@ final class ProStoreTests: XCTestCase {
         _ = try await startedStore(pro: false)
     }
 
-    /// 確認に時間がかかっている間に購入が終わったら、古い確認の結果（未購入）で打ち消さない。
+    /// 確認に時間がかかっている間に購入が終わったら、古い確認の結果で打ち消さない。
     func testSlowCheckDoesNotUndoAPurchase() async throws {
         let store = ProStore()
-        var finishCheck: CheckedContinuation<Bool, Never>?
+        var finishCheck: CheckedContinuation<ProStore.Entitlement, Never>?
         store.checkEntitlement = { await withCheckedContinuation { finishCheck = $0 } }
         store.start()
         try await waitUntil("確認が始まる") { finishCheck != nil }
-        await store.purchase()
+        store.checkEntitlement = { .notFound }
+        try await finish("購入") { await store.purchase() }
         XCTAssertEqual(store.status.pro, true)
-        finishCheck?.resume(returning: false)
+        finishCheck?.resume(returning: .revoked)
         try await Task.sleep(nanoseconds: 200_000_000)
         XCTAssertEqual(store.status.pro, true)
     }
@@ -248,9 +333,9 @@ final class ProStoreTests: XCTestCase {
 
             if purchasing {
                 store.fetchProduct = fetch
-                await store.purchase()
+                try await finish("購入") { await store.purchase() }
             } else {
-                await store.restore()
+                try await finish("復元") { await store.restore() }
                 XCTAssertTrue(recorder.statuses.contains { $0.state == .restoring })
             }
             let settled = store.status
@@ -314,7 +399,7 @@ final class ProStoreTests: XCTestCase {
             "window.dispatchEvent(new CustomEvent('knittingEditorNativeStoreChanged',"
                 + "{detail:{\"displayPrice\":null,\"pro\":false,\"state\":\"ready\"}}));",
         ])
-        await model.proStore.purchase()
+        try await finish("購入") { await model.proStore.purchase() }
         let purchased = try XCTUnwrap(model.proStore.status.script)
         XCTAssertEqual(scripts.last, purchased, "変わったら送る")
 

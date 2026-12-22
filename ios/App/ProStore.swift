@@ -58,11 +58,18 @@ final class ProStore {
         case failed(ProStoreStatus.Failure)
     }
 
+    /// 端末内の取引から分かった利用権限。
+    enum Entitlement {
+        case active, revoked
+        /// Proの取引が無い。買っていないとは限らず、StoreKitが一時的に取引を返せないこともある。
+        case notFound
+    }
+
     private(set) var status = ProStoreStatus()
     /// `status`が変わったときに呼ぶ。
     var statusDidChange: (ProStoreStatus) -> Void = { _ in }
     /// テストでは差し替えて、確認や取得が終わる順番を入れ替える。
-    var checkEntitlement: () async -> Bool = ProStore.hasVerifiedEntitlement
+    var checkEntitlement: () async -> Entitlement = { await ProStore.entitlementOnDevice() }
     var fetchProduct: () async -> Product? = ProStore.proProduct
 
     private var entitled: Bool? { didSet { publish() } }
@@ -88,6 +95,13 @@ final class ProStore {
         Task { await refreshEntitlement() }
     }
 
+    /// 未購入と判定した後に、もう一度確かめる。起動時に取引を読めなかったときや、別の端末での購入が後から届いたときに、
+    /// 起動し直さなくても使えるようにする。
+    func recheckUnlessEntitled() async {
+        guard isStarted, entitled != true else { return }
+        await refreshEntitlement()
+    }
+
     /// 価格をまだ取得していなければ取得する。通信が要るので、起動時ではなくWeb側が必要としたときに呼ぶ。
     func loadPrice() async {
         guard product == nil, !isBusy, activity != .loadingProduct else { return }
@@ -100,26 +114,26 @@ final class ProStore {
     func purchase() async {
         guard entitled != true, !isBusy else { return }
         activity = .purchasing
-        guard let product = await loadProduct() else {
-            activity = .failed(.productUnavailable)
-            return
-        }
+        // 購入済みなのに見つけられていなかった人へ、支払いの画面を出さない。
+        await refreshEntitlement()
+        let outcome = entitled == true ? Activity.idle : await pay()
+        // 支払いの途中で、承認や別の端末での購入が届いていることがある。
+        activity = entitled == true ? .idle : outcome
+    }
+
+    private func pay() async -> Activity {
+        guard let product = await loadProduct() else { return .failed(.productUnavailable) }
         do {
             switch try await confirmPurchase(of: product) {
-            case let .success(result):
-                activity = await apply(result) ? .idle : .failed(.unverified)
-            case .pending:
-                // 待っている間に承認が届いていれば、もう終わっている。
-                activity = entitled == true ? .idle : .pending
-            case .userCancelled:
-                activity = .idle
-            @unknown default:
-                activity = .idle
+            case let .success(result): return await apply(result) ? .idle : .failed(.unverified)
+            case .pending: return .pending
+            case .userCancelled: return .idle
+            @unknown default: return .idle
             }
         } catch StoreKitError.userCancelled {
-            activity = .idle
+            return .idle
         } catch {
-            activity = .failed(.purchaseFailed)
+            return .failed(.purchaseFailed)
         }
     }
 
@@ -128,20 +142,17 @@ final class ProStore {
         guard !isBusy else { return }
         let wasPending = activity == .pending
         activity = .restoring
-        var failure: ProStoreStatus.Failure?
+        var outcome = wasPending ? Activity.pending : .idle
         do {
             try await AppStore.sync()
-            await refreshEntitlement()
         } catch StoreKitError.userCancelled {
             // App Storeへのサインインを取りやめた。
         } catch {
-            failure = .restoreFailed
+            outcome = .failed(.restoreFailed)
         }
-        if let failure {
-            activity = .failed(failure)
-        } else {
-            activity = wasPending && entitled != true ? .pending : .idle
-        }
+        // App Storeと同期できなくても、端末内の取引は読めることがある。
+        await refreshEntitlement()
+        activity = entitled == true ? .idle : outcome
     }
 
     func refreshEntitlement() async {
@@ -149,7 +160,18 @@ final class ProStore {
         let revision = entitlementRevision
         let found = await checkEntitlement()
         guard revision == entitlementRevision else { return }
-        entitled = found
+        switch found {
+        case .active: entitled = true
+        case .revoked: entitled = false
+        // 確認済みの利用権限は、失効を確かめられたときだけ外す。
+        case .notFound: if entitled == nil { entitled = false }
+        }
+        clearNoticeIfEntitled()
+    }
+
+    /// 使えるようになったら、承認待ちや前の失敗を伝え続けない。
+    private func clearNoticeIfEntitled() {
+        if entitled == true, !isBusy { activity = .idle }
     }
 
     /// 検証済みのProの取引を反映し、反映した後に完了させる。対象でない取引は、反映も完了もしない。
@@ -160,10 +182,10 @@ final class ProStore {
             entitlementRevision += 1
             entitled = true
         } else {
-            // 返金された取引のほかに、ファミリー共有などの有効な取引が残っていることがある。
+            // 返金された取引のほかに、買い直した取引やファミリー共有の有効な取引が残っていることがある。
             await refreshEntitlement()
         }
-        if entitled == true, !isBusy { activity = .idle }
+        clearNoticeIfEntitled()
         await transaction.finish()
         return true
     }
@@ -209,10 +231,28 @@ final class ProStore {
     }
 
     /// 端末内の検証済みの取引だけを見るので、オフラインでも判定できる。
-    nonisolated private static func hasVerifiedEntitlement() async -> Bool {
-        for await result in Transaction.currentEntitlements {
-            if case let .verified(transaction) = result, isPro(transaction), transaction.revocationDate == nil { return true }
+    ///
+    /// 有効な購入があっても`currentEntitlements`が空になるiOSの不具合がある（端末の暦が西暦以外のとき。iOS 26.5で修正）。
+    /// 見つからなければ、すべての取引からも探す。`current`はテストで差し替える。
+    nonisolated static func entitlementOnDevice(
+        current: () async -> [VerificationResult<Transaction>] = { await collect(Transaction.currentEntitlements) }
+    ) async -> Entitlement {
+        if entitlement(in: await current()) == .active { return .active }
+        return entitlement(in: await collect(Transaction.all))
+    }
+
+    nonisolated static func entitlement(in results: [VerificationResult<Transaction>]) -> Entitlement {
+        var found = Entitlement.notFound
+        for case let .verified(transaction) in results where isPro(transaction) {
+            if transaction.revocationDate == nil { return .active }
+            found = .revoked
         }
-        return false
+        return found
+    }
+
+    nonisolated private static func collect(_ transactions: Transaction.Transactions) async -> [VerificationResult<Transaction>] {
+        var results: [VerificationResult<Transaction>] = []
+        for await result in transactions { results.append(result) }
+        return results
     }
 }

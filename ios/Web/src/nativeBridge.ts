@@ -192,7 +192,7 @@ const NATIVE_STORE_FAILURES = ['productUnavailable', 'purchaseFailed', 'unverifi
 
 /** Proの購入状態。`App/ProStore.swift`の`ProStoreStatus`と対応する。 */
 export interface NativeStoreStatus {
-  /** Proを使えるか。確認が終わるまでは`null`で、未購入と決めつけない。`state`が`failed`でも確認済みの値を持つ。 */
+  /** Proを使えるか。確認が終わるまでは`null`。`state`ではなくこの値だけで決める。`false`は、購入済みでも読めていないことがある。 */
   pro: boolean | null;
   /** App Storeが返した価格の表記。取得する前と、取得できなかったときは`null`。 */
   displayPrice: string | null;
@@ -201,7 +201,7 @@ export interface NativeStoreStatus {
   failure?: typeof NATIVE_STORE_FAILURES[number];
 }
 
-/** Proの購入状態を送り直してもらう。価格をまだ取得していなければ、取得も始まる。 */
+/** Proの購入状態を送り直してもらう。未購入なら確かめ直し、価格をまだ取得していなければ取得も始まる。 */
 export function requestNativeStoreStatus(): boolean {
   return post({ version: 1, type: 'storeStatus' });
 }

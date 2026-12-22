@@ -202,6 +202,7 @@ final class WebViewModel {
     func scenePhaseDidChange(isActive: Bool) {
         isSceneActive = isActive
         updateIdleTimer()
+        if isActive { Task { await proStore.recheckUnlessEntitled() } }
     }
 
     private func updateIdleTimer() {

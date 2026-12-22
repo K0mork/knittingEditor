@@ -27,7 +27,7 @@ Swift側は`webReady`を受けると、準備中の表示（「編み図を準�
 
 編み進めモードの全画面（#511）に入ったときは`{"version":1,"type":"knitFullScreen","active":true,"orientation":"landscape"}`、終えたときは`active`を`false`にして送る。`orientation`は`portrait`か`landscape`で、向きを固定できる画面（iPhone。開いたiPhone Duoの内側の画面を除く）だけが付ける。Swiftは全画面の間だけ、ステータスバーとホームインジケータを隠し、WebViewを画面の上端まで広げ、`orientation`があればその向きに固定する。`orientation`が無ければ端末の向きに従う。`knitMode`が抜けたとき（Webからの通知を待たずに抜けたものとして扱う場合を含む）は、全画面も終える。`active`が真偽値でないメッセージと、知らない`orientation`のメッセージは拒否する。
 
-Pro（#542）は`storeStatus`（購入状態を送り直し、価格をまだ取得していなければ取得する）、`storePurchasePro`（購入を始める）、`storeRestore`（購入を復元する）を、`{"version":1,"type":"storeStatus"}`の形で送る。商品はSwift側で決め、Webからは指定できない。`storeRestore`は、利用者が「購入を復元」を押したときだけ送る。結果は「Proの購入状態（Swift → Web）」の節を参照。
+Pro（#542）は`storeStatus`（購入状態を送り直し、未購入なら確かめ直し、価格をまだ取得していなければ取得する）、`storePurchasePro`（購入を始める）、`storeRestore`（購入を復元する）を、`{"version":1,"type":"storeStatus"}`の形で送る。商品はSwift側で決め、Webからは指定できない。`storeRestore`は、利用者が「購入を復元」を押したときだけ送る。結果は「Proの購入状態（Swift → Web）」の節を参照。
 
 Swiftはファイル種別、ファイル名、Base64、128 MiBの上限を検証し、失敗時は`knittingEditorNativeError`イベントを発生させる。出力は一時ファイルを介して「ファイルに保存」または共有シートへ渡す。
 
@@ -173,7 +173,7 @@ window.dispatchEvent(new CustomEvent('knittingEditorNativeStoreChanged', {
 
 | 項目 | 値 |
 |---|---|
-| `pro` | Proを使えるか。利用権限の確認が終わるまでは`null`。`state`が`failed`でも、確認済みの値を保つ |
+| `pro` | Proを使えるか。利用権限の確認が終わるまでは`null`。`state`が何であっても、使えるかはこの値だけで決める。`false`は「購入が見つからない」ことを表し、購入済みでも読めていないことがある |
 | `displayPrice` | App Storeが返した価格の表記。取得する前と、取得できなかったときは`null` |
 | `state` | `loading`（利用権限の確認中、または価格の取得中）・`ready`・`purchasing`・`restoring`・`pending`（承認待ちなど）・`failed` |
 | `failure` | `failed`のときだけ付ける理由。`productUnavailable`（商品を取得できない）・`purchaseFailed`・`unverified`（取引の署名を検証できない）・`restoreFailed`。利用者に見せる文面はWeb側が選ぶ |
