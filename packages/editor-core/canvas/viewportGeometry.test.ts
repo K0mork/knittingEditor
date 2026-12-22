@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 import {
   LABEL_SIZE,
   clampViewport,
+  fillBoard,
   initialViewport,
   pinchGestureStart,
   pinchViewport,
   resizeViewport,
+  isRowVisible,
   revealRow,
   zoomViewportAt,
 } from './viewportGeometry';
@@ -138,6 +140,14 @@ describe('resizeViewport', () => {
     expect(resizeViewport(view, withBar, narrow, board)).toBe(view);
     expect(resizeViewport(view, narrow, { ...narrow, width: 300 }, board)).toBe(view);
   });
+  it('anchors the bottom-right in knit mode even when only the canvas size changes', () => {
+    // 横向きで右の操作列が消えて盤面が広がり、戻ると狭くなる。
+    const full = { ...wide, width: wide.width + 101, height: wide.height + 69 };
+    const start = resizeViewport(view, narrow, wide, board);
+    const entered = resizeViewport(start, wide, full, board, undefined, true);
+    expect(entered).toEqual({ x: start.x + 101, y: start.y + 69, cell: 30 });
+    expect(resizeViewport(entered, full, wide, board, undefined, true)).toEqual(start);
+  });
   it('still applies the existing clamp after a resize reaches the movement limit', () => {
     const next = resizeViewport({ x: 100, y: 100, cell: 30 }, narrow, wide, board);
     expect(clampViewport(next, board, wide)).toEqual({ x: 424, y: 223, cell: 30 });
@@ -228,8 +238,32 @@ describe('revealRow', () => {
     expect(revealRow(view, 22, board, canvas)).toBe(view);
   });
 
+  it('keeps the board edge at the edge of the visible area instead of leaving empty space beyond it', () => {
+    const view = { x: -30, y: -200, cell: 20 };
+    const bottom = (next: { y: number; cell: number }) => next.y + board.rows * next.cell;
+    for (const row of [99, 95, 94]) expect(bottom(revealRow(view, row, board, canvas)), String(row)).toBe(canvas.height - 8);
+    // 下端に余白を指定したときは、その分だけ上に置く。
+    expect(bottom(revealRow(view, 99, board, canvas, LABEL_SIZE, 40))).toBe(canvas.height - 40);
+    for (const row of [0, 3, 6]) expect(revealRow({ ...view, y: -900 }, row, board, canvas).y, String(row)).toBe(LABEL_SIZE + 8);
+    // 端まで余裕がある段は、これまでどおり中央に置く。
+    expect(rowCenter(revealRow(view, 90, board, canvas), 90)).toBe(centerY);
+  });
+
+  it('never moves a row past the center because of a large bottom margin', () => {
+    const view = { x: -30, y: -200, cell: 20 };
+    expect(rowCenter(revealRow(view, 99, board, canvas, LABEL_SIZE, 260), 99)).toBe(centerY);
+  });
+
+  it('keeps a board that fits entirely inside the visible area', () => {
+    const small = { rows: 10, cols: 5 };
+    // 10段×20px=200px。表示領域300pxに収まるので、はみ出している側だけを戻す。
+    expect(revealRow({ x: 60, y: 200, cell: 20 }, 9, small, canvas).y).toBe(canvas.height - 8 - 200);
+    expect(revealRow({ x: 60, y: LABEL_SIZE - 5, cell: 20 }, 0, small, canvas).y).toBe(LABEL_SIZE + 8);
+    expect(revealRow({ x: 60, y: LABEL_SIZE + 50, cell: 20 }, 0, small, canvas).y).toBe(LABEL_SIZE + 50);
+  });
+
   it('moves only vertically to center a row near the bottom or the top edge', () => {
-    for (const row of [23, 14, 5, 50]) {
+    for (const row of [23, 14, 7, 50]) {
       const view = { x: -30, y: -200, cell: 20 };
       const next = revealRow(view, row, board, canvas);
       expect(next.x, String(row)).toBe(-30);
@@ -248,11 +282,30 @@ describe('revealRow', () => {
     expect(rowCenter(revealRow(next, 40, board, small), 40)).toBe(LABEL_SIZE + 75);
   });
 
-  it('keeps the first and the last rows reachable at the center', () => {
+  it('leaves a first or last row alone after the user moved it to the center', () => {
     for (const row of [0, 99]) {
-      const next = revealRow({ x: 0, y: 5000, cell: 20 }, row, board, canvas);
-      expect(rowCenter(next, row), String(row)).toBe(centerY);
+      const centered = clampViewport({ x: 0, y: row === 0 ? 5000 : -5000, cell: 20 }, board, canvas);
+      expect(rowCenter(centered, row), String(row)).toBe(centerY);
+      expect(revealRow(centered, row, board, canvas), String(row)).toBe(centered);
     }
+  });
+
+  it('closes the space left beyond every board edge without touching the other positions', () => {
+    const { width, height } = canvas;
+    // 盤面は800×2000px。右と下に空いた余白、左と上に空いた余白をそれぞれ詰める。
+    expect(fillBoard({ x: width - 200 - 800, y: height - 176 - 2000, cell: 20 }, board, canvas)).toEqual({ x: width - 8 - 800, y: height - 8 - 2000, cell: 20 });
+    expect(fillBoard({ x: 120, y: 90, cell: 20 }, board, canvas)).toEqual({ x: LABEL_SIZE + 8, y: LABEL_SIZE + 8, cell: 20 });
+    expect(fillBoard({ x: -30, y: -1900, cell: 20 }, board, canvas, LABEL_SIZE, 40).y).toBe(height - 40 - 2000);
+    const inside = { x: -30, y: -500, cell: 20 };
+    expect(fillBoard(inside, board, canvas)).toBe(inside);
+    const small = { x: 60, y: LABEL_SIZE + 50, cell: 20 };
+    expect(fillBoard(small, { rows: 10, cols: 5 }, canvas)).toBe(small);
+  });
+
+  it('tells whether any part of a row is on screen', () => {
+    const view = { x: 0, y: -200, cell: 20 };
+    // 行11の下辺はLABEL_SIZEより上の40-28=12px、行26の上辺は320px、行27は340px。
+    expect([10, 11, 26, 27].map((row) => isRowVisible(view, row, { height: 328 }))).toEqual([false, true, true, false]);
   });
 
   it('does not move before the canvas has a size', () => {

@@ -32,6 +32,7 @@
 		79639A7ABA8D77F463DE6AEF /* knitting-editor-v2-interop.knit.b64 in Resources */ = {isa = PBXBuildFile; fileRef = 81817C83F1B327D22010A448 /* knitting-editor-v2-interop.knit.b64 */; };
 		80BB0B545C49794374C7C699 /* KnittingEditorApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79CFD1A36C16A062BF1E7D49 /* KnittingEditorApp.swift */; };
 		81474671ADFDCE58F9B33CD3 /* BridgeSignpostsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD0ED1F46CDB61F92049A747 /* BridgeSignpostsTests.swift */; };
+		8A49E93878BB7B29C94F8D16 /* KnitFullScreenTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B83DF34F15DA276E4A5671B4 /* KnitFullScreenTests.swift */; };
 		8C24E1AFA5B2260A8D1479AE /* ExportSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5155DE6CD05137C69E63FE74 /* ExportSession.swift */; };
 		904BFF04951D603EA988ED53 /* EditorCommandsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D93AD700CD9A6DD09B7954FA /* EditorCommandsTests.swift */; };
 		9BCB379FF177248F24C7D0B1 /* SystemSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCA87F990F25B6FB20DE7FDF /* SystemSheet.swift */; };
@@ -41,6 +42,7 @@
 		C0A5BFED6459B0D28F9C8572 /* PencilDoubleTap.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA2B5296F5B59BFFAF45EBFB /* PencilDoubleTap.swift */; };
 		C179D7EED17F204AB53E5C0C /* TrackpadZoom.swift in Sources */ = {isa = PBXBuildFile; fileRef = C68B9DF653DF140ABC00F4C4 /* TrackpadZoom.swift */; };
 		C5FA6A020534C03488B4AF1D /* EditorCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BE0512F4A649A8674295FF1 /* EditorCommands.swift */; };
+		CB3D5BE8F3FC78A495B32AF6 /* KnitFullScreenOrientation.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2C87F4558071CA7F2ACA703 /* KnitFullScreenOrientation.swift */; };
 		CF285C11B3A112C566D556C3 /* NativeBridgeMessage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2DA6B84D7E98986674AF1841 /* NativeBridgeMessage.swift */; };
 		D204DA32CFA7966C00A21963 /* NativeErrorDeliveryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D54861B94405F006167870F2 /* NativeErrorDeliveryTests.swift */; };
 		D3CA49E4EE8BA3B56DA80D0E /* NativeBridgeMessageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAFE539ADB212ECD98B46BDB /* NativeBridgeMessageTests.swift */; };
@@ -105,9 +107,11 @@
 		98B454AC8083B55FA185DB3A /* AppVersionInfoTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppVersionInfoTests.swift; sourceTree = "<group>"; };
 		9D2F05AF7ECD85F71858476E /* PencilDoubleTapTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PencilDoubleTapTests.swift; sourceTree = "<group>"; };
 		9E89D10B53EB561502464406 /* KnittingEditorUTType.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KnittingEditorUTType.swift; sourceTree = "<group>"; };
+		A2C87F4558071CA7F2ACA703 /* KnitFullScreenOrientation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KnitFullScreenOrientation.swift; sourceTree = "<group>"; };
 		AB4206F13C4AE5996A13AB4F /* AppVersionInfo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppVersionInfo.swift; sourceTree = "<group>"; };
 		B3E0AAB7701C4E04FD2C86CC /* DebugEditorConfigurationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DebugEditorConfigurationTests.swift; sourceTree = "<group>"; };
 		B62B4079E61D9D2020ED7720 /* TrackpadZoomTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrackpadZoomTests.swift; sourceTree = "<group>"; };
+		B83DF34F15DA276E4A5671B4 /* KnitFullScreenTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KnitFullScreenTests.swift; sourceTree = "<group>"; };
 		B879541A0716033B76781073 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		BC7D3A311D9A9CDBDF9BECE0 /* BackupReadFailure.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackupReadFailure.swift; sourceTree = "<group>"; };
 		C0EFAC03FE6BC45A5DA5823E /* ReviewRequest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReviewRequest.swift; sourceTree = "<group>"; };
@@ -142,6 +146,7 @@
 				B3E0AAB7701C4E04FD2C86CC /* DebugEditorConfigurationTests.swift */,
 				D93AD700CD9A6DD09B7954FA /* EditorCommandsTests.swift */,
 				2F75DCA21EE8D8202C2EF5C4 /* FoldRegionTests.swift */,
+				B83DF34F15DA276E4A5671B4 /* KnitFullScreenTests.swift */,
 				82D63331FCDC0DA300A8C46C /* KnitModeIdleTimerTests.swift */,
 				8552AECC9B947C62C1E8D5EA /* KnittingEditorUTTypeTests.swift */,
 				02EEF60A275DC7E5B3AFEC1E /* LocalWebSchemeHandlerTests.swift */,
@@ -219,6 +224,7 @@
 				96055397BDD5D49A99659128 /* FoldRegion.swift */,
 				B879541A0716033B76781073 /* Info.plist */,
 				2B93317921D588395EEBC3EE /* InfoPlist.xcstrings */,
+				A2C87F4558071CA7F2ACA703 /* KnitFullScreenOrientation.swift */,
 				79CFD1A36C16A062BF1E7D49 /* KnittingEditorApp.swift */,
 				9E89D10B53EB561502464406 /* KnittingEditorUTType.swift */,
 				F2454BC6D34F2448DF141412 /* LocalWebSchemeHandler.swift */,
@@ -407,6 +413,7 @@
 				C5FA6A020534C03488B4AF1D /* EditorCommands.swift in Sources */,
 				8C24E1AFA5B2260A8D1479AE /* ExportSession.swift in Sources */,
 				E12262CE2F3E18D05768F37F /* FoldRegion.swift in Sources */,
+				CB3D5BE8F3FC78A495B32AF6 /* KnitFullScreenOrientation.swift in Sources */,
 				80BB0B545C49794374C7C699 /* KnittingEditorApp.swift in Sources */,
 				2A22B31E4E848E4416DE5D2E /* KnittingEditorUTType.swift in Sources */,
 				F892932BE7BC991009235A25 /* LocalWebSchemeHandler.swift in Sources */,
@@ -432,6 +439,7 @@
 				045433B5AD27209C1BAE831C /* DebugEditorConfigurationTests.swift in Sources */,
 				904BFF04951D603EA988ED53 /* EditorCommandsTests.swift in Sources */,
 				438AA36230C74148AE41620D /* FoldRegionTests.swift in Sources */,
+				8A49E93878BB7B29C94F8D16 /* KnitFullScreenTests.swift in Sources */,
 				74739E4AD1269A927998F611 /* KnitModeIdleTimerTests.swift in Sources */,
 				E0EFF7BEEF040AF9BD12FE82 /* KnittingEditorUTTypeTests.swift in Sources */,
 				D7C5FF536E7363BAD27BC269 /* LocalWebSchemeHandlerTests.swift in Sources */,

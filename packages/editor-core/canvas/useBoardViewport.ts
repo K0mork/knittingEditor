@@ -3,10 +3,13 @@ import type { Board, Point } from '../model/Board';
 import type { BoardCanvasProps } from './BoardCanvas';
 import { measureCanvasLabels } from './boardDrawing';
 import {
+  EDGE_MARGIN,
   LABEL_SIZE,
   canvasCellAt,
   clampViewport,
+  fillBoard,
   initialViewport,
+  isRowVisible,
   resizeViewport,
   revealRow,
   zoomViewportAt,
@@ -27,6 +30,20 @@ export interface BoardViewport {
   setViewport: (next: Viewport) => void;
   syncViewport: (width: number, height: number, band: number, board: Board) => Viewport;
   cellAt: (position: PointerPosition) => Point | undefined;
+}
+
+/** 編み進めモードで今の段の行index（上から数える）。モードの外と、範囲の外の段では無い。 */
+function knitRowIndex({ mode, knitRow, board }: BoardCanvasProps): number | undefined {
+  return mode === 'knit' && knitRow !== undefined && knitRow >= 1 && knitRow <= board.rows ? board.rows - knitRow : undefined;
+}
+
+/**
+ * 編んでいる段を見せるとき、盤面の下に空ける幅。画面の下端やボタンに隠れないよう、CSSの`scroll-padding-bottom`で
+ * 指定する（セーフエリアの`env()`を含む値を、計算後のpxで読める）。
+ */
+function revealBottomMargin(canvas: HTMLElement): number {
+  const margin = Number.parseFloat(getComputedStyle(canvas).scrollPaddingBottom);
+  return Number.isFinite(margin) ? margin : EDGE_MARGIN;
 }
 
 /** キャンバスの表示位置と倍率の状態を持ち、初期配置・大きさの追従・ホイール操作を担当する。 */
@@ -55,7 +72,7 @@ export function useBoardViewport({ props, propsRef, canvasRef, requestDraw }: Bo
     canvasSizeRef.current = { width, height, windowWidth: window.innerWidth, windowHeight: window.innerHeight };
   }, [propsRef]);
 
-  const syncViewport = (width: number, height: number, band: number, board: Board): Viewport => {
+  const syncViewport = useCallback((width: number, height: number, band: number, board: Board): Viewport => {
     bandRef.current = band;
     // 画面の大きさ（回転・可変ウィンドウ）や段数・列数、編み図が変わると、
     // 今の位置が範囲の外になることがあるので、描くたびに範囲へ戻す。
@@ -70,12 +87,19 @@ export function useBoardViewport({ props, propsRef, canvasRef, requestDraw }: Bo
     if (!keyboardResizeRef.current) {
       if (width > band && height > band) {
         if (previous) {
+          const rowIndex = knitRowIndex(propsRef.current);
           const recovery = initialViewportRecoveryRef.current;
           if (recovery && width >= recovery.width && height >= recovery.height) {
             viewportRef.current = initialViewport(viewportRef.current.cell, board, { width, height }, band);
             initialViewportRecoveryRef.current = undefined;
           } else {
-            viewportRef.current = resizeViewport(viewportRef.current, previous, next, board, band);
+            viewportRef.current = resizeViewport(viewportRef.current, previous, next, board, band, rowIndex !== undefined);
+          }
+          // 回転と全画面の出入りで大きさが変わっても、編んでいる段を見失わず、前の大きさで空けた余白を残さない。
+          if (rowIndex !== undefined && (previous.width !== width || previous.height !== height)) {
+            const margin = canvasRef.current ? revealBottomMargin(canvasRef.current) : EDGE_MARGIN;
+            const revealed = revealRow(viewportRef.current, rowIndex, board, { width, height }, band, margin);
+            viewportRef.current = fillBoard(revealed, board, { width, height }, band, margin);
           }
         }
         canvasSizeRef.current = next;
@@ -83,7 +107,7 @@ export function useBoardViewport({ props, propsRef, canvasRef, requestDraw }: Bo
       viewportRef.current = clampViewport(viewportRef.current, board, { width, height }, band);
     }
     return viewportRef.current;
-  };
+  }, [canvasRef, placeInitialViewport, propsRef]);
 
   /** 移動・拡大の結果を範囲に収めて反映する。 */
   const setViewport = useCallback((next: Viewport) => {
@@ -115,13 +139,15 @@ export function useBoardViewport({ props, propsRef, canvasRef, requestDraw }: Bo
   const knitRow = props.mode === 'knit' ? props.knitRow : undefined;
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (knitRow === undefined || !canvas || !canvas.clientWidth || !canvas.clientHeight) return;
+    const rowIndex = knitRowIndex(propsRef.current);
+    if (rowIndex === undefined || !canvas || !canvas.clientWidth || !canvas.clientHeight) return;
     const board = propsRef.current.board;
-    if (knitRow < 1 || knitRow > board.rows) return;
     const size = { width: canvas.clientWidth, height: canvas.clientHeight };
-    const next = revealRow(viewportRef.current, board.rows - knitRow, board, size, bandRef.current);
+    // モードの切り替えで盤面の大きさも変わる。描画より先に反映し、合わせた位置を後からずらさない。
+    syncViewport(size.width, size.height, bandRef.current, board);
+    const next = revealRow(viewportRef.current, rowIndex, board, size, bandRef.current, revealBottomMargin(canvas));
     if (next !== viewportRef.current) setViewport(next);
-  }, [knitRow, canvasRef, propsRef, setViewport]);
+  }, [knitRow, canvasRef, propsRef, setViewport, syncViewport]);
 
   useImperativeHandle(props.zoomRef, () => ({
     zoom(factor, clientPosition) {
@@ -134,9 +160,16 @@ export function useBoardViewport({ props, propsRef, canvasRef, requestDraw }: Bo
       const position = clientPosition
         ? { x: clientPosition.x - rect.left, y: clientPosition.y - rect.top }
         : { x: (bandRef.current + canvas.clientWidth) / 2, y: (bandRef.current + canvas.clientHeight) / 2 };
-      setViewport(zoomViewportAt(viewportRef.current, position, factor));
+      const zoomed = zoomViewportAt(viewportRef.current, position, factor);
+      // メニューとキーボードの拡大は表示領域の中央を基準にするので、端に寄せた今の段が外へ出ることがある。
+      // 見えていた段は見えるままにする。利用者が別の場所を見ているときは、そこを動かさない。
+      const size = { width: canvas.clientWidth, height: canvas.clientHeight };
+      const rowIndex = clientPosition ? undefined : knitRowIndex(propsRef.current);
+      setViewport(rowIndex !== undefined && isRowVisible(viewportRef.current, rowIndex, size, bandRef.current)
+        ? revealRow(zoomed, rowIndex, propsRef.current.board, size, bandRef.current, revealBottomMargin(canvas))
+        : zoomed);
     },
-  }), [canvasRef, setViewport]);
+  }), [canvasRef, propsRef, setViewport]);
 
   // ReactのonWheelはpassiveで登録されるためpreventDefaultが効かず、
   // トラックパッドのピンチが盤面ではなくページ全体を拡大してしまう。

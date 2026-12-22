@@ -10,7 +10,7 @@ import { useAppDialog } from './AppDialog';
 import { withTimeout } from './async';
 import { useNotifyWhenEditorShown } from './editorReady';
 import {
-  listenNativeBackupSelected, listenNativeCommand, listenNativeZoom, listenNativeError, notifyNativeCommandState, notifyNativeKnitMode,
+  listenNativeBackupSelected, listenNativeCommand, listenNativeZoom, listenNativeError, notifyNativeCommandState, notifyNativeKnitFullScreen, notifyNativeKnitMode,
   notifyNativeReady, requestNativeBackupOpen,
 } from './nativeBridge';
 import {
@@ -19,6 +19,7 @@ import {
 } from './nativeCommands';
 import { nativeAutosaveDelayMs } from './nativeEditorConfiguration';
 import { iosPlatform } from './platform';
+import { useCanFixOrientation } from './screenOrientation';
 
 declare global {
   interface Window {
@@ -28,8 +29,6 @@ declare global {
 
 export const STORAGE_INITIALIZATION_TIMEOUT_MS = 10_000;
 
-/** 編み進めモード（Pro）の入口を出し、出入りをネイティブ側へ伝えて画面の自動消灯を切り替える。 */
-const KNITTING: EditorKnitting = { onActiveChange: notifyNativeKnitMode };
 /** 購入状態の確認（#542）と無料範囲の案内（#543）が入るまでは、全段を使える扱いにする。このままでは提出しない。 */
 const KNIT_ACCESS: KnitAccess = 'pro';
 export { GUIDE_NAVIGATION_SAVE_TIMEOUT_MS } from '@knitting-editor/editor-core/ui/guideNavigation';
@@ -63,6 +62,11 @@ export default function App() {
   const editor = useEditorController({ initialize, pointerZoomGesture: 'pinch', platform: iosPlatform, askText, askConfirm, autosaveDelayMs: nativeAutosaveDelayMs(), knitAccess: KNIT_ACCESS });
   const { saveNow } = editor.session;
   const { saveRow } = editor.knitting;
+  // 編み進めモード（Pro）の入口を出し、出入りをネイティブ側へ伝えて、画面の自動消灯・ステータスバー・向きを切り替える。
+  const chooseFullScreenOrientation = useCanFixOrientation();
+  const knittingHost = useMemo<EditorKnitting>(() => ({
+    onActiveChange: notifyNativeKnitMode, onFullScreenChange: notifyNativeKnitFullScreen, chooseFullScreenOrientation,
+  }), [chooseFullScreenOrientation]);
 
   // ネイティブ側からの通知は一度だけ購読し、最新の復元・通知処理をrefで参照する。
   const restoreRef = useRef(editor.backups.restore);
@@ -197,7 +201,7 @@ export default function App() {
     onGuideClick={openGuide}
     requestRestore={requestNativeBackupOpen}
     backupNote="アプリを削除すると端末内のデータも消えます。定期的にバックアップを保存してください。"
-    knitting={KNITTING}
+    knitting={knittingHost}
   >
     {dialog}
   </EditorView>;

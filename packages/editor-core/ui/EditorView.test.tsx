@@ -586,7 +586,7 @@ describe('EditorView knitting mode', () => {
     expect(onActiveChange).toHaveBeenLastCalledWith(false);
 
     await click('編む');
-    await waitUntil(() => container.querySelector('.action-bar')?.textContent === '編集に戻る');
+    await waitUntil(() => container.querySelector('.action-bar')?.textContent === '編集に戻る全画面');
     expect(onActiveChange).toHaveBeenLastCalledWith(true);
     expect(container.querySelector('.primary-tools')).toBeNull();
     expect(container.querySelector('.header-document')).toBeNull();
@@ -636,7 +636,7 @@ describe('EditorView knitting mode', () => {
     expect(editor().session.canUndo).toBe(false);
 
     await click('編む');
-    await waitUntil(() => container.querySelector('.action-bar')?.textContent === '編集に戻る');
+    await waitUntil(() => container.querySelector('.action-bar')?.textContent === '編集に戻る全画面');
     expect(editor().session.dirty).toBe(false);
     expect(editor().session.canUndo).toBe(true);
     expect(container.querySelector('.paste-actions')).toBeNull();
@@ -731,5 +731,74 @@ describe('saveErrorMessage', () => {
     expect(saveErrorMessage('autosave')).toBe('自動保存に失敗しました。バックアップを保存してください。');
     expect(saveErrorMessage('manual')).toBe('変更を保存できませんでした。バックアップを保存してください。');
     expect(saveErrorMessage('background')).toBe('バックグラウンド移行前の自動保存に失敗しました。バックアップを保存してください。');
+  });
+});
+
+describe('EditorView knit full screen', () => {
+  const tap = (canvas: HTMLCanvasElement, x: number) => act(async () => {
+    for (const type of ['pointerdown', 'pointerup']) {
+      const event = new Event(type, { bubbles: true });
+      Object.assign(event, { pointerId: 1, clientX: x, clientY: 50, pointerType: 'touch', button: 0 });
+      canvas.dispatchEvent(event);
+    }
+  });
+
+  it('shows only the chart, steps rows by tapping either half and returns to knit mode', async () => {
+    const onFullScreenChange = vi.fn();
+    const { container, button, click, editor } = await renderEditor({}, { knitting: { onFullScreenChange, chooseFullScreenOrientation: true } });
+    await click('編む');
+    await waitUntil(() => container.querySelector('.knit-row-controls') !== null);
+    expect(onFullScreenChange.mock.calls).toEqual([[false, undefined]]);
+    await click('全画面（横）');
+    expect(container.querySelector('.app-shell')?.classList.contains('knit-full-screen')).toBe(true);
+    expect(onFullScreenChange).toHaveBeenLastCalledWith(true, 'landscape');
+    expect(container.querySelector('.knit-row-controls')).toBeNull();
+    expect(container.querySelector('.gesture-hint')?.textContent).toBe('左をタップ：前の段　右をタップ：次の段');
+
+    const canvas = container.querySelector('canvas')!;
+    canvas.setPointerCapture = () => {};
+    Object.defineProperty(canvas, 'clientWidth', { configurable: true, value: 400 });
+    await tap(canvas, 300);
+    await tap(canvas, 300);
+    expect(editor().knitting.row).toBe(3);
+    await tap(canvas, 100);
+    expect(editor().knitting.row).toBe(2);
+    expect(container.querySelector('.canvas-wrap [role="status"]')?.textContent).toBe('2段目');
+    // VoiceOverでは、左右の領域をボタンとして押せる。
+    const labelled = (label: string) => container.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
+    await act(async () => labelled('次の段へ').click());
+    expect(editor().knitting.row).toBe(3);
+    await act(async () => labelled('前の段へ').click());
+    expect(editor().knitting.row).toBe(2);
+
+    await act(async () => labelled('全画面を終える').click());
+    expect(container.querySelector('.app-shell')?.classList.contains('knit-full-screen')).toBe(false);
+    expect(onFullScreenChange).toHaveBeenLastCalledWith(false, undefined);
+    expect(editor().knitting.active).toBe(true);
+    expect(editor().knitting.row).toBe(2);
+    expect(button('編集に戻る')).toBeTruthy();
+  });
+
+  it('offers one entry when the host cannot fix the orientation, and closes with Escape', async () => {
+    const onFullScreenChange = vi.fn();
+    const { container, click, editor } = await renderEditor({}, { knitting: { onFullScreenChange } });
+    await click('編む');
+    await waitUntil(() => container.querySelector('.knit-row-controls') !== null);
+    expect(container.querySelector('.action-bar')?.textContent).toBe('編集に戻る全画面');
+    await click('全画面');
+    expect(onFullScreenChange).toHaveBeenLastCalledWith(true, undefined);
+    await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true })); });
+    expect(editor().knitting.fullScreen.active).toBe(false);
+    expect(editor().knitting.active).toBe(true);
+  });
+
+  it('does not step rows by tapping outside the full screen', async () => {
+    const { container, click, editor } = await renderEditor({}, { knitting: {} });
+    await click('編む');
+    await waitUntil(() => container.querySelector('.knit-row-controls') !== null);
+    const canvas = container.querySelector('canvas')!;
+    canvas.setPointerCapture = () => {};
+    await tap(canvas, 300);
+    expect(editor().knitting.row).toBe(1);
   });
 });

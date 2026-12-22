@@ -11,6 +11,11 @@ import {
 } from './viewportGeometry';
 import type { BoardViewport } from './useBoardViewport';
 
+/** これより動いた接触は、タップではなくドラッグとみなす（CSS px）。 */
+export const TAP_SLOP = 10;
+/** これより長く触れていた接触は、タップとみなさない。 */
+export const TAP_MAX_DURATION_MS = 500;
+
 export interface PointerOverlayState {
   provisional?: Board;
   lineStart?: Point;
@@ -54,6 +59,8 @@ export function useBoardPointers({ props, propsRef, requestDraw, viewport }: Boa
   const previousSelectionRef = useRef<Rect | undefined>(undefined);
   // 編み進めモードで、1本指のドラッグの直前の位置。2本指の間と指が無い間は持たない。
   const panFromRef = useRef<PointerPosition | undefined>(undefined);
+  // 全画面で、段送りのタップになりうる接触。動いた・2本目が触れた時点で消し、指がすべて離れるまで作り直さない。
+  const knitTapRef = useRef<{ pointerId: number; start: PointerPosition; time: number } | undefined>(undefined);
 
   const eventPosition = (event: ReactPointerEvent<HTMLCanvasElement>): PointerPosition => {
     const rect = event.currentTarget.getBoundingClientRect();
@@ -134,7 +141,10 @@ export function useBoardPointers({ props, propsRef, requestDraw, viewport }: Boa
     resetGesture();
     if (props.mode === 'knit') {
       // 表示専用。右クリックを含め、どのボタン・指でも盤面は書き換えない。
-      panFromRef.current = pointersRef.current.size === 1 ? position : undefined;
+      const first = pointersRef.current.size === 1;
+      panFromRef.current = first ? position : undefined;
+      knitTapRef.current = first && event.button === 0 && props.onTapSide
+        ? { pointerId: event.pointerId, start: position, time: event.timeStamp } : undefined;
       return;
     }
     const cell = cellAt(position);
@@ -191,6 +201,14 @@ export function useBoardPointers({ props, propsRef, requestDraw, viewport }: Boa
       }
       const from = panFromRef.current;
       if (from && pointersRef.current.size === 1 && pointersRef.current.has(event.pointerId)) {
+        // タップになりうる間は動かさない。タップのたびに盤面がわずかにずれるのを防ぐ。
+        const tap = knitTapRef.current;
+        if (tap) {
+          if (Math.hypot(position.x - tap.start.x, position.y - tap.start.y) <= TAP_SLOP) return;
+          knitTapRef.current = undefined;
+          panFromRef.current = position;
+          return;
+        }
         // 前回の位置との差分だけ動かす。範囲の外へは`setViewport`が戻す。
         const view = viewportRef.current;
         setViewport({ ...view, x: view.x + position.x - from.x, y: view.y + position.y - from.y });
@@ -251,6 +269,11 @@ export function useBoardPointers({ props, propsRef, requestDraw, viewport }: Boa
       // 2本指から1本指に戻ったときは、残った指の位置を起点にして盤面が飛ばないようにする。
       const remaining = [...pointersRef.current.values()];
       panFromRef.current = remaining.length === 1 ? remaining[0] : undefined;
+      const tap = knitTapRef.current;
+      knitTapRef.current = undefined;
+      if (tap && tap.pointerId === event.pointerId && event.type === 'pointerup' && event.timeStamp - tap.time <= TAP_MAX_DURATION_MS) {
+        props.onTapSide?.(eventPosition(event).x < event.currentTarget.clientWidth / 2 ? 'left' : 'right');
+      }
       if (remaining.length === 0) {
         // 編集中にモードが変わった場合も、確定していない書き換えを残さない。`onEditEnd`は呼ばない。
         pendingTapRef.current = undefined;
@@ -332,6 +355,7 @@ export function useBoardPointers({ props, propsRef, requestDraw, viewport }: Boa
     lineDragRef.current = undefined;
     pendingTapRef.current = undefined;
     panFromRef.current = undefined;
+    knitTapRef.current = undefined;
     requestDraw();
   }, [props.mode, props.board, requestDraw]);
 

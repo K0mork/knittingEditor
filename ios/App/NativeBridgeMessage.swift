@@ -12,6 +12,8 @@ enum NativeBridgeMessage: Equatable {
     case commandState(EditorCommandState)
     /// 編み進めモード（Pro）に入った・抜けた。モード中でアプリが前面にある間だけ、画面の自動消灯を止める。
     case knitMode(active: Bool)
+    /// 編み進めモードの全画面に入った・終えた。`orientation`が無ければ、端末の向きに従う。
+    case knitFullScreen(active: Bool, orientation: KnitFullScreenOrientation?)
 
     enum MessageError: Error, Equatable {
         case invalidEnvelope
@@ -71,6 +73,18 @@ enum NativeBridgeMessage: Equatable {
                 return .failure(.invalidEnvelope)
             }
             return .success(.knitMode(active: active))
+        case "knitFullScreen":
+            guard let active = dictionary["active"] as? Bool else {
+                return .failure(.invalidEnvelope)
+            }
+            var orientation: KnitFullScreenOrientation?
+            if let value = dictionary["orientation"] {
+                guard let name = value as? String, let known = KnitFullScreenOrientation(rawValue: name) else {
+                    return .failure(.invalidEnvelope)
+                }
+                orientation = known
+            }
+            return .success(.knitFullScreen(active: active, orientation: active ? orientation : nil))
         case "exportFile":
             let requestID = exportRequestID(body: body)
             guard dictionary["id"] == nil || requestID != nil else {

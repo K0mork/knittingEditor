@@ -43,6 +43,11 @@ export interface BoardCanvasProps {
    * 変わったときに画面の上下の端に近ければ縦だけ動かして中央付近へ戻す。
    */
   knitRow?: number;
+  /**
+   * `knit`モードで、盤面の左右どちらかの半分を1本指でタップしたときに呼ぶ。渡している間（全画面）だけタップを見分ける。
+   * ドラッグ・ピンチ・長押し・2本目の指が触れた接触では呼ばない。
+   */
+  onTapSide?: (side: 'left' | 'right') => void;
 }
 
 export function BoardCanvas(props: BoardCanvasProps) {

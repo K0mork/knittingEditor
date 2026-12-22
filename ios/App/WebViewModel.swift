@@ -41,6 +41,12 @@ final class WebViewModel {
     private(set) var hasShownEditor = false
     /// 編み進めモード（Pro）に入っているか。Web側の`knitMode`で更新し、文書が替わると戻す。
     @ObservationIgnored private(set) var isKnitModeActive = false
+    /// 編み進めモードの全画面を表示しているか。ステータスバーとホームインジケータを隠し、WebViewを上端まで広げる。
+    private(set) var isKnitFullScreen = false
+    /// 全画面の間に許す画面の向き。全画面でない間は、Info.plistと同じすべての向き。
+    @ObservationIgnored private(set) var supportedOrientations: UIInterfaceOrientationMask = .all
+    /// `supportedOrientations`が変わったときに呼ぶ。テストでは差し替えて、画面の向きを変えずに呼び出しを記録する。
+    @ObservationIgnored var applySupportedOrientations: (UIInterfaceOrientationMask) -> Void = KnitFullScreenOrientation.apply
     /// アプリが前面で操作を受けられる状態か（`scenePhase`が`.active`）。
     @ObservationIgnored private var isSceneActive = true
     /// 画面の自動消灯を止めているか。変わったときだけ`setIdleTimerDisabled`を呼ぶ。
@@ -163,7 +169,18 @@ final class WebViewModel {
     /// Web側の`knitMode`を受けたとき。モード中でアプリが前面にある間だけ、画面の自動消灯を止める。
     func knitModeDidChange(active: Bool) {
         isKnitModeActive = active
+        // Webからの通知を待たずにモードを抜けたときに、画面の向きとステータスバーを戻す。
+        if !active { knitFullScreenDidChange(active: false, orientation: nil) }
         updateIdleTimer()
+    }
+
+    /// Web側の`knitFullScreen`を受けたとき。向きは、全画面の間だけ選ばれた方に固定する。
+    func knitFullScreenDidChange(active: Bool, orientation: KnitFullScreenOrientation?) {
+        if isKnitFullScreen != active { isKnitFullScreen = active }
+        let orientations = active ? orientation?.mask ?? .all : .all
+        guard orientations != supportedOrientations else { return }
+        supportedOrientations = orientations
+        applySupportedOrientations(orientations)
     }
 
     /// `scenePhase`が変わったとき。バックグラウンドへ移る間は自動消灯を戻し、前面に戻ってまだ

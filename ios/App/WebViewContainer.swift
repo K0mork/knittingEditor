@@ -150,6 +150,8 @@ struct WebViewContainer: UIViewRepresentable {
                 model.editorCommandState = state
             case let .success(.knitMode(active)):
                 model.knitModeDidChange(active: active)
+            case let .success(.knitFullScreen(active, orientation)):
+                model.knitFullScreenDidChange(active: active, orientation: orientation)
             case .success(.openBackup):
                 let documentID = self.documentID
                 DispatchQueue.main.async { [weak self] in

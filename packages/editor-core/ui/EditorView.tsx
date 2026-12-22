@@ -10,11 +10,13 @@ import { EditorToolbar } from './EditorToolbar';
 import { ExportControls } from './ExportControls';
 import { GridControls } from './GridControls';
 import { HistoryButtons } from './HistoryButtons';
+import { KnitFullScreenControls } from './KnitFullScreenControls';
 import { KnitRowControls } from './KnitRowControls';
 import { gestureHintText, historyTitles, useInputEnvironment } from './inputEnvironment';
 import { PasteToolbar, SelectionToolbar } from './SelectionToolbars';
 import { StitchPicker } from './StitchPicker';
 import type { EditorController, EditorPanel } from './useEditorController';
+import type { KnitFullScreenOrientation } from './useKnitFullScreen';
 
 export interface EditorViewProps {
   editor: EditorController;
@@ -52,6 +54,10 @@ export interface EditorViewProps {
 export interface EditorKnitting {
   /** 編み進めモードに入ったとき・抜けたときに呼ぶ。iOS版は画面の自動消灯を切り替える。 */
   onActiveChange?: (active: boolean) => void;
+  /** 全画面に入ったとき・終えたときに呼ぶ。iOS版はステータスバーを隠し、`orientation`があれば画面の向きを固定する。 */
+  onFullScreenChange?: (active: boolean, orientation?: KnitFullScreenOrientation) => void;
+  /** 全画面に入るときに画面の向きを選ばせるか。向きを固定できるiPhoneだけが渡す。 */
+  chooseFullScreenOrientation?: boolean;
 }
 
 const ACTION_BAR_PANELS: Array<{ panel: EditorPanel; label: string }> = [
@@ -63,15 +69,21 @@ const ACTION_BAR_PANELS: Array<{ panel: EditorPanel; label: string }> = [
 /** 操作のヒントを出しておく時間。盤面の下の段を隠すので、読み終えたころに消す。 */
 export const GESTURE_HINT_DURATION_MS = 10_000;
 
-/** 盤面の右下に出す操作のヒント。開いてから`GESTURE_HINT_DURATION_MS`で消える。 */
-function GestureHint({ pointerZoomGesture, mode }: { mode: CanvasMode; pointerZoomGesture?: 'pinch' }) {
-  const environment = useInputEnvironment();
+/** 全画面の操作のヒントを出しておく時間。編み図だけを見せる画面なので、短くする。 */
+export const FULL_SCREEN_HINT_DURATION_MS = 5_000;
+
+/** 盤面の下に出す操作のヒント。開いてから`duration`で消える。 */
+function TimedHint({ text, duration }: { text: string; duration: number }) {
   const [visible, setVisible] = useState(true);
   useEffect(() => {
-    const timer = window.setTimeout(() => setVisible(false), GESTURE_HINT_DURATION_MS);
+    const timer = window.setTimeout(() => setVisible(false), duration);
     return () => window.clearTimeout(timer);
-  }, []);
-  return <div className={visible ? 'gesture-hint' : 'gesture-hint is-hidden'} aria-hidden={!visible || undefined}>{gestureHintText(mode, environment, pointerZoomGesture)}</div>;
+  }, [duration]);
+  return <div className={visible ? 'gesture-hint' : 'gesture-hint is-hidden'} aria-hidden={!visible || undefined}>{text}</div>;
+}
+
+function GestureHint({ pointerZoomGesture, mode }: { mode: CanvasMode; pointerZoomGesture?: 'pinch' }) {
+  return <TimedHint text={gestureHintText(mode, useInputEnvironment(), pointerZoomGesture)} duration={GESTURE_HINT_DURATION_MS} />;
 }
 
 /**
@@ -107,6 +119,8 @@ export function EditorView({ editor, renderTitle, onGuideClick, requestRestore, 
   const { session, tools, panels, edits, range, charts, blocks, exports, backups, notices, canvas, dialogs } = editor;
   // 入口を出さない（Web版）ときは、編み進めモードの状態があっても編集画面として扱う。
   const knitActive = knitting !== undefined && editor.knitting.active;
+  const fullScreen = editor.knitting.fullScreen;
+  const knitFullScreen = knitActive && fullScreen.active;
   const { mode } = tools;
   const { panel } = panels;
   const { selection, copiedBlock } = range;
@@ -129,6 +143,9 @@ export function EditorView({ editor, renderTitle, onGuideClick, requestRestore, 
   }, [editorShown]);
   const onKnitActiveChange = knitting?.onActiveChange;
   useEffect(() => { onKnitActiveChange?.(knitActive); }, [knitActive, onKnitActiveChange]);
+  const onFullScreenChange = knitting?.onFullScreenChange;
+  const fullScreenOrientation = fullScreen.orientation;
+  useEffect(() => { onFullScreenChange?.(knitFullScreen, fullScreenOrientation); }, [knitFullScreen, fullScreenOrientation, onFullScreenChange]);
   if (notices.initializationError) return <main className="loading" role="alert">編み図を読み込めませんでした：{notices.initializationError}<button onClick={() => window.location.reload()}>再読み込み</button></main>;
   if (!board || !activeDocument) return <main className="loading">編み図を読み込んでいます…</main>;
 
@@ -145,9 +162,10 @@ export function EditorView({ editor, renderTitle, onGuideClick, requestRestore, 
   </>;
   // 盤面の上の段は1つだけ出す。保存の失敗、ホストの案内、書き出しの勧めの順に優先する。
   // 案内と勧めは、ドロワーや処理中の表示と重なるときは出さない。
-  const noticeRowFree = !backups.backupReminder.saveFailureShown && !panel && !notices.busy;
+  const noticeRowFree = !knitFullScreen && !backups.backupReminder.saveFailureShown && !panel && !notices.busy;
 
-  return <div className="app-shell">
+  return <div className={knitFullScreen ? 'app-shell knit-full-screen' : 'app-shell'}>
+    {/* 全画面では編み図だけを見せる。題字と操作はCSSで隠し、読み上げとフォーカスの対象からも外す。 */}
     <header ref={headerRef} className="app-header">
       {renderTitle(documentStatus)}
       <div className="header-actions">
@@ -190,10 +208,13 @@ export function EditorView({ editor, renderTitle, onGuideClick, requestRestore, 
       <section className="canvas-wrap">
         <BoardCanvas zoomRef={canvas.boardZoomRef} board={board} background={session.backgroundColor} revision={session.revision} stitchKey={tools.selectedStitch} color={tools.selectedColor} mode={knitActive ? 'knit' : mode}
           selection={knitActive ? undefined : selection} pasteBlock={range.pasteBlock} onChange={edits.strokeChanged} onEditEnd={edits.commitStroke} onSelectionChange={range.setSelection} onPasteComplete={range.handlePasteComplete}
-          knitRow={knitActive ? editor.knitting.row : undefined} />
+          knitRow={knitActive ? editor.knitting.row : undefined}
+          onTapSide={knitFullScreen ? (side) => { if (side === 'right') editor.knitting.nextRow(); else editor.knitting.previousRow(); } : undefined} />
         {/* 編み進めモードの出入りで操作が変わるので、ヒントを出し直す。 */}
-        <GestureHint key={knitActive ? 'knit' : 'edit'} mode={knitActive ? 'knit' : mode} pointerZoomGesture={canvas.pointerZoomGesture} />
-        {knitActive && <KnitRowControls row={editor.knitting.row} total={editor.knitting.totalRows}
+        {!knitFullScreen && <GestureHint key={knitActive ? 'knit' : 'edit'} mode={knitActive ? 'knit' : mode} pointerZoomGesture={canvas.pointerZoomGesture} />}
+        {knitFullScreen && <TimedHint text="左をタップ：前の段　右をタップ：次の段" duration={FULL_SCREEN_HINT_DURATION_MS} />}
+        {knitFullScreen && <KnitFullScreenControls row={editor.knitting.row} onNext={editor.knitting.nextRow} onPrevious={editor.knitting.previousRow} onExit={fullScreen.exit} />}
+        {knitActive && !knitFullScreen && <KnitRowControls row={editor.knitting.row} total={editor.knitting.totalRows}
           onNext={editor.knitting.nextRow} onPrevious={editor.knitting.previousRow} onChooseRow={() => void editor.knitting.chooseRow()} />}
       </section>
 
@@ -202,6 +223,12 @@ export function EditorView({ editor, renderTitle, onGuideClick, requestRestore, 
       {knitActive
         ? <nav className="action-bar" aria-label="操作メニュー">
           <button type="button" onClick={editor.knitting.exit}>編集に戻る</button>
+          {knitting.chooseFullScreenOrientation
+            ? <>
+              <button type="button" onClick={() => fullScreen.enter('portrait')}>全画面（縦）</button>
+              <button type="button" onClick={() => fullScreen.enter('landscape')}>全画面（横）</button>
+            </>
+            : <button type="button" onClick={() => fullScreen.enter()}>全画面</button>}
         </nav>
         : <nav className="action-bar" aria-label="操作メニュー">
           {ACTION_BAR_PANELS.map((item) => <button key={item.panel} aria-controls="app-drawer" aria-expanded={panel === item.panel} onClick={() => panels.togglePanel(item.panel)}>{item.label}</button>)}

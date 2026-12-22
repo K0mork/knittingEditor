@@ -286,6 +286,84 @@ final class KnittingEditorUITests: XCTestCase {
         XCTAssertTrue(canvas.label.contains("150段目を編んでいます"), canvas.label)
     }
 
+    /// 編み進めモードの全画面は、左右のタップで段を送り、動かしても段が変わらない（#511）。
+    /// iPhoneは選んだ向きに固定し、終えると端末の向きに戻す。iPadは端末の向きに従う。
+    func testKnitFullScreenStepsRowsByTappingEitherSide() {
+        let app = XCUIApplication()
+        app.launch()
+        XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: Self.editorAppearanceTimeout))
+        createDocument(named: "全画面確認", in: app)
+        let canvas = app.webViews.firstMatch.otherElements
+            .matching(NSPredicate(format: "label CONTAINS %@", "編み図編集盤面"))
+            .firstMatch
+        XCTAssertTrue(canvas.waitForExistence(timeout: Self.editorAppearanceTimeout), app.debugDescription)
+        enterKnitting(in: app)
+        waitForKnitRow(1, on: canvas, in: app)
+
+        let isPhone = UIDevice.current.userInterfaceIdiom == .phone
+        let close = app.buttons["全画面を終える"]
+        for entry in isPhone ? ["全画面（横）", "全画面（縦）"] : ["全画面"] {
+            let enter = app.buttons[entry]
+            XCTAssertTrue(enter.waitForExistence(timeout: Self.editorAppearanceTimeout), app.debugDescription)
+            enter.tap()
+            XCTAssertTrue(close.waitForExistence(timeout: Self.editorAppearanceTimeout), app.debugDescription)
+            if isPhone { waitForWindow(landscape: entry == "全画面（横）", in: app) }
+            XCTAssertFalse(app.buttons["編集に戻る"].exists, app.debugDescription)
+
+            jumpFromFirstRowByTapping(canvas, in: app)
+            // 編み図を動かす・拡大する・端末を回すのどれでも段は変わらず、×は動かない。
+            let closeFrame = close.frame
+            canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.4))
+                .press(forDuration: 0.05, thenDragTo: canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.7)))
+            canvas.pinch(withScale: 1.5, velocity: 1)
+            XCTAssertEqual(close.frame, closeFrame)
+            waitForKnitRow(2, on: canvas, in: app)
+            XCUIDevice.shared.orientation = .landscapeRight
+            if !isPhone { waitForWindow(landscape: true, in: app) }
+            XCUIDevice.shared.orientation = .portrait
+            waitForWindow(landscape: entry == "全画面（横）", in: app)
+            XCTAssertEqual(close.frame, closeFrame)
+            waitForKnitRow(2, on: canvas, in: app)
+            canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5)).tap()
+            waitForKnitRow(1, on: canvas, in: app)
+
+            let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+            screenshot.name = entry
+            screenshot.lifetime = .keepAlways
+            add(screenshot)
+
+            close.tap()
+            XCTAssertTrue(app.buttons["編集に戻る"].waitForExistence(timeout: Self.editorAppearanceTimeout), app.debugDescription)
+            if isPhone { waitForWindow(landscape: false, in: app) }
+        }
+    }
+
+    /// 全画面の右側を2回、左側を1回タップして、1段目から2段目へ進める。
+    private func jumpFromFirstRowByTapping(_ canvas: XCUIElement, in app: XCUIApplication) {
+        let right = canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5))
+        right.tap()
+        waitForKnitRow(2, on: canvas, in: app)
+        right.tap()
+        waitForKnitRow(3, on: canvas, in: app)
+        canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5)).tap()
+        waitForKnitRow(2, on: canvas, in: app)
+    }
+
+    private func waitForWindow(landscape: Bool, in app: XCUIApplication) {
+        let turned = XCTNSPredicateExpectation(
+            predicate: NSPredicate { _, _ in
+                let frame = app.windows.firstMatch.frame
+                return (frame.width > frame.height) == landscape
+            },
+            object: nil
+        )
+        XCTAssertEqual(
+            XCTWaiter.wait(for: [turned], timeout: Self.editorAppearanceTimeout),
+            .completed,
+            "画面が\(landscape ? "横" : "縦")向きにならない: \(app.windows.firstMatch.frame)"
+        )
+    }
+
     /// 編み図ごとに最後に編んでいた段を覚え、編み図の切り替え・再起動・段の編集の後も同じ段から再開する（#548）。
     func testKnitRowResumesAfterSwitchingRelaunchingAndEditingRows() throws {
         try XCTSkipIf(

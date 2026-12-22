@@ -35,7 +35,7 @@ vi.mock('./nativeBridge', () => ({
   listenNativeZoom: () => () => {},
   listenNativeBackupSelected: () => () => {},
   listenNativeError: (listener: (message: string, guideSection?: string) => void) => { mocks.nativeError = listener; return () => {}; },
-  notifyNativeCommandState: () => {}, notifyNativeKnitMode: () => true, notifyNativeReady: () => {}, requestNativeBackupOpen: () => false,
+  notifyNativeCommandState: () => {}, notifyNativeKnitFullScreen: () => true, notifyNativeKnitMode: () => true, notifyNativeReady: () => {}, requestNativeBackupOpen: () => false,
 }));
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
