@@ -28,6 +28,12 @@ export interface BoardViewport {
   cellAt: (position: PointerPosition) => Point | undefined;
 }
 
+/** 盤面の大きさを左右するセーフエリア（`base.css`の`--safe-left`・`--safe-right`・`--safe-bottom`）。 */
+function readSafeInsets(): string {
+  const style = getComputedStyle(document.documentElement);
+  return ['--safe-left', '--safe-right', '--safe-bottom'].map((name) => style.getPropertyValue(name)).join(' ');
+}
+
 /** キャンバスの表示位置と倍率の状態を持ち、初期配置・大きさの追従・ホイール操作を担当する。 */
 export function useBoardViewport({ props, propsRef, canvasRef, requestDraw }: BoardViewportOptions): BoardViewport {
   const canvasSizeRef = useRef<CanvasLayout | undefined>(undefined);
@@ -36,6 +42,8 @@ export function useBoardViewport({ props, propsRef, canvasRef, requestDraw }: Bo
   const initializedBoardRef = useRef<Board | undefined>(undefined);
   const initialViewportRecoveryRef = useRef<{ width: number; height: number } | undefined>(undefined);
   const bandRef = useRef(LABEL_SIZE);
+  // 初期位置に置いたときのセーフエリア。利用者が操作を始めたら消す。
+  const placedInsetsRef = useRef<string | undefined>(undefined);
 
   /**
    * 初めて表示する編み図を、表示領域の大きさが分かった時点で編み始めの右下が見える位置に置く。
@@ -51,6 +59,7 @@ export function useBoardViewport({ props, propsRef, canvasRef, requestDraw }: Bo
       ? { width: previous.width, height: previous.height } : undefined;
     viewportRef.current = initialViewport(viewportRef.current.cell, board, { width, height }, band);
     initializedBoardRef.current = board;
+    placedInsetsRef.current = readSafeInsets();
     canvasSizeRef.current = { width, height, windowWidth: window.innerWidth, windowHeight: window.innerHeight };
   }, [propsRef]);
 
@@ -73,6 +82,11 @@ export function useBoardViewport({ props, propsRef, canvasRef, requestDraw }: Bo
           if (recovery && width >= recovery.width && height >= recovery.height) {
             viewportRef.current = initialViewport(viewportRef.current.cell, board, { width, height }, band);
             initialViewportRecoveryRef.current = undefined;
+          } else if (placedInsetsRef.current !== undefined && (width !== previous.width || height !== previous.height) && placedInsetsRef.current !== readSafeInsets()) {
+            // アプリでは、セーフエリアが最初の配置より後に届くことがあり、盤面だけが小さくなる（#574）。
+            // 操作する前なら置き直し、編み始めを画面の外に残さない。
+            placedInsetsRef.current = readSafeInsets();
+            viewportRef.current = initialViewport(viewportRef.current.cell, board, { width, height }, band);
           } else {
             viewportRef.current = resizeViewport(viewportRef.current, previous, next, board, band);
           }
@@ -88,6 +102,7 @@ export function useBoardViewport({ props, propsRef, canvasRef, requestDraw }: Bo
   const setViewport = useCallback((next: Viewport) => {
     const canvas = canvasRef.current;
     initialViewportRecoveryRef.current = undefined;
+    placedInsetsRef.current = undefined;
     viewportRef.current = canvas
       ? clampViewport(next, propsRef.current.board, { width: canvas.clientWidth, height: canvas.clientHeight }, bandRef.current)
       : next;
@@ -108,6 +123,17 @@ export function useBoardViewport({ props, propsRef, canvasRef, requestDraw }: Bo
     bandRef.current = band;
     placeInitialViewport(canvas.clientWidth, canvas.clientHeight, band);
   }, [canvasRef, placeInitialViewport, props.board]);
+
+  // 操作を始めた後は、セーフエリアが変わっても、見ている場所を動かさない。
+  useEffect(() => {
+    const touch = () => { placedInsetsRef.current = undefined; };
+    window.addEventListener('pointerdown', touch, true);
+    window.addEventListener('keydown', touch, true);
+    return () => {
+      window.removeEventListener('pointerdown', touch, true);
+      window.removeEventListener('keydown', touch, true);
+    };
+  }, []);
 
   useImperativeHandle(props.zoomRef, () => ({
     zoom(factor, clientPosition) {
