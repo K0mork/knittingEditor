@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  listenNativeZoom, NATIVE_EXPORT_FINISHED_EVENT, listenNativeError, listenNativeBackupSelected, notifyNativeReady, requestNativeBackupOpen, saveBlobWithNativeBridge,
+  listenNativeStore, requestNativeProPurchase, requestNativeProRestore, requestNativeStoreStatus, listenNativeZoom, NATIVE_EXPORT_FINISHED_EVENT, listenNativeError, listenNativeBackupSelected, notifyNativeReady, requestNativeBackupOpen, saveBlobWithNativeBridge,
 } from './nativeBridge';
 
 function finishNativeExport(detail: unknown) {
@@ -216,4 +216,54 @@ it('validates native zoom numbers and removes the listener', () => {
   remove();
   send({ factor: 1, x: 1, y: 2 });
   expect(listener).toHaveBeenCalledTimes(1);
+});
+
+describe('Pro store', () => {
+  const EVENT = 'knittingEditorNativeStoreChanged';
+  const send = (detail: unknown) => window.dispatchEvent(new CustomEvent(EVENT, { detail }));
+
+  it('asks native code for the status, the purchase and the restore', () => {
+    expect(requestNativeProPurchase()).toBe(false);
+    const postMessage = vi.fn();
+    window.webkit = { messageHandlers: { knittingEditor: { postMessage } } };
+    expect([requestNativeStoreStatus(), requestNativeProPurchase(), requestNativeProRestore()]).toEqual([true, true, true]);
+    expect(postMessage.mock.calls).toEqual([
+      [{ version: 1, type: 'storeStatus' }],
+      [{ version: 1, type: 'storePurchasePro' }],
+      [{ version: 1, type: 'storeRestore' }],
+    ]);
+  });
+
+  it('receives the status and keeps Pro through a failure', () => {
+    const listener = vi.fn();
+    const stop = listenNativeStore(listener);
+    const statuses = [
+      { pro: null, displayPrice: null, state: 'loading' },
+      { pro: false, displayPrice: '¥1', state: 'ready' },
+      { pro: true, displayPrice: null, state: 'failed', failure: 'productUnavailable' },
+    ];
+    statuses.forEach(send);
+    expect(listener.mock.calls).toEqual(statuses.map((status) => [status]));
+    stop();
+    send(statuses[1]);
+    expect(listener).toHaveBeenCalledTimes(statuses.length);
+  });
+
+  it.each([
+    ['no detail', null],
+    ['a missing entitlement', { displayPrice: null, state: 'ready' }],
+    ['a truthy entitlement', { pro: 1, displayPrice: null, state: 'ready' }],
+    ['a numeric price', { pro: false, displayPrice: 1, state: 'ready' }],
+    ['an empty price', { pro: false, displayPrice: '', state: 'ready' }],
+    ['an unknown state', { pro: true, displayPrice: null, state: 'unlocked' }],
+    ['a failure without a reason', { pro: false, displayPrice: null, state: 'failed' }],
+    ['a failure with an unknown reason', { pro: false, displayPrice: null, state: 'failed', failure: 'other' }],
+    ['a reason without a failure', { pro: false, displayPrice: null, state: 'ready', failure: 'unverified' }],
+  ])('ignores %s', (_, detail) => {
+    const listener = vi.fn();
+    const stop = listenNativeStore(listener);
+    send(detail);
+    stop();
+    expect(listener).not.toHaveBeenCalled();
+  });
 });

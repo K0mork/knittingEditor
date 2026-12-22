@@ -67,6 +67,17 @@ final class NativeBridgeMessageTests: XCTestCase {
         )
     }
 
+    func testDecodeStoreMessages() {
+        for (type, expected) in [
+            ("storeStatus", NativeBridgeMessage.storeStatus), ("storePurchasePro", .storePurchasePro), ("storeRestore", .storeRestore),
+        ] {
+            XCTAssertEqual(NativeBridgeMessage.decode(body: ["version": 1, "type": type]), .success(expected))
+            XCTAssertEqual(NativeBridgeMessage.decode(body: ["version": 2, "type": type]), .failure(.unsupportedVersion))
+        }
+        // 商品はSwift側で決める。Webから別の商品を指定する手段は無い。
+        XCTAssertEqual(NativeBridgeMessage.decode(body: ["version": 1, "type": "storePurchase"]), .failure(.unsupportedType))
+    }
+
     func testDecodeExportFile() {
         let message = NativeBridgeMessage.decode(body: [
             "version": 1,

@@ -1,0 +1,49 @@
+{
+  "identifier" : "7C2E51B4",
+  "nonRenewingSubscriptions" : [
+
+  ],
+  "products" : [
+    {
+      "displayPrice" : "1",
+      "familyShareable" : true,
+      "internalID" : "A1F0C001",
+      "localizations" : [
+        {
+          "description" : "自動テスト用。価格は実際のものではない",
+          "displayName" : "棒針編み図エディタ Pro",
+          "locale" : "ja"
+        }
+      ],
+      "productID" : "com.k0mork.knittingEditor.pro",
+      "referenceName" : "Pro",
+      "type" : "NonConsumable"
+    },
+    {
+      "displayPrice" : "1",
+      "familyShareable" : false,
+      "internalID" : "A1F0C002",
+      "localizations" : [
+        {
+          "description" : "自動テスト用。Proではない商品で解放しないことを確かめる",
+          "displayName" : "テスト用の別の商品",
+          "locale" : "ja"
+        }
+      ],
+      "productID" : "com.k0mork.knittingEditor.tests.other",
+      "referenceName" : "Other",
+      "type" : "NonConsumable"
+    }
+  ],
+  "settings" : {
+    "_locale" : "ja_JP",
+    "_storefront" : "JPN"
+  },
+  "subscriptionGroups" : [
+
+  ],
+  "version" : {
+    "major" : 3,
+    "minor" : 0
+  }
+}

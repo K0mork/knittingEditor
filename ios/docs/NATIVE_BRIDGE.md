@@ -27,6 +27,8 @@ Swift側は`webReady`を受けると、準備中の表示（「編み図を準�
 
 編み進めモードの全画面（#511）に入ったときは`{"version":1,"type":"knitFullScreen","active":true,"orientation":"landscape"}`、終えたときは`active`を`false`にして送る。`orientation`は`portrait`か`landscape`で、向きを固定できる画面（iPhone。開いたiPhone Duoの内側の画面を除く）だけが付ける。Swiftは全画面の間だけ、ステータスバーとホームインジケータを隠し、WebViewを画面の上端まで広げ、`orientation`があればその向きに固定する。`orientation`が無ければ端末の向きに従う。`knitMode`が抜けたとき（Webからの通知を待たずに抜けたものとして扱う場合を含む）は、全画面も終える。`active`が真偽値でないメッセージと、知らない`orientation`のメッセージは拒否する。
 
+Pro（#542）は`storeStatus`（購入状態を送り直し、価格をまだ取得していなければ取得する）、`storePurchasePro`（購入を始める）、`storeRestore`（購入を復元する）を、`{"version":1,"type":"storeStatus"}`の形で送る。商品はSwift側で決め、Webからは指定できない。`storeRestore`は、利用者が「購入を復元」を押したときだけ送る。結果は「Proの購入状態（Swift → Web）」の節を参照。
+
 Swiftはファイル種別、ファイル名、Base64、128 MiBの上限を検証し、失敗時は`knittingEditorNativeError`イベントを発生させる。出力は一時ファイルを介して「ファイルに保存」または共有シートへ渡す。
 
 `id`は書き出しの結果を返す先の要求ID（#122）で、英数字・`-`・`_`の1〜64文字に限る。`id`が無い`exportFile`も受け付け（`version: 1`のまま後方互換）、結果を返さない。形の合わない`id`は`knittingEditorNativeError`で拒否する。結果は「書き出しの結果（Swift → Web）」の節を参照。
@@ -158,6 +160,25 @@ window.dispatchEvent(new CustomEvent('knittingEditorNativeExportFinished', { det
 Web側（`ios/Web/src/nativeBridge.ts`の`saveBlobWithNativeBridge`）は要求IDごとに結果を待ち、`iosPlatform.saveFile`が`SaveFileOutcome.saved`として返す。共有の編集画面は`saved`が`false`のときだけ最後のバックアップ日時を記録しない。このため「最後のバックアップ」は、保存・共有を終えた日時になり、取りやめたときは変わらず、書き出しを勧める帯も残る。PNG・PDFも同じ経路で結果を返すが、使い道はない（評価の依頼はSwift側で判定する）。
 
 要求を送った文書が別の文書に置き換わったとき（使い方ページへ移った、同梱ページを読み直した）は、待っていたWebの処理ごと消えている。Swiftは`didCommit`で要求IDを捨て、新しい文書へ古い結果を送らない（一時ファイルは保存画面を閉じたときに消す）。Webは知らないIDの結果を捨て、`status: 'error'`でなく`saved`が真偽値でない結果は不明（`undefined`）として扱う。不明のときは、Web版のダウンロードと同じく渡した時点を書き出した日時とする。
+
+## Proの購入状態（Swift → Web）
+
+```js
+window.dispatchEvent(new CustomEvent('knittingEditorNativeStoreChanged', {
+  detail: { pro: false, displayPrice: null, state: 'failed', failure: 'productUnavailable' },
+}));
+```
+
+`webReady`を受けたときに最新の状態を1回送り、以降は変わったときと`storeStatus`を受けたときに送る。編集画面以外を表示している間は送らない。Web側は`listenNativeStore`で受け、形の合わないものを無視する。
+
+| 項目 | 値 |
+|---|---|
+| `pro` | Proを使えるか。利用権限の確認が終わるまでは`null`。`state`が`failed`でも、確認済みの値を保つ |
+| `displayPrice` | App Storeが返した価格の表記。取得する前と、取得できなかったときは`null` |
+| `state` | `loading`（利用権限の確認中、または価格の取得中）・`ready`・`purchasing`・`restoring`・`pending`（承認待ちなど）・`failed` |
+| `failure` | `failed`のときだけ付ける理由。`productUnavailable`（商品を取得できない）・`purchaseFailed`・`unverified`（取引の署名を検証できない）・`restoreFailed`。利用者に見せる文面はWeb側が選ぶ |
+
+購入・サインインの取りやめは失敗として扱わず、`ready`へ戻す。復元しても購入が見つからなければ、`pro`が`false`のまま`ready`になる。
 
 ## アプリ情報（Swift → Web）
 

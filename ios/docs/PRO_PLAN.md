@@ -36,7 +36,7 @@ iOS版に買い切りのアプリ内課金「Pro」を追加するための実�
 | 種類 | 非消耗型（Non-Consumable）。買い切り |
 | Product ID | `com.k0mork.knittingEditor.pro` |
 | 価格 | 買い切り。価格は公開前の非公開メモで管理し、発売時にApp Store Connectで設定する（日本を基準価格にし、他の配信地域はApp Storeの自動換算。EU加盟国では配信しない：[`APP_STORE_METADATA.md`](APP_STORE_METADATA.md)の「配信地域」） |
-| ファミリー共有 | 有効にする（推奨。未決事項を参照） |
+| ファミリー共有 | 有効にする。有効にした後は取り消せない（[Appleの仕様](https://developer.apple.com/documentation/storekit/supporting-family-sharing-in-your-app)） |
 | 発売時の内容 | 編み進めモード（第1弾）。購入案内には、そのバージョンで実際に使える機能だけを書く |
 | 将来候補 | 自動バックアップ（第2弾）など。未実装機能や「今後の全専用機能」を購入時の約束にしない |
 
@@ -223,35 +223,12 @@ iOS版に買い切りのアプリ内課金「Pro」を追加するための実�
 - 購入の復元は、利用者が「購入を復元」を押したときに`AppStore.sync()`を呼び、最新の利用権限を再確認する。復元処理の失敗で既存の検証済み利用権限を勝手に取り消さない。
 - 自前のサーバーは持たない。レシートの検証も端末内で完結させる。
 
-### 5.2 ネイティブ連携のメッセージ（案）
+### 5.2 ネイティブ連携のメッセージ
 
-今の`NativeBridgeMessage`（version 1）に種類を足す。
+購入の要求（`storeStatus`・`storePurchasePro`・`storeRestore`）と購入状態の通知は、[`NATIVE_BRIDGE.md`](NATIVE_BRIDGE.md)の「Web → Swift」と「Proの購入状態（Swift → Web）」に定める。
 
-Web → Swift:
-
-```json
-{ "version": 1, "type": "storeStatus" }
-{ "version": 1, "type": "storePurchasePro" }
-{ "version": 1, "type": "storeRestore" }
-{ "version": 1, "type": "setKeepAwake", "enabled": true }
-```
-
-Swift → Web（`CustomEvent`の`detail`）:
-
-```json
-{
-  "pro": true,
-  "displayPrice": "¥X,XXX",
-  "state": "ready"
-}
-```
-
-- `state`は`loading`・`ready`・`purchasing`・`pending`・`failed`のいずれか。
-- `pro`は購入状態の確認中は`null`、確認後は`true`または`false`。確認中に未購入と断定して保存済み進捗を上書きしない。
-- `displayPrice`は価格取得前・取得失敗時には`null`。商品取得や購入処理の状態が`failed`でも、有効な利用権限があれば`pro: true`を維持する。
-- `failed`のときは、利用者に見せる`message`を添える。
-- バックアップの配送と同じく、Swiftは`webReady`を受け取った後に最新の購入状態を1回送り、以降は変化があったときに送る。
-- 全画面（§3.9）の開始・終了と、iPhoneで選んだ向きを伝えるWeb → Swiftのメッセージも足す。
+- 購入状態の確認中（`pro`が`null`）は、未購入と断定して保存済み進捗を上書きしない。
+- 価格の取得は通信が要るので、起動時ではなく、購入の案内を出すときに`storeStatus`で始める。
 
 ### 5.3 Web（共通コア）側の境界
 
@@ -300,7 +277,6 @@ Swift → Web（`CustomEvent`の`detail`）:
 | [`docs/APP_REVIEW_NOTES.md`](APP_REVIEW_NOTES.md) | 「課金なし」の記述を改め、Proの確認手順（Sandbox、購入案内の出し方、復元の場所）と、オフライン時に購入済みの判定がどう動くかを書く |
 | `public/support/index.html`（サポートページ） | Pro公開時に、買い切りで約束することと約束しないこと（§2「提供を続ける範囲」）、購入・復元の問い合わせ先、返金はAppleへ申請することを書く |
 | [`docs/APP_STORE_METADATA.md`](APP_STORE_METADATA.md) | Pro公開時に無料の編集・出力、10段までの無料体験、全段利用の買い切りを明示し、アプリ内課金の登録内容（名前・説明・審査用スクリーンショット）を加える。発売時に使える機能だけを掲載する |
-| [`docs/NATIVE_BRIDGE.md`](NATIVE_BRIDGE.md) | 5.2のメッセージを正式な仕様として移す |
 | [`docs/WEB_SYNC.md`](../../docs/WEB_SYNC.md)（リポジトリルート） | `EditorView`の`knitting`プロパティと、iOS版だけが渡すことを追記する |
 | `App/PrivacyInfo.xcprivacy` | 収集データが増えないことを確認する（StoreKitだけなら変更なしの見込み） |
 | 特定商取引法の表記ページ | §5.5の内容でページを作り、サイトマップと`check-dist`・`check-live-site`の検査に加える。サポートページとPro購入案内からリンクする |
@@ -386,6 +362,5 @@ Swift → Web（`CustomEvent`の`detail`）:
 | 押し続けたときの連続送り | なし／長押しで連続 | なし（誤操作を避ける） |
 | 1本指スクロールの慣性 | なし／あり | 第1弾はなし。実機で使いにくければ足す |
 | 表目側・裏目側や読む向きの表示 | なし／段番号の偶奇で表示 | 第1弾はなし。往復編みと輪編みで意味が変わるため |
-| ファミリー共有 | 有効／無効 | 有効を推奨。評価・売上への効果は未確認。有効化後は取り消せないため、登録時に方針を確定する。[Appleの仕様](https://developer.apple.com/documentation/storekit/supporting-family-sharing-in-your-app) |
 | 第2弾での進み具合のバックアップ | 含めないことを明示／互換性を保って含める | 第2弾の発売前に、復元できる範囲を確定する（§4） |
 | 自動バックアップの頻度と世代数 | — | 第2弾の設計時に決める |

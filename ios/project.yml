@@ -49,6 +49,9 @@ targets:
       # Web側と同じ`.knit`バイト列でブリッジを検証する。テストへ複製すると無言で乖離する。
       - path: test-fixtures/knitting-editor-v2-interop.knit.b64
         buildPhase: resources
+      # StoreKitTestの商品の定義。アプリには含めない。価格は実際のものではない。
+      - path: Tests/StoreKit/Pro.storekit
+        buildPhase: resources
     dependencies:
       - target: knittingEditor
     settings:
