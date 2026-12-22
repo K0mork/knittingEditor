@@ -286,6 +286,64 @@ final class KnittingEditorUITests: XCTestCase {
         XCTAssertTrue(canvas.label.contains("150段目を編んでいます"), canvas.label)
     }
 
+    /// 編み図ごとに最後に編んでいた段を覚え、編み図の切り替え・再起動・段の編集の後も同じ段から再開する（#548）。
+    func testKnitRowResumesAfterSwitchingRelaunchingAndEditingRows() throws {
+        try XCTSkipIf(
+            UIDevice.current.userInterfaceIdiom == .pad,
+            "端末の形に依存しない確認なので、iPhoneで確かめる"
+        )
+        let app = XCUIApplication()
+        app.launch()
+        XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: Self.editorAppearanceTimeout))
+        let suffix = UUID().uuidString.prefix(8)
+        let knitted = "段の再開A-\(suffix)"
+        let other = "段の再開B-\(suffix)"
+        createDocument(named: other, in: app)
+        createDocument(named: knitted, in: app)
+        let canvas = app.webViews.firstMatch.otherElements
+            .matching(NSPredicate(format: "label CONTAINS %@", "編み図編集盤面"))
+            .firstMatch
+        XCTAssertTrue(canvas.waitForExistence(timeout: Self.editorAppearanceTimeout), app.debugDescription)
+
+        // 初めて編む編み図は1段目から始まる。段を送った直後にアプリを離れても、送った段が残る。
+        enterKnitting(in: app)
+        waitForKnitRow(1, on: canvas, in: app)
+        jumpToKnitRow("11", in: app)
+        waitForKnitRow(11, on: canvas, in: app)
+        app.buttons["次の段へ"].tap()
+        XCUIDevice.shared.press(.home)
+        XCTAssertTrue(app.wait(for: .runningBackground, timeout: Self.editorAppearanceTimeout))
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(canvas.waitForExistence(timeout: Self.editorAppearanceTimeout), app.debugDescription)
+        enterKnitting(in: app)
+        waitForKnitRow(12, on: canvas, in: app)
+
+        // 別の編み図は自分の段から始まり、戻ると元の段から再開する。
+        leaveKnitting(in: app)
+        selectSaveProbeDocument(other, in: app)
+        enterKnitting(in: app)
+        waitForKnitRow(1, on: canvas, in: app)
+        leaveKnitting(in: app)
+        selectSaveProbeDocument(knitted, in: app)
+        enterKnitting(in: app)
+        waitForKnitRow(12, on: canvas, in: app)
+
+        // 12段目の下に1段足すと13段目、取り消すと12段目、12段目を消すと11段目から再開する。
+        leaveKnitting(in: app)
+        editRow("段を挿入", at: "11", in: app)
+        enterKnitting(in: app)
+        waitForKnitRow(13, on: canvas, in: app)
+        leaveKnitting(in: app)
+        app.buttons["元に戻す"].tap()
+        enterKnitting(in: app)
+        waitForKnitRow(12, on: canvas, in: app)
+        leaveKnitting(in: app)
+        editRow("段を削除", at: "12", in: app)
+        enterKnitting(in: app)
+        waitForKnitRow(11, on: canvas, in: app)
+    }
+
     /// 大きな文字で番号帯を確認し、消去モードのピンチが記号を消さないことを確認する。
     func testCanvasLabelsWithLargeTextAndErasePinch() {
         let app = XCUIApplication()
@@ -2733,6 +2791,32 @@ final class KnittingEditorUITests: XCTestCase {
             .completed,
             "\(row)段目にならない: \(canvas.label) \(app.debugDescription)"
         )
+    }
+
+    private func enterKnitting(in app: XCUIApplication) {
+        let knit = app.buttons["編む"]
+        XCTAssertTrue(waitForHittable(knit, timeout: Self.editorAppearanceTimeout), app.debugDescription)
+        knit.tap()
+        XCTAssertTrue(app.buttons["編集に戻る"].waitForExistence(timeout: Self.editorAppearanceTimeout), app.debugDescription)
+    }
+
+    private func leaveKnitting(in app: XCUIApplication) {
+        app.buttons["編集に戻る"].tap()
+        XCTAssertTrue(app.buttons["編む"].waitForExistence(timeout: Self.editorAppearanceTimeout), app.debugDescription)
+    }
+
+    /// 盤面設定の「段を挿入」「段を削除」に段番号を入力して決定し、パネルを閉じる。
+    private func editRow(_ action: String, at row: String, in app: XCUIApplication) {
+        app.buttons["盤面"].tap()
+        let button = app.buttons[action]
+        XCTAssertTrue(button.waitForExistence(timeout: Self.editorAppearanceTimeout), app.debugDescription)
+        button.tap()
+        let field = app.textFields["入力"]
+        XCTAssertTrue(field.waitForExistence(timeout: Self.editorAppearanceTimeout), app.debugDescription)
+        replaceText(row, in: field, app: app)
+        confirmDialog(closing: field, in: app)
+        app.buttons["閉じる"].tap()
+        XCTAssertTrue(waitForDisappearance(of: button, timeout: Self.editorAppearanceTimeout), app.debugDescription)
     }
 
     /// 編み進めモードの段数の表示を押し、段番号を入力して決定する。

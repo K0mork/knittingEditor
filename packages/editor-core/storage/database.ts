@@ -2,6 +2,7 @@ import { normalizeGuideLines, type GuideLine } from '../model/guideLines';
 import { BackupLimitError, InvalidBackupError } from './backupErrors';
 import { openDB, unwrap, type DBSchema, type IDBPDatabase } from 'idb';
 import { Board, cellStitchId, packCell, type PatternBlock } from '../model/Board';
+import type { KnitRows } from '../model/knitProgress';
 import { STITCH_BY_ID } from '../stitches/catalog';
 import { isRepresentableDateTime } from '../util/dateTime';
 import { compareDocuments } from './documentOrder';
@@ -144,9 +145,15 @@ function nextUpdatedAt(previous: number): number {
   return isRepresentableDateTime(previous) && isRepresentableDateTime(next) ? Math.max(Date.now(), next) : Date.now();
 }
 
+/**
+ * 盤面を保存する。`knitRows`を渡すと、編んでいる段の番号も同じトランザクションで保存する。
+ * 段を追加・削除した盤面と段番号の片方だけが残ると、違う段から再開してしまうため。
+ * 盤面と同じ時点の値になるよう、盤面を写すときに呼ぶ。
+ */
 export async function saveDocument(
   document: Pick<ChartDocument, 'id' | 'name' | 'createdAt' | 'updatedAt'> & Partial<Pick<ChartDocument, 'backgroundColor'>>,
   board: Board,
+  knitRows?: () => KnitRows | undefined,
 ): Promise<ChartDocument> {
   const db = await database();
   const transaction = db.transaction(['documents', 'settings'], 'readwrite');
@@ -168,8 +175,10 @@ export async function saveDocument(
         };
         delete saved.guideLines;
         if (board.lines.length) saved.guideLines = board.lines.map((line) => ({ ...line }));
-        const writes = [store.put(saved)];
-        if (conflict) writes.push(transaction.objectStore('settings').put({ key: 'activeDocumentId', value: saved.id }));
+        const settings = transaction.objectStore('settings');
+        const rows = knitRowRecords(saved.id, knitRows?.() ?? {});
+        const writes = [store.put(saved), ...rows.map((record) => settings.put(record))];
+        if (conflict) writes.push(settings.put({ key: 'activeDocumentId', value: saved.id }));
         void Promise.all(writes).then(() => resolve(), reject);
       } catch (error) { reject(error); }
     };
@@ -228,12 +237,14 @@ export async function deleteDocument(id: string, nextActiveId?: string): Promise
  */
 export async function deleteDocuments(ids: readonly string[], nextActiveId?: string): Promise<void> {
   const db = await database();
-  // 最後のバックアップ日時も一緒に消し、消した編み図の記録を設定に残さない。
+  // 最後のバックアップ日時と編んでいた段も一緒に消し、消した編み図の記録を設定に残さない。
   const transaction = db.transaction(['documents', 'settings'], 'readwrite');
   await finishTransaction(transaction, async () => {
     for (const id of ids) {
       await transaction.objectStore('documents').delete(id);
       await transaction.objectStore('settings').delete(lastBackupKey(id));
+      await transaction.objectStore('settings').delete(knitProgressKey(id));
+      await transaction.objectStore('settings').delete(knitTrialProgressKey(id));
     }
     if (nextActiveId) await transaction.objectStore('settings').put({ key: 'activeDocumentId', value: nextActiveId });
   });
@@ -293,6 +304,46 @@ export async function recordBackup(documentIds: string[] | undefined, at: number
     for (const id of ids) await transaction.objectStore('settings').put({ key: lastBackupKey(id), value: recordedAt });
   });
   return recordedAt;
+}
+
+/**
+ * 編み進めモードで編んでいた段の設定キー。編み図ごとに、購入済みの記録と試用の記録を分けて持つ。
+ * 編み図の記録には入れないので、`.knit`の書き出しと複製には引き継がれない。
+ */
+export function knitProgressKey(documentId: string): string {
+  return `knitProgress:${documentId}`;
+}
+export function knitTrialProgressKey(documentId: string): string {
+  return `knitTrialProgress:${documentId}`;
+}
+
+function knitRowRecords(documentId: string, rows: KnitRows): SettingsRecord[] {
+  return [
+    ...(rows.pro === undefined ? [] : [{ key: knitProgressKey(documentId), value: rows.pro }]),
+    ...(rows.trial === undefined ? [] : [{ key: knitTrialProgressKey(documentId), value: rows.trial }]),
+  ];
+}
+
+/** 編み図で編んでいた段。まだ編んでいなければ空。 */
+export async function getKnitRows(documentId: string): Promise<KnitRows> {
+  const settings = (await database()).transaction('settings').store;
+  const [pro, trial] = await Promise.all([settings.get(knitProgressKey(documentId)), settings.get(knitTrialProgressKey(documentId))]);
+  return {
+    ...(typeof pro?.value === 'number' ? { pro: pro.value } : {}),
+    ...(typeof trial?.value === 'number' ? { trial: trial.value } : {}),
+  };
+}
+
+/**
+ * 段番号だけを保存する。渡さなかった方の記録は変えない。編み図があるかを同じトランザクションで
+ * 確かめ、段送りの直後に編み図が削除されても、消した記録を書き戻さない。
+ */
+export async function saveKnitRows(documentId: string, rows: KnitRows): Promise<void> {
+  const transaction = (await database()).transaction(['documents', 'settings'], 'readwrite');
+  await finishTransaction(transaction, async () => {
+    if (await transaction.objectStore('documents').getKey(documentId) === undefined) return;
+    for (const record of knitRowRecords(documentId, rows)) await transaction.objectStore('settings').put(record);
+  });
 }
 
 export async function initializeStorage(): Promise<{ documents: ChartDocument[]; activeId: string }> {

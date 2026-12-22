@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useReducer, useRef } from 'react';
+import { knitRowLimit, type KnitAccess } from '../model/knitProgress';
+import type { KnitProgressStore } from '../state/knitProgressStore';
 import { hasOpenModal, isEditableTarget } from './hooks';
 
 /** 段番号の入力を読んだ結果。 */
@@ -21,13 +23,18 @@ export function parseKnitRowInput(text: string, total: number): KnitRowInput {
   return row >= 1 && row <= total ? { ok: true, row } : { ok: false, message };
 }
 
+export const KNIT_ROW_SAVE_ERROR_MESSAGE = '編んでいる段を保存できませんでした。';
+
 export interface KnitRowOptions {
-  /** 開いている編み図。替わったら1段目に戻す（進み具合の保存は#548）。 */
-  documentId: string | undefined;
+  /** 開いている編み図の進み具合。 */
+  store: KnitProgressStore | undefined;
   /** 盤面の段数。 */
   total: number;
-  /** その段へ進めてよいか。無料で試せる範囲（#543）を差し込む。省くと常に進める。 */
-  canReachRow?: (row: number) => boolean;
+  /** 購入済みか試用か。変わったら、それぞれの記録に切り替える。 */
+  access: KnitAccess;
+  /** 編み進めモードに入っているか。入ったときに、まだ無い記録を作る。 */
+  active: boolean;
+  notify: (text: string) => void;
 }
 
 export interface KnitRow {
@@ -38,34 +45,60 @@ export interface KnitRow {
   next: () => boolean;
   /** 前の段（下）へ。1段目では何もせず`false`を返す。 */
   previous: () => boolean;
-  /** 指定の段へ。整数で1〜段数のときだけ移り、`true`を返す。 */
+  /** 指定の段へ。整数で、1段目から進める最後の段までのときだけ移り、`true`を返す。 */
   goTo: (row: number) => boolean;
+  /** 段番号の保存を終えるまで待つ。盤面を保存した後、画面を離れる前に呼ぶ。 */
+  save: () => Promise<boolean>;
 }
 
 /**
- * 編み進めモードで今編んでいる段を、開いている編み図ごとにメモリ上で持つ。
- * 最初は1段目。段数が減ったら最終段に丸めて見せる。
+ * 編み進めモードで今編んでいる段。段は編み図ごとに覚え、送るたびにすぐ保存する。
+ * まだ編んでいない編み図は1段目から始める。
  */
-export function useKnitRow({ documentId, total, canReachRow }: KnitRowOptions): KnitRow {
-  const [stored, setStored] = useState<{ documentId: string | undefined; row: number }>({ documentId, row: 1 });
-  const row = stored.documentId === documentId ? clampKnitRow(stored.row, total) : 1;
-  // 描画を待たずに続けて押されても、押した回数だけ進むよう、最新の値を参照で持つ。
-  const latestRef = useRef({ documentId, total, row, canReachRow });
-  latestRef.current = { documentId, total, row, canReachRow };
+export function useKnitRow({ store, total, access, active, notify }: KnitRowOptions): KnitRow {
+  const [, refresh] = useReducer((count: number) => count + 1, 0);
+  const latestRef = useRef({ store, total, access, notify });
+  latestRef.current = { store, total, access, notify };
+  // 同じ失敗を段を送るたびに知らせない。保存できたら、次の失敗はまた知らせる。
+  const failedRef = useRef(false);
+
+  const save = useCallback(async () => {
+    const { store: target } = latestRef.current;
+    if (!target) return true;
+    const saved = await target.flush();
+    if (!saved && !failedRef.current) latestRef.current.notify(KNIT_ROW_SAVE_ERROR_MESSAGE);
+    failedRef.current = !saved;
+    return saved;
+  }, []);
+
+  useEffect(() => {
+    if (!active || !store) return;
+    store.progress.begin(access);
+    refresh();
+    void save();
+  }, [active, store, access, save]);
+
+  const currentRow = () => {
+    const { store: target, total: rows, access: current } = latestRef.current;
+    return target ? clampKnitRow(target.progress.row(current), knitRowLimit(rows, current)) : 1;
+  };
+  const currentRowRef = useRef(currentRow);
+  currentRowRef.current = currentRow;
 
   const goTo = useCallback((target: number) => {
-    const latest = latestRef.current;
-    if (!Number.isInteger(target) || target < 1 || target > latest.total) return false;
-    if (target === latest.row) return true;
-    if (latest.canReachRow && !latest.canReachRow(target)) return false;
-    latest.row = target;
-    setStored({ documentId: latest.documentId, row: target });
+    const { store: progressStore, total: rows, access: current } = latestRef.current;
+    if (!progressStore || !Number.isInteger(target) || target < 1 || target > knitRowLimit(rows, current)) return false;
+    if (target === currentRowRef.current()) return true;
+    progressStore.progress.moveTo(current, target);
+    refresh();
+    void save();
     return true;
-  }, []);
-  const next = useCallback(() => goTo(latestRef.current.row + 1), [goTo]);
-  const previous = useCallback(() => goTo(latestRef.current.row - 1), [goTo]);
+  }, [save]);
+  // 描画を待たずに続けて押されても、押した回数だけ進むよう、そのつど今の段を読む。
+  const next = useCallback(() => goTo(currentRowRef.current() + 1), [goTo]);
+  const previous = useCallback(() => goTo(currentRowRef.current() - 1), [goTo]);
 
-  return { row, total, next, previous, goTo };
+  return { row: currentRow(), total, next, previous, goTo, save };
 }
 
 /**

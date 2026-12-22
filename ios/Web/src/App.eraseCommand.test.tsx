@@ -26,7 +26,7 @@ vi.mock('@knitting-editor/editor-core/ui/useEditorController', () => ({
     exports: { runPngExport: vi.fn(), runPdfExport: vi.fn() },
     edits: { undo: vi.fn(), redo: vi.fn() },
     tools: { mode: 'draw', chooseMode: vi.fn() },
-    knitting: { active: false, enter: vi.fn(), exit: vi.fn() },
+    knitting: { active: false, enter: vi.fn(), exit: vi.fn(), saveRow: vi.fn(async () => true) },
   }),
 }));
 vi.mock('@knitting-editor/editor-core/ui/EditorView', () => ({ EditorView: () => null }));
