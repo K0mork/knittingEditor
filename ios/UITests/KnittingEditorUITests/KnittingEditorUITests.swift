@@ -1343,13 +1343,16 @@ final class KnittingEditorUITests: XCTestCase {
             for: [exportFinished],
             timeout: mayAskToReplace ? 15 : Self.editorAppearanceTimeout
         )
-        if exportWaitResult != .completed {
+        // 置き換えの確認が出ている間に、保存画面の問い合わせが一時的に「無い」を返すことがある（#570）。
+        // 名前を変えられなかった回は、閉じたと判定した後も、確認が出ていないかを見てから進む。
+        if mayAskToReplace || exportWaitResult != .completed {
             // 保存画面が残るのは、前回の同名ファイルの置き換え確認が出ているときだけ。
             XCTAssertTrue(mayAskToReplace, app.debugDescription)
             let replace = app.buttons.matching(NSPredicate(format: "label IN %@", ["置き換え", "Replace"])).firstMatch
-            if mayAskToReplace && replace.waitForExistence(timeout: 10) {
+            if mayAskToReplace && replace.waitForExistence(timeout: exportPicker.exists ? 10 : 3) {
                 waitUntilStill(replace)
                 replace.tap()
+                assertDisappears(replace, from: app, note: "置き換えの確認")
             }
             assertDisappears(exportPicker, from: app)
         }
