@@ -149,6 +149,8 @@ const glyphs: Record<string, GlyphDefinition> = {
   left_cross: cable(1, 1, 'left'),
   purl_right_cross: cable(1, 1, 'right', { purlUnder: true }),
   purl_left_cross: cable(1, 1, 'left', { purlUnder: true }),
+  right_up_two_one_cross: cable(1, 2, 'right'),
+  left_up_two_one_cross: cable(2, 1, 'left'),
   purl_right_up_two_cross: cable(1, 2, 'right', { purlUnder: true }),
   purl_left_up_two_cross: cable(2, 1, 'left', { purlUnder: true }),
   purl_right_cross_twist_stitch: twistCross('right'),

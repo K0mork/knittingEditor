@@ -5,7 +5,7 @@ test('lists every stitch symbol in the app order', { tag: '@static' }, async ({ 
   expect(response?.status()).toBe(200);
   await expect(page).toHaveTitle('編み目記号の一覧｜棒針編み図エディタ');
   await expect(page.locator('h1')).toHaveText('編み目記号の一覧');
-  await expect(page.locator('article.stitch')).toHaveCount(29);
+  await expect(page.locator('article.stitch')).toHaveCount(31);
   await expect(page.locator('section.category')).toHaveCount(5);
   await expect(page.locator('section#basic h2')).toHaveText('基本の記号（7）');
   await expect(page.locator('section#utility h2')).toHaveText('補助の記号（1）');
@@ -16,7 +16,7 @@ test('lists every stitch symbol in the app order', { tag: '@static' }, async ({ 
   const widths = await page.locator('article.stitch .symbol svg').evaluateAll(
     (nodes) => nodes.map((node) => node.getBoundingClientRect().width),
   );
-  expect(widths).toHaveLength(29);
+  expect(widths).toHaveLength(31);
   expect(widths.every((width) => width > 20)).toBe(true);
 
   // 直接開いたURLのまま再読み込みできる。
