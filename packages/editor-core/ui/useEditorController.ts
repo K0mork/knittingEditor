@@ -17,6 +17,7 @@ import { useEditorPanel } from './useEditorPanel';
 import { useEditorTools } from './useEditorTools';
 import { useExportCommands } from './useExportCommands';
 import { useBackupCommands } from './useBackupCommands';
+import { useKnitFullScreen } from './useKnitFullScreen';
 import { useKnitMode } from './useKnitMode';
 import { parseKnitRowInput, useKnitRow, useKnitRowShortcuts } from './useKnitRow';
 import { useSelectionCommands } from './useSelectionCommands';
@@ -146,6 +147,7 @@ export function useEditorController(options: EditorControllerOptions) {
     store: knitProgress, total: board?.rows ?? 0, access: options.knitAccess ?? 'pro', active: knit.active, notify,
   });
   const { next: nextKnitRow, previous: previousKnitRow, goTo: goToKnitRow } = knitRow;
+  const knitFullScreen = useKnitFullScreen(knit.active);
   useKnitRowShortcuts({ active: knit.active, next: nextKnitRow, previous: previousKnitRow });
   const knitRowRef = useRef(knitRow);
   knitRowRef.current = knitRow;
@@ -226,7 +228,7 @@ export function useEditorController(options: EditorControllerOptions) {
     knitting: {
       active: knit.active, enter: enterKnitMode, exit: exitKnitMode,
       row: knitRow.row, totalRows: knitRow.total, nextRow: nextKnitRow, previousRow: previousKnitRow, chooseRow: chooseKnitRow,
-      saveRow: knitRow.save,
+      saveRow: knitRow.save, fullScreen: knitFullScreen,
     },
   };
 }

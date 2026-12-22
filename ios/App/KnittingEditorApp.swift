@@ -35,8 +35,9 @@ struct ContentView: View {
             WebViewContainer(model: model)
                 // 地の色を左右と下の端まで広げ、横向きで左右に黒い帯を出さない（#146）。
                 // ボタンなどは、Web側が`env(safe-area-inset-*)`の余白でセーフエリアの内側に置く。
-                // 上の端は、ステータスバーの文字の色と合わせるため広げない。
-                .ignoresSafeArea(.container, edges: [.horizontal, .bottom])
+                // 上の端は、ステータスバーの文字の色と合わせるため広げない。編み進めモードの全画面では
+                // ステータスバーを隠すので、上の端まで広げる。
+                .ignoresSafeArea(.container, edges: model.isKnitFullScreen ? .all : [.horizontal, .bottom])
                 .accessibilityLabel("棒針編み図エディタ")
                 .accessibilityIdentifier("knittingEditorWebView")
 
@@ -72,6 +73,8 @@ struct ContentView: View {
                 .zIndex(1)
             }
         }
+        .statusBarHidden(model.isKnitFullScreen)
+        .persistentSystemOverlays(model.isKnitFullScreen ? .hidden : .automatic)
     }
 }
 

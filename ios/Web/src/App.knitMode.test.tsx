@@ -46,6 +46,7 @@ vi.mock('./nativeBridge', () => ({
   listenNativeError: () => () => {},
   listenNativeZoom: () => () => {},
   notifyNativeCommandState: state.notifyState,
+  notifyNativeKnitFullScreen: () => true,
   notifyNativeKnitMode: state.notifyKnitMode,
   notifyNativeReady: () => {},
   requestNativeBackupOpen: () => false,
@@ -107,4 +108,10 @@ it('waits for the knit row before the app moves to the background, unless the bo
   state.saveNow.mockResolvedValueOnce('failed');
   expect(await window.knittingEditorFlushPendingSave!()).toBe(false);
   expect(state.saveRow).not.toHaveBeenCalled();
+});
+
+it('passes full-screen changes to the native app and lets only iPhone choose the orientation', () => {
+  expect(state.view?.knitting?.onFullScreenChange).toBeTypeOf('function');
+  // テストの環境（jsdom）はiPhoneではない。
+  expect(state.view?.knitting?.chooseFullScreenOrientation).toBe(false);
 });

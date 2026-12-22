@@ -1,3 +1,4 @@
+import type { KnitFullScreenOrientation } from '@knitting-editor/editor-core/ui/useKnitFullScreen';
 import { observeFoldOverlays } from './nativeFoldLayout';
 import type { SaveFileOutcome } from '@knitting-editor/editor-core/platform';
 import { bytesToBase64 } from '@knitting-editor/editor-core/util/base64';
@@ -9,7 +10,7 @@ export interface NativeBackupDetail {
 
 interface NativeBridgeMessage {
   version: 1;
-  type: 'exportFile' | 'openBackup' | 'webReady' | 'commandState' | 'knitMode';
+  type: 'exportFile' | 'openBackup' | 'webReady' | 'commandState' | 'knitMode' | 'knitFullScreen';
   /** `exportFile`の要求ID。ネイティブ側は書き出しを終えたら`knittingEditorNativeExportFinished`で返す。 */
   id?: string;
   filename?: string;
@@ -19,8 +20,10 @@ interface NativeBridgeMessage {
   canRedo?: boolean;
   /** 範囲を選んでいて、入力欄の編集中でもモーダル表示中でもないときだけ真（#428）。 */
   canEraseSelection?: boolean;
-  /** `knitMode`で、編み進めモードに入っているか。ネイティブ側はモード中だけ画面の自動消灯を止める。 */
+  /** `knitMode`では編み進めモードに、`knitFullScreen`では全画面に入っているか。 */
   active?: boolean;
+  /** `knitFullScreen`で、固定する画面の向き。省くと端末の向きに従う。 */
+  orientation?: KnitFullScreenOrientation;
 }
 
 /**
@@ -173,6 +176,14 @@ export function notifyNativeReady(): boolean {
  */
 export function notifyNativeKnitMode(active: boolean): boolean {
   return post({ version: 1, type: 'knitMode', active });
+}
+
+/**
+ * 編み進めモードの全画面に入った・終えたことをネイティブ側へ伝える。ネイティブ側は全画面の間だけ、
+ * ステータスバーとホームインジケータを隠し、WebViewを画面の上端まで広げ、`orientation`があればその向きに固定する。
+ */
+export function notifyNativeKnitFullScreen(active: boolean, orientation?: KnitFullScreenOrientation): boolean {
+  return post({ version: 1, type: 'knitFullScreen', active, ...(active && orientation ? { orientation } : {}) });
 }
 
 /** 元に戻す・やり直す・選んだ範囲の消去をメニューで選べるかどうかをネイティブ側へ伝える。 */

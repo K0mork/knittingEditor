@@ -41,6 +41,27 @@ final class NativeBridgeMessageTests: XCTestCase {
         )
         XCTAssertEqual(NativeBridgeMessage.decode(body: ["version": 1, "type": "knitMode"]), .failure(.invalidEnvelope))
         XCTAssertEqual(
+            NativeBridgeMessage.decode(body: ["version": 1, "type": "knitFullScreen", "active": true, "orientation": "landscape"]),
+            .success(.knitFullScreen(active: true, orientation: .landscape))
+        )
+        XCTAssertEqual(
+            NativeBridgeMessage.decode(body: ["version": 1, "type": "knitFullScreen", "active": true]),
+            .success(.knitFullScreen(active: true, orientation: nil))
+        )
+        // 終えるときは、向きが付いていても固定しない。
+        XCTAssertEqual(
+            NativeBridgeMessage.decode(body: ["version": 1, "type": "knitFullScreen", "active": false, "orientation": "portrait"]),
+            .success(.knitFullScreen(active: false, orientation: nil))
+        )
+        for body in [
+            ["version": 1, "type": "knitFullScreen"],
+            ["version": 1, "type": "knitFullScreen", "active": "true"],
+            ["version": 1, "type": "knitFullScreen", "active": true, "orientation": "sideways"],
+            ["version": 1, "type": "knitFullScreen", "active": true, "orientation": 1]
+        ] as [[String: Any]] {
+            XCTAssertEqual(NativeBridgeMessage.decode(body: body), .failure(.invalidEnvelope))
+        }
+        XCTAssertEqual(
             NativeBridgeMessage.decode(body: ["version": 1, "type": "knitMode", "active": "true"]),
             .failure(.invalidEnvelope)
         )

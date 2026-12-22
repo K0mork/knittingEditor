@@ -154,6 +154,14 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
     }
     #endif
 
+    /// 編み進めモードの全画面で、選ばれた画面の向きに固定する。iPadではシステムがこの値を使わない。
+    func application(
+        _ application: UIApplication,
+        supportedInterfaceOrientationsFor window: UIWindow?
+    ) -> UIInterfaceOrientationMask {
+        model?.supportedOrientations ?? .all
+    }
+
     override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
         if action == #selector(open(_:)) { return model?.canPerform(.restoreBackup) ?? false }
         return super.canPerformAction(action, withSender: sender)

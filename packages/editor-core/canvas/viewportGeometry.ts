@@ -5,6 +5,8 @@ export interface PointerPosition { x: number; y: number }
 export type CanvasLayout = { width: number; height: number; windowWidth: number; windowHeight: number };
 
 export const LABEL_SIZE = 28;
+/** 盤面の端と、番号の帯・表示領域の端との間に空ける幅。 */
+export const EDGE_MARGIN = 8;
 const MIN_CELL_SIZE = 4;
 const MAX_CELL_SIZE = 72;
 const clampCellSize = (cell: number): number => Math.min(MAX_CELL_SIZE, Math.max(MIN_CELL_SIZE, cell));
@@ -41,24 +43,48 @@ export function clampViewport(view: Viewport, board: Pick<Board, 'rows' | 'cols'
 /**
  * 指定の行（上から数えた行index）が表示領域の上下の端に近いか外にあるとき、縦だけ動かして
  * 行の中心を表示領域（番号の帯を除いた部分）の中央に置く。端に近いとみなす幅は表示領域の高さの2割。
+ * 盤面の端に近い行では、盤面の外に余白を作らず端を表示領域の端に合わせる。下端は`bottomMargin`だけ空ける。
  * 横の位置と倍率は変えない。十分内側にあるときは同じ値を返す。
  */
-export function revealRow(view: Viewport, rowIndex: number, board: Pick<Board, 'rows' | 'cols'>, canvas: { width: number; height: number }, band = LABEL_SIZE): Viewport {
+export function revealRow(view: Viewport, rowIndex: number, board: Pick<Board, 'rows' | 'cols'>, canvas: { width: number; height: number }, band = LABEL_SIZE, bottomMargin = EDGE_MARGIN): Viewport {
   const areaHeight = canvas.height - band;
   if (canvas.width - band <= 0 || areaHeight <= 0) return view;
   const margin = areaHeight * 0.2;
   const top = view.y + rowIndex * view.cell;
   if (top >= band + margin && top + view.cell <= canvas.height - margin) return view;
-  return clampViewport({ ...view, y: band + areaHeight / 2 - (rowIndex + 0.5) * view.cell }, board, canvas, band);
+  // 盤面全体が収まるときは中央へ寄せず、はみ出している側だけを戻す。
+  const fits = board.rows * view.cell <= areaHeight - EDGE_MARGIN - bottomMargin;
+  const y = fits ? view.y : band + areaHeight / 2 - (rowIndex + 0.5) * view.cell;
+  return clampViewport({ ...view, y: fillAxis(y, board.rows * view.cell, band + EDGE_MARGIN, canvas.height - bottomMargin) }, board, canvas, band);
+}
+
+/** 盤面の始端・終端より外に空いた余白を詰めた位置。盤面全体が収まるときは、はみ出さない範囲で今の位置のままにする。 */
+function fillAxis(position: number, length: number, start: number, end: number): number {
+  return clamp(position, Math.min(start, end - length), Math.max(start, end - length));
+}
+
+/** 盤面の四辺より外に空いた余白を詰める。下端は`bottomMargin`だけ空ける。 */
+export function fillBoard(view: Viewport, board: Pick<Board, 'rows' | 'cols'>, canvas: { width: number; height: number }, band = LABEL_SIZE, bottomMargin = EDGE_MARGIN): Viewport {
+  const start = band + EDGE_MARGIN;
+  const x = fillAxis(view.x, board.cols * view.cell, start, canvas.width - EDGE_MARGIN);
+  const y = fillAxis(view.y, board.rows * view.cell, start, canvas.height - bottomMargin);
+  return x === view.x && y === view.y ? view : { ...view, x, y };
+}
+
+/** 指定の行が、表示領域（番号の帯を除いた部分）に一部でも見えているか。 */
+export function isRowVisible(view: Viewport, rowIndex: number, canvas: { height: number }, band = LABEL_SIZE): boolean {
+  const top = view.y + rowIndex * view.cell;
+  return top + view.cell > band && top < canvas.height;
 }
 
 /**
  * ウィンドウが変わった場合だけ、キャンバス右下から編み始めまでの距離を保つ。
  * 縮小して右や下に空きがある盤面は、狭くなった画面では同じ距離の空きが大きな割合を占め、
  * 盤面の左や上が画面の外へ押し出される。その場合は狭くなった分までの空きを使って隠れた側を見せる。
+ * `always`では、ウィンドウが同じでキャンバスだけが変わった場合（操作列が消えるなど）も同じように動かす。
  */
-export function resizeViewport(view: Viewport, previous: CanvasLayout, next: CanvasLayout, board: Pick<Board, 'rows' | 'cols'>, band = LABEL_SIZE): Viewport {
-  if (previous.windowWidth === next.windowWidth && previous.windowHeight === next.windowHeight) return view;
+export function resizeViewport(view: Viewport, previous: CanvasLayout, next: CanvasLayout, board: Pick<Board, 'rows' | 'cols'>, band = LABEL_SIZE, always = false): Viewport {
+  if (!always && previous.windowWidth === next.windowWidth && previous.windowHeight === next.windowHeight) return view;
   if (previous.width === next.width && previous.height === next.height) return view;
   const x = view.x + next.width - previous.width;
   const y = view.y + next.height - previous.height;

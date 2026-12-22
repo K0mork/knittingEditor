@@ -6,7 +6,7 @@ import { BoardCanvas, type BoardZoom, type CanvasMode } from './BoardCanvas';
 
 afterEach(() => { vi.unstubAllGlobals(); document.body.innerHTML = ''; });
 
-function setup(mode: CanvasMode, selected?: Rect) {
+function setup(mode: CanvasMode, selected?: Rect, onTapSide?: (side: 'left' | 'right') => void) {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
   vi.stubGlobal('requestAnimationFrame', () => 1);
@@ -24,7 +24,7 @@ function setup(mode: CanvasMode, selected?: Rect) {
   document.body.append(host);
   const root = createRoot(host);
   const render = () => root.render(<BoardCanvas board={board} revision={revision} mode={mode} stitchKey="knit" color="#000000"
-    selection={selection} pasteBlock={pasteBlock} onChange={onChange} onSelectionChange={(next) => { selection = next; render(); }} onPasteComplete={onPasteComplete} onEditEnd={onEditEnd} />);
+    selection={selection} pasteBlock={pasteBlock} onChange={onChange} onSelectionChange={(next) => { selection = next; render(); }} onPasteComplete={onPasteComplete} onEditEnd={onEditEnd} onTapSide={onTapSide} />);
   act(render);
   const canvas = host.querySelector('canvas')!;
   canvas.setPointerCapture = () => {};
@@ -524,6 +524,13 @@ it('scrolls only vertically to keep the knit row on screen after zooming in and 
     expect(y).toBeGreaterThanOrEqual(28);
     expect(y + height).toBeLessThanOrEqual(400);
 
+    // 今の段が画面の外になるまで動かしてから拡大・縮小しても、見ている場所を今の段へ戻さない。
+    act(() => { host.querySelector('canvas')!.dispatchEvent(new WheelEvent('wheel', { deltaY: -3000, cancelable: true })); });
+    act(() => zoomRef.current!.zoom(0.5));
+    act(() => zoomRef.current!.zoom(3));
+    flush();
+    expect(lifted![1]).toBeGreaterThan(400);
+
     // 遠くの段へ移ると、横の位置と倍率は変えずに縦だけ動かし、段を中央に置く。
     render(80);
     flush();
@@ -541,4 +548,106 @@ it('scrolls only vertically to keep the knit row on screen after zooming in and 
     delete (HTMLCanvasElement.prototype as unknown as Record<string, unknown>).clientWidth;
     delete (HTMLCanvasElement.prototype as unknown as Record<string, unknown>).clientHeight;
   }
+});
+
+it('aligns the first row to the bottom when entering knit mode also changes the canvas size', () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+  const frames: FrameRequestCallback[] = [];
+  vi.stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) => frames.push(frame));
+  vi.stubGlobal('cancelAnimationFrame', () => {});
+  let lifted: number[] | undefined;
+  const state: Record<string | symbol, unknown> = {};
+  const context = new Proxy(state, {
+    get: (target, key) => {
+      if (key in target) return target[key];
+      if (key === 'measureText') return () => ({ width: 10 });
+      if (key === 'fillRect') return (...args: number[]) => { if (target.fillStyle === 'rgba(255, 255, 255, .2)') lifted = args; };
+      return () => {};
+    },
+    set: (target, key, value) => { target[key] = value; return true; },
+  });
+  const spy = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => context as unknown as CanvasRenderingContext2D);
+  // 段送りのボタンを避ける余白（CSSの`scroll-padding-bottom`）。
+  const style = vi.spyOn(window, 'getComputedStyle').mockReturnValue({ scrollPaddingBottom: '150px', getPropertyValue: () => '' } as unknown as CSSStyleDeclaration);
+  let size = { width: 500, height: 360 };
+  Object.defineProperty(HTMLCanvasElement.prototype, 'clientWidth', { configurable: true, get: () => size.width });
+  Object.defineProperty(HTMLCanvasElement.prototype, 'clientHeight', { configurable: true, get: () => size.height });
+  const board = new Board(150, 60);
+  const root = createRoot(document.body.appendChild(document.createElement('div')));
+  const render = (mode: CanvasMode) => act(() => root.render(<BoardCanvas board={board} revision={0} mode={mode} stitchKey="knit" color="#000000"
+    knitRow={mode === 'knit' ? 1 : undefined} onChange={() => {}} onSelectionChange={() => {}} onPasteComplete={() => {}} />));
+  const flush = () => act(() => { while (frames.length) frames.shift()!(0); });
+  try {
+    render('draw');
+    flush();
+    // 道具列と操作列が消えて、ウィンドウは同じまま盤面だけが広がる。
+    size = { width: 600, height: 400 };
+    render('knit');
+    flush();
+    const [x, y, width, height] = lifted!;
+    expect(y + height).toBe(400 - 150);
+    expect(x + width).toBe(600 - 8);
+  } finally {
+    act(() => root.unmount());
+    spy.mockRestore();
+    style.mockRestore();
+    delete (HTMLCanvasElement.prototype as unknown as Record<string, unknown>).clientWidth;
+    delete (HTMLCanvasElement.prototype as unknown as Record<string, unknown>).clientHeight;
+  }
+});
+
+describe('full-screen taps', () => {
+  /** 幅400pxの盤面。`time`は接触の時刻（ms）。 */
+  function setupTaps() {
+    const onTapSide = vi.fn();
+    const ui = setup('knit', undefined, onTapSide);
+    Object.defineProperty(ui.canvas, 'clientWidth', { configurable: true, value: 400 });
+    ui.board.place(1, 1, 'knit', '#000000');
+    const before = ui.board.cells.slice();
+    const touch = (type: string, id: number, x: number, y: number, time: number, button = 0) => act(() => {
+      const event = new Event(type, { bubbles: true });
+      Object.defineProperty(event, 'timeStamp', { value: time });
+      Object.assign(event, { pointerId: id, clientX: x, clientY: y, pointerType: 'touch', button });
+      ui.canvas.dispatchEvent(event);
+    });
+    const finish = () => {
+      // どの操作でも盤面は書き換えない。
+      expect(ui.board.cells).toEqual(before);
+      expect(ui.onChange).not.toHaveBeenCalled();
+      expect(ui.onEditEnd).not.toHaveBeenCalled();
+      ui.close();
+    };
+    return { onTapSide, touch, finish };
+  }
+
+  it('reports which half was tapped, including a finger that shakes a little', () => {
+    const { onTapSide, touch, finish } = setupTaps();
+    touch('pointerdown', 1, 300, 200, 0); touch('pointerup', 1, 300, 200, 80);
+    touch('pointerdown', 2, 100, 200, 1000); touch('pointermove', 2, 106, 204, 1040); touch('pointerup', 2, 106, 204, 1090);
+    expect(onTapSide.mock.calls).toEqual([['right'], ['left']]);
+    finish();
+  });
+
+  it('ignores drags, long presses, cancelled touches and the secondary button', () => {
+    const { onTapSide, touch, finish } = setupTaps();
+    touch('pointerdown', 1, 300, 200, 0); touch('pointermove', 1, 300, 230, 50); touch('pointerup', 1, 300, 230, 90);
+    // 遠くへ動かしてから元の位置へ戻しても、タップにはしない。
+    touch('pointerdown', 1, 300, 200, 1000); touch('pointermove', 1, 300, 260, 1050); touch('pointermove', 1, 300, 200, 1100); touch('pointerup', 1, 300, 200, 1120);
+    touch('pointerdown', 1, 300, 200, 2000); touch('pointerup', 1, 300, 200, 2700);
+    touch('pointerdown', 1, 300, 200, 3000); touch('pointercancel', 1, 300, 200, 3050);
+    touch('pointerdown', 1, 300, 200, 4000, 2); touch('pointerup', 1, 300, 200, 4050, 2);
+    expect(onTapSide).not.toHaveBeenCalled();
+    finish();
+  });
+
+  it('ignores every finger of a touch that had a second finger, then accepts the next tap', () => {
+    const { onTapSide, touch, finish } = setupTaps();
+    touch('pointerdown', 1, 300, 200, 0); touch('pointerdown', 2, 320, 200, 30);
+    touch('pointerup', 2, 320, 200, 60); touch('pointerup', 1, 300, 200, 90);
+    expect(onTapSide).not.toHaveBeenCalled();
+    touch('pointerdown', 3, 300, 200, 500); touch('pointerup', 3, 300, 200, 560);
+    expect(onTapSide.mock.calls).toEqual([['right']]);
+    finish();
+  });
 });

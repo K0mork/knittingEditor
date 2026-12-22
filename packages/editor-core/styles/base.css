@@ -188,7 +188,8 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .canvas-wrap { min-height: 0; position: relative; overflow: hidden; margin-left: var(--safe-left); margin-right: var(--safe-right); }
 .board-canvas { display: block; width: 100%; height: 100%; touch-action: none; user-select: none; cursor: crosshair; }
 .board-canvas.mode-erase { cursor: cell; }
-.board-canvas.mode-knit { cursor: grab; }
+/* 下端の段を見せるときに空ける幅（`useBoardViewport`が読む）。編み始めの目が右下の段送りに隠れない高さにする。 */
+.board-canvas.mode-knit { cursor: grab; scroll-padding-bottom: calc(152px + 1.5rem); }
 .gesture-hint { position: absolute; right: 8px; bottom: 8px; max-width: calc(100% - 16px); padding: 5px 8px; border-radius: 12px; color: var(--hint-text); background: var(--hint); font-size: .68rem; overflow-wrap: anywhere; pointer-events: none; }
 /* 盤面の下の段を隠すので、しばらくしたら消す。消えたあとは読み上げとタップの対象にもしない。 */
 .gesture-hint.is-hidden { opacity: 0; visibility: hidden; transition: opacity .6s ease, visibility 0s linear .6s; }
@@ -208,6 +209,23 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .knit-row-step[aria-disabled="true"] { opacity: .16; cursor: not-allowed; }
 /* 段送りと重ならないよう、編み進めモードの操作のヒントは段番号の帯の右に出す。 */
 .workspace.knitting .gesture-hint { right: auto; left: 50px; max-width: calc(100% - 50px - 72px); }
+/*
+ * 編み進めモードの全画面。題字と操作を隠し、盤面だけにする。盤面の下は画面の端まで使い、
+ * 段と目の番号の帯・×はセーフエリアの内側に置く。余白は番号の帯と同じ地の色で埋める。
+ * iPadと開いたiPhone Duoは、ステータスバーを隠すと上と左のセーフエリアが0になり、画面の丸い角で×が欠ける。
+ * 角の丸い端末だけに下のセーフエリアがあるので、その範囲で上を空ける（角の四角いiPhone SEなどでは空けない）。
+ */
+.app-shell.knit-full-screen { grid-template-rows: minmax(0, 1fr); padding-top: max(env(safe-area-inset-top), min(env(safe-area-inset-bottom), 32px - env(safe-area-inset-left))); background: var(--canvas-label-band, #f2efe7); }
+.knit-full-screen > .app-header, .knit-full-screen .action-bar { display: none; }
+/* 編み始めの段を、ホームインジケータと画面の丸い角に掛けない。 */
+.knit-full-screen .board-canvas.mode-knit { cursor: pointer; scroll-padding-bottom: calc(8px + env(safe-area-inset-bottom)); }
+.knit-full-screen .workspace.knitting .gesture-hint { right: 0; left: 0; bottom: calc(14px + env(safe-area-inset-bottom)); width: max-content; max-width: calc(100% - 16px); margin: 0 auto; padding: 8px 14px; font-size: .8rem; }
+/* 見た目は帯の交わる角（幅1.75rem。`canvasLabelMetrics`）に収め、押せる範囲だけ44pt以上に広げる。 */
+.knit-full-screen-exit { position: absolute; top: 0; left: 0; z-index: 3; width: 48px; height: 48px; min-width: 48px; min-height: 48px; padding: 0; display: flex; align-items: flex-start; justify-content: flex-start; border: 0; background: none; color: #fff; touch-action: manipulation; }
+.knit-full-screen-exit svg { box-sizing: border-box; width: min(1.75rem, 42px); height: min(1.75rem, 42px); padding: .35rem; border-radius: 0 0 8px 0; background: var(--green-dark); }
+.knit-full-screen-side { position: absolute; top: 48px; bottom: 0; z-index: 1; width: 50%; padding: 0; border: 0; border-radius: 0; background: none; pointer-events: none; }
+.knit-full-screen-side.previous { left: 0; }
+.knit-full-screen-side.next { right: 0; }
 /* 選択操作は操作メニューの直前の独立した行に置き、折り返したメニューにも重ねない。 */
 .selection-actions { grid-row: 4; justify-self: center; z-index: 3; display: flex; flex-wrap: wrap; justify-content: center; gap: 7px; max-width: calc(100% - 20px); margin: 7px 0; padding: 7px; border: 1px solid var(--border); border-radius: 14px; background: var(--paper); box-shadow: var(--shadow); }
 /* Dynamic Typeに追従させる。既定の大きさでは最小高さが支配するので見た目は変わらない。 */
@@ -395,6 +413,7 @@ button:disabled { opacity: .45; cursor: not-allowed; }
   .canvas-wrap { grid-column: 1; grid-row: 3; margin-right: 0; }
   /* 広い画面では盤面が画面の下端まで届くので、ホームインジケータの上に置く。 */
   .knit-row-controls { bottom: max(12px, env(safe-area-inset-bottom)); }
+  .board-canvas.mode-knit { scroll-padding-bottom: calc(140px + 1.5rem + max(12px, env(safe-area-inset-bottom))); }
   .action-bar { grid-column: 2; grid-row: 3 / 5; min-width: calc(6rem + var(--safe-right)); display: grid; grid-template: repeat(5, auto) 1fr / minmax(0, 1fr); align-content: start; min-height: 0; overflow-y: auto; border-left: 1px solid var(--border); border-top: 0; padding: 12px calc(8px + var(--safe-right)) 12px 8px; }
   .action-bar > button { min-width: 0; }
   .history-tools { flex-direction: column; margin: 6px 0 0; padding-top: 12px; border-top: 1px solid var(--border); }

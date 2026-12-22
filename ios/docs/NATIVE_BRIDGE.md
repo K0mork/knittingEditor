@@ -25,6 +25,8 @@ Swift側は`webReady`を受けると、準備中の表示（「編み図を準�
 
 編み進めモード（Pro、#541）に入ったとき・抜けたときは`{"version":1,"type":"knitMode","active":true}`（抜けたときは`false`）を送る。Swiftはモード中で、かつシーンが前面にある間だけ`UIApplication.isIdleTimerDisabled`を真にして、画面の自動消灯を止める。使い方ページなどへの移動、WebContentプロセスの終了、WebViewの作り直しでは、Webからの通知を待たずにモードを抜けたものとして扱う。`active`が真偽値でないメッセージは拒否する。
 
+編み進めモードの全画面（#511）に入ったときは`{"version":1,"type":"knitFullScreen","active":true,"orientation":"landscape"}`、終えたときは`active`を`false`にして送る。`orientation`は`portrait`か`landscape`で、向きを固定できる画面（iPhone。開いたiPhone Duoの内側の画面を除く）だけが付ける。Swiftは全画面の間だけ、ステータスバーとホームインジケータを隠し、WebViewを画面の上端まで広げ、`orientation`があればその向きに固定する。`orientation`が無ければ端末の向きに従う。`knitMode`が抜けたとき（Webからの通知を待たずに抜けたものとして扱う場合を含む）は、全画面も終える。`active`が真偽値でないメッセージと、知らない`orientation`のメッセージは拒否する。
+
 Swiftはファイル種別、ファイル名、Base64、128 MiBの上限を検証し、失敗時は`knittingEditorNativeError`イベントを発生させる。出力は一時ファイルを介して「ファイルに保存」または共有シートへ渡す。
 
 `id`は書き出しの結果を返す先の要求ID（#122）で、英数字・`-`・`_`の1〜64文字に限る。`id`が無い`exportFile`も受け付け（`version: 1`のまま後方互換）、結果を返さない。形の合わない`id`は`knittingEditorNativeError`で拒否する。結果は「書き出しの結果（Swift → Web）」の節を参照。
