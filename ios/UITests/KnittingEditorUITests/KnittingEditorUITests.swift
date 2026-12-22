@@ -1225,12 +1225,9 @@ final class KnittingEditorUITests: XCTestCase {
         assertBecomesHittable(save, in: app, note: dismissal)
     }
 
-    /// 使い方（#197）の「ブロックを保存して貼る」「全データを書き出して復元する」を、画面の操作で確かめる。
-    ///
+    /// 使い方（#197）の「ブロックを保存して貼る」を、画面の操作で確かめる。
     /// 範囲を選んでブロック保存し、保存したブロックを選んで貼付先をタップすると貼付される。
-    /// 「全データを書き出す」を「ファイルに保存」で端末へ保存し、「バックアップから復元」で選ぶと、
-    /// 既存の編み図は残ったまま「（復元）」の付いた編み図とブロックが追加され、復元した先頭の編み図へ切り替わる。
-    func testBlockSaveAndFullBackupRestoreFollowGuide() throws {
+    func testBlockSaveAndPasteFollowGuide() throws {
         try XCTSkipIf(
             UIDevice.current.userInterfaceIdiom == .pad,
             "端末の形に依存しない確認なので、iPhoneで確かめる"
@@ -1240,45 +1237,16 @@ final class KnittingEditorUITests: XCTestCase {
         app.launch()
         let suffix = UUID().uuidString.prefix(8)
         let target = "ガイド貼付先-\(suffix)"
-        let chart = "ガイド確認-\(suffix)"
         let blockName = "ブロック確認-\(suffix)"
         createDocument(named: target, in: app)
-        createDocument(named: chart, in: app)
-
-        // 3マスを描く。
-        _ = positionSaveProbeCanvas(count: 0, in: app)
-        let cells = [(8, 12), (8, 13), (9, 12)]
-        for (index, cell) in cells.enumerated() {
-            drawSaveProbeCell(row: cell.0, col: cell.1, count: index, in: app)
-        }
-
-        // 「範囲」で囲み、「ブロック」→「選択範囲をブロック保存」で名前を付けて保存する。
-        let range = app.switches["範囲"]
-        XCTAssertTrue(range.waitForExistence(timeout: 10), app.debugDescription)
-        range.tap()
-        let canvas = positionSaveProbeCanvas(count: 3, in: app)
-        let start = saveProbeCell(row: 7, col: 11, on: canvas)
-        let end = saveProbeCell(row: 10, col: 14, on: canvas)
-        start.press(forDuration: 0.05, thenDragTo: end)
-        let blocks = app.buttons["ブロック"]
-        XCTAssertTrue(blocks.waitForExistence(timeout: 10), app.debugDescription)
-        blocks.tap()
-        let saveBlock = app.buttons["選択範囲をブロック保存"]
-        XCTAssertTrue(saveBlock.waitForExistence(timeout: 10), app.debugDescription)
-        add(screenshotAttachment(named: "範囲を選んだブロックパネル"))
-        saveBlock.tap()
-        let nameField = app.textFields["入力"]
-        XCTAssertTrue(nameField.waitForExistence(timeout: Self.editorAppearanceTimeout), app.debugDescription)
-        replaceText(blockName, in: nameField, app: app)
-        confirmDialog(closing: nameField, in: app)
-        let blockButton = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", blockName)).firstMatch
-        XCTAssertTrue(blockButton.waitForExistence(timeout: 10), app.debugDescription)
+        createDocument(named: "ガイド確認-\(suffix)", in: app)
+        drawCellsAndSaveBlock(named: blockName, in: app)
 
         // 別の編み図へ切り替え、保存したブロックを選んで貼付先をタップする。
         // タップしたマスがブロックの左上になり、貼付のあとも「やめる」を押すまで貼付を続ける。
         selectSaveProbeDocument(target, in: app)
         _ = positionSaveProbeCanvas(count: 0, in: app)
-        blocks.tap()
+        app.buttons["ブロック"].tap()
         let pasteBlock = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", blockName)).firstMatch
         XCTAssertTrue(pasteBlock.waitForExistence(timeout: 10), app.debugDescription)
         pasteBlock.tap()
@@ -1304,6 +1272,28 @@ final class KnittingEditorUITests: XCTestCase {
         XCTAssertTrue(waitForDisappearance(of: pasteBand, timeout: 10), app.debugDescription)
         XCTAssertEqual(app.switches["描く"].value as? String, "1")
         add(screenshotAttachment(named: "ブロックを貼付した盤面"))
+    }
+
+    /// 使い方（#197）の「全データを書き出して復元する」を、画面の操作で確かめる。
+    /// 「全データを書き出す」を「ファイルに保存」で端末へ保存し、「バックアップから復元」で選ぶと、
+    /// 既存の編み図は残ったまま「（復元）」の付いた編み図とブロックが追加され、復元した先頭の編み図へ切り替わる。
+    /// 上限（6分）を超えたテストは再試行されないので、貼付の確認とは分けて余裕を持たせる（#573）。
+    func testFullBackupRestoreFollowsGuide() throws {
+        try XCTSkipIf(
+            UIDevice.current.userInterfaceIdiom == .pad,
+            "端末の形に依存しない確認なので、iPhoneで確かめる"
+        )
+        executionTimeAllowance = 360
+        let app = XCUIApplication()
+        app.launch()
+        let suffix = UUID().uuidString.prefix(8)
+        let other = "ガイド確認-\(suffix)"
+        let drawn = "ガイド復元-\(suffix)"
+        let blockName = "ブロック確認-\(suffix)"
+        createDocument(named: other, in: app)
+        createDocument(named: drawn, in: app)
+        drawCellsAndSaveBlock(named: blockName, in: app)
+        app.buttons["閉じる"].tap()
 
         // 「全データを書き出す」を「ファイルに保存」で、システムの保存先の選択が開いた場所へ保存する。
         let save = app.buttons["出力"]
@@ -1369,17 +1359,17 @@ final class KnittingEditorUITests: XCTestCase {
         backupFile.tap()
         assertDisappears(restorePicker, from: app)
 
-        // この手順では最後に更新した貼付先が先頭となり、その復元した編み図へ切り替わって貼付した3マスが入っている。
+        // この手順では最後に更新した編み図が先頭となり、その復元した編み図へ切り替わって描いた3マスが入っている。
         let webView = app.webViews.firstMatch
         let restoredTitle = webView.staticTexts
-            .matching(NSPredicate(format: "label BEGINSWITH %@", target + "（復元）")).firstMatch
+            .matching(NSPredicate(format: "label BEGINSWITH %@", drawn + "（復元）")).firstMatch
         XCTAssertTrue(restoredTitle.waitForExistence(timeout: Self.editorAppearanceTimeout), app.debugDescription)
         _ = saveProbeCanvas(count: 3, in: app)
         add(screenshotAttachment(named: "復元後に開いた編み図"))
 
         // 既存の編み図は上書きされず、「（復元）」の付いた編み図が別に追加されている。
         _ = openDocumentsPanel(in: app)
-        for name in [target, chart, target + "（復元）", chart + "（復元）"] {
+        for name in [drawn, other, drawn + "（復元）", other + "（復元）"] {
             let item = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name + "、")).firstMatch
             XCTAssertTrue(item.waitForExistence(timeout: 10), "\(name)が一覧に無い: \(app.debugDescription)")
         }
@@ -1387,7 +1377,7 @@ final class KnittingEditorUITests: XCTestCase {
         app.buttons["閉じる"].tap()
 
         // 保存済みブロックも、元のブロックを残したまま「（復元）」を付けて追加されている。
-        blocks.tap()
+        app.buttons["ブロック"].tap()
         let restoredBlock = app.buttons
             .matching(NSPredicate(format: "label BEGINSWITH %@", blockName + "（復元）")).firstMatch
         XCTAssertTrue(restoredBlock.waitForExistence(timeout: 10), app.debugDescription)
@@ -1395,6 +1385,38 @@ final class KnittingEditorUITests: XCTestCase {
             format: "label BEGINSWITH %@ AND NOT (label BEGINSWITH %@)", blockName, blockName + "（復元）")).firstMatch
         XCTAssertTrue(originalBlock.exists, app.debugDescription)
         add(screenshotAttachment(named: "復元後のブロックの一覧"))
+    }
+
+    /// 開いている編み図に3マスを描き、「範囲」で囲んで、「ブロック」の「選択範囲をブロック保存」で保存する。
+    /// ブロックの一覧を開いたまま戻る。
+    private func drawCellsAndSaveBlock(named name: String, in app: XCUIApplication) {
+        _ = positionSaveProbeCanvas(count: 0, in: app)
+        let cells = [(8, 12), (8, 13), (9, 12)]
+        for (index, cell) in cells.enumerated() {
+            drawSaveProbeCell(row: cell.0, col: cell.1, count: index, in: app)
+        }
+
+        // 「範囲」で囲み、「ブロック」→「選択範囲をブロック保存」で名前を付けて保存する。
+        let range = app.switches["範囲"]
+        XCTAssertTrue(range.waitForExistence(timeout: 10), app.debugDescription)
+        range.tap()
+        let canvas = positionSaveProbeCanvas(count: 3, in: app)
+        let start = saveProbeCell(row: 7, col: 11, on: canvas)
+        let end = saveProbeCell(row: 10, col: 14, on: canvas)
+        start.press(forDuration: 0.05, thenDragTo: end)
+        let blocks = app.buttons["ブロック"]
+        XCTAssertTrue(blocks.waitForExistence(timeout: 10), app.debugDescription)
+        blocks.tap()
+        let saveBlock = app.buttons["選択範囲をブロック保存"]
+        XCTAssertTrue(saveBlock.waitForExistence(timeout: 10), app.debugDescription)
+        add(screenshotAttachment(named: "範囲を選んだブロックパネル"))
+        saveBlock.tap()
+        let nameField = app.textFields["入力"]
+        XCTAssertTrue(nameField.waitForExistence(timeout: Self.editorAppearanceTimeout), app.debugDescription)
+        replaceText(name, in: nameField, app: app)
+        confirmDialog(closing: nameField, in: app)
+        let blockButton = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
+        XCTAssertTrue(blockButton.waitForExistence(timeout: 10), app.debugDescription)
     }
 
     /// `.knit`の書き出しがシステムの保存UIまで到達し、閉じたあと編集画面へ戻れることを確認する。
