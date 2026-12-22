@@ -462,12 +462,14 @@ final class KnittingEditorUITests: XCTestCase {
         )
         let result = XCTWaiter.wait(for: [stable], timeout: Self.editorAppearanceTimeout)
         if result != .completed {
-            add(screenshotAttachment(named: "保存検証の盤面が安定しない"))
             let allText = "判定回数: \(evaluations.count)\n" + evaluations.joined(separator: "\n")
             let attachment = XCTAttachment(string: allText)
             attachment.name = "保存検証の盤面の判定"
             attachment.lifetime = .keepAlways
             add(attachment)
+            // 遅いSimulatorでは画面写真の取得も時間切れになり、そこでテストが終わる（#558）。
+            // 判定の記録を失わないよう、画面写真は記録を添付した後に撮る。
+            add(screenshotAttachment(named: "保存検証の盤面が安定しない"))
             let failureText: String
             if evaluations.count > 30 {
                 failureText = "判定回数: \(evaluations.count)（直近30回）\n"
