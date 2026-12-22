@@ -694,12 +694,14 @@ final class KnittingEditorUITests: XCTestCase {
         )
         let result = XCTWaiter.wait(for: [stable], timeout: Self.editorAppearanceTimeout)
         if result != .completed {
-            add(screenshotAttachment(named: "保存検証の盤面が安定しない"))
             let allText = "判定回数: \(evaluations.count)\n" + evaluations.joined(separator: "\n")
             let attachment = XCTAttachment(string: allText)
             attachment.name = "保存検証の盤面の判定"
             attachment.lifetime = .keepAlways
             add(attachment)
+            // 遅いSimulatorでは画面写真の取得も時間切れになり、そこでテストが終わる（#558）。
+            // 判定の記録を失わないよう、画面写真は記録を添付した後に撮る。
+            add(screenshotAttachment(named: "保存検証の盤面が安定しない"))
             let failureText: String
             if evaluations.count > 30 {
                 failureText = "判定回数: \(evaluations.count)（直近30回）\n"
@@ -1575,13 +1577,16 @@ final class KnittingEditorUITests: XCTestCase {
             for: [exportFinished],
             timeout: mayAskToReplace ? 15 : Self.editorAppearanceTimeout
         )
-        if exportWaitResult != .completed {
+        // 置き換えの確認が出ている間に、保存画面の問い合わせが一時的に「無い」を返すことがある（#570）。
+        // 名前を変えられなかった回は、閉じたと判定した後も、確認が出ていないかを見てから進む。
+        if mayAskToReplace || exportWaitResult != .completed {
             // 保存画面が残るのは、前回の同名ファイルの置き換え確認が出ているときだけ。
             XCTAssertTrue(mayAskToReplace, app.debugDescription)
             let replace = app.buttons.matching(NSPredicate(format: "label IN %@", ["置き換え", "Replace"])).firstMatch
-            if mayAskToReplace && replace.waitForExistence(timeout: 10) {
+            if mayAskToReplace && replace.waitForExistence(timeout: exportPicker.exists ? 10 : 3) {
                 waitUntilStill(replace)
                 replace.tap()
+                assertDisappears(replace, from: app, note: "置き換えの確認")
             }
             assertDisappears(exportPicker, from: app)
         }

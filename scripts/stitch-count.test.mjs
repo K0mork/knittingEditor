@@ -19,6 +19,7 @@ const checks = [
   { file: 'index.html', pattern: stitchKinds },
   { file: 'public/llms.txt', pattern: /(\d+)種類の(?:選択肢|編み目記号)/g },
   { file: 'public/guide/index.html', pattern: stitchKinds },
+  { file: 'public/chart-basics/index.html', pattern: /(\d+)種類の記号を選んで/g },
   { file: 'ios/Web/public/guide/index.html', pattern: stitchKinds },
   { file: 'ios/SPECIFICATION.md', pattern: /(?:カタログv\d+の|全)(\d+)記号/g },
   { file: 'ios/DEVELOPMENT.md', pattern: /全(\d+)記号/g },

@@ -651,3 +651,76 @@ describe('full-screen taps', () => {
     finish();
   });
 });
+
+describe('initial position', () => {
+  /** 表示位置は、右下の角を押したときに入力されるマスで確かめる。 */
+  function setupSized() {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) => frames.push(frame));
+    vi.stubGlobal('cancelAnimationFrame', () => {});
+    const context = new Proxy({} as Record<string | symbol, unknown>, {
+      get: (target, key) => key in target ? target[key] : key === 'measureText' ? () => ({ width: 10 }) : () => {},
+      set: (target, key, value) => { target[key] = value; return true; },
+    });
+    const spy = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => context as unknown as CanvasRenderingContext2D);
+    let size = { width: 864, height: 534 };
+    Object.defineProperty(HTMLCanvasElement.prototype, 'clientWidth', { configurable: true, get: () => size.width });
+    Object.defineProperty(HTMLCanvasElement.prototype, 'clientHeight', { configurable: true, get: () => size.height });
+    const board = new Board(150, 60);
+    const host = document.body.appendChild(document.createElement('div'));
+    const root = createRoot(host);
+    let revision = 0;
+    const render = () => act(() => root.render(<BoardCanvas board={board} revision={revision++} mode="draw" stitchKey="knit" color="#000000"
+      onChange={() => {}} onSelectionChange={() => {}} onPasteComplete={() => {}} />));
+    const flush = () => act(() => { while (frames.length) frames.shift()!(0); });
+    render();
+    flush();
+    const canvas = host.querySelector('canvas')!;
+    canvas.setPointerCapture = () => {};
+    return {
+      /** 右か下のセーフエリアが後から届き、その分だけ盤面が小さくなる。 */
+      receiveSafeArea: (edge: 'right' | 'bottom') => {
+        document.documentElement.style.setProperty(`--safe-${edge}`, edge === 'right' ? '84px' : '34px');
+        size = edge === 'right' ? { width: 780, height: 534 } : { width: 864, height: 500 };
+        render();
+        flush();
+      },
+      /** 右下の角から20pxの位置を押して、入力された段と目（下と右から数える）を返す。 */
+      tapCorner: () => {
+        for (const type of ['pointerdown', 'pointerup']) act(() => {
+          const event = new Event(type, { bubbles: true });
+          Object.assign(event, { pointerId: 1, clientX: size.width - 20, clientY: size.height - 20, pointerType: 'touch', button: 0 });
+          canvas.dispatchEvent(event);
+        });
+        const index = board.cells.findIndex((cell) => cell !== 0);
+        board.clear();
+        return index < 0 ? undefined : { row: board.rows - Math.floor(index / board.cols), col: board.cols - index % board.cols };
+      },
+      close: () => {
+        act(() => root.unmount());
+        spy.mockRestore();
+        document.documentElement.removeAttribute('style');
+        delete (HTMLCanvasElement.prototype as unknown as Record<string, unknown>).clientWidth;
+        delete (HTMLCanvasElement.prototype as unknown as Record<string, unknown>).clientHeight;
+      },
+    };
+  }
+
+  it.each(['right', 'bottom'] as const)('keeps the first stitch visible when the %s safe area arrives after the first placement', (edge) => {
+    const ui = setupSized();
+    ui.receiveSafeArea(edge);
+    expect(ui.tapCorner()).toEqual({ row: 1, col: 1 });
+    ui.close();
+  });
+
+  it('leaves the position alone once the user has touched the screen', () => {
+    const ui = setupSized();
+    expect(ui.tapCorner()).toEqual({ row: 1, col: 1 });
+    ui.receiveSafeArea('right');
+    // 狭くなった84pxの分だけ右が隠れたままで、同じ位置は4目めになる。
+    expect(ui.tapCorner()).toEqual({ row: 1, col: 4 });
+    ui.close();
+  });
+});

@@ -1,6 +1,6 @@
 import { glyphSvg, getGlyphDefinition, type GlyphDefinition } from './glyphs';
 
-export const STITCH_CATALOG_VERSION = 4;
+export const STITCH_CATALOG_VERSION = 5;
 export type StitchCategory = 'basic' | 'decrease' | 'cable' | 'twist' | 'utility';
 export type StitchStandardStatus = 'jis' | 'jis-derived' | 'extension' | 'utility';
 
@@ -37,6 +37,8 @@ const definitions: DefinitionInput[] = [
   { id: 8, key: 'left_cross', name: '左上交差', width: 2, height: 1, consumes: 2, produces: 2, category: 'cable', standardStatus: 'jis', standardReference: 'JIS 2130' },
   { id: 9, key: 'purl_right_cross', name: '裏目右上交差', width: 2, height: 1, consumes: 2, produces: 2, category: 'cable', standardStatus: 'jis-derived', standardReference: 'JIS 2120・備考2' },
   { id: 10, key: 'purl_left_cross', name: '裏目左上交差', width: 2, height: 1, consumes: 2, produces: 2, category: 'cable', standardStatus: 'jis-derived', standardReference: 'JIS 2130・備考2' },
+  { id: 30, key: 'right_up_two_one_cross', name: '右上2×1交差', width: 3, height: 1, consumes: 3, produces: 3, category: 'cable', standardStatus: 'extension', standardReference: 'JIS交差記号の拡張' },
+  { id: 31, key: 'left_up_two_one_cross', name: '左上2×1交差', width: 3, height: 1, consumes: 3, produces: 3, category: 'cable', standardStatus: 'extension', standardReference: 'JIS交差記号の拡張' },
   { id: 11, key: 'purl_right_up_two_cross', name: '裏目右上2×1交差', width: 3, height: 1, consumes: 3, produces: 3, category: 'cable', standardStatus: 'extension', standardReference: 'JIS交差記号の拡張' },
   { id: 12, key: 'purl_left_up_two_cross', name: '裏目左上2×1交差', width: 3, height: 1, consumes: 3, produces: 3, category: 'cable', standardStatus: 'extension', standardReference: 'JIS交差記号の拡張' },
   { id: 13, key: 'purl_right_cross_twist_stitch', name: '裏目右上ねじり目交差', width: 2, height: 1, consumes: 2, produces: 2, category: 'cable', standardStatus: 'extension', standardReference: 'JIS交差・ねじり目の複合' },

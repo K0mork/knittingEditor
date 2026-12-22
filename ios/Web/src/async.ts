@@ -1,14 +1,8 @@
 /**
- * Reject an asynchronous operation when it does not make progress within the
- * user-visible timeout. The underlying promise is intentionally left running;
- * Promise.race attaches a rejection handler so a late failure is not unhandled.
+ * 操作が`delayMs`を過ぎても終わらなければ、`onDelay`を一度だけ呼ぶ。
+ * 操作は打ち切らず、後から終わっても、その結果や失敗をそのまま返す。
  */
-export function withTimeout<T>(operation: Promise<T>, timeoutMs: number, message: string): Promise<T> {
-  let timeoutId: number | undefined;
-  const timeout = new Promise<never>((_, reject) => {
-    timeoutId = window.setTimeout(() => reject(new Error(message)), timeoutMs);
-  });
-  return Promise.race([operation, timeout]).finally(() => {
-    if (timeoutId !== undefined) window.clearTimeout(timeoutId);
-  });
+export function notifyWhenDelayed<T>(operation: Promise<T>, delayMs: number, onDelay: () => void): Promise<T> {
+  const timeoutId = window.setTimeout(onDelay, delayMs);
+  return operation.finally(() => window.clearTimeout(timeoutId));
 }

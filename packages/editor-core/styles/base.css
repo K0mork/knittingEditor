@@ -64,6 +64,8 @@
      横向きで左右に値が入る。Web版は`viewport-fit=cover`を指定しないので0になる。 */
   --safe-left: env(safe-area-inset-left, 0px);
   --safe-right: env(safe-area-inset-right, 0px);
+  /* 盤面の大きさを決める操作列の余白。盤面の位置合わせ（`useBoardViewport`）が変化を見る。 */
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
 }
 
 @media (prefers-color-scheme: dark) {
