@@ -6,7 +6,7 @@ import { noteHardwareKeyboard } from '@knitting-editor/editor-core/ui/inputEnvir
 import { useEditorController } from '@knitting-editor/editor-core/ui/useEditorController';
 import { createGuideNavigation } from '@knitting-editor/editor-core/ui/guideNavigation';
 import { useAppDialog } from './AppDialog';
-import { withTimeout } from './async';
+import { notifyWhenDelayed } from './async';
 import { useNotifyWhenEditorShown } from './editorReady';
 import {
   listenNativeBackupSelected, listenNativeCommand, listenNativeZoom, listenNativeError, notifyNativeCommandState, notifyNativeReady, requestNativeBackupOpen,
@@ -27,8 +27,8 @@ declare global {
 export const STORAGE_INITIALIZATION_TIMEOUT_MS = 10_000;
 export { GUIDE_NAVIGATION_SAVE_TIMEOUT_MS } from '@knitting-editor/editor-core/ui/guideNavigation';
 
-function initialize() {
-  return withTimeout(
+function initialize(onDelayed: (message: string) => void) {
+  return notifyWhenDelayed(
     (async () => {
       if (import.meta.env.VITE_BRIDGE_IO_DEBUG === '1') {
         const size = window.knittingEditorDebugConfiguration?.bridgeIOSize;
@@ -46,7 +46,7 @@ function initialize() {
     })(),
     import.meta.env.VITE_BRIDGE_IO_DEBUG === '1' && window.knittingEditorDebugConfiguration?.bridgeIOSize
       ? 180_000 : STORAGE_INITIALIZATION_TIMEOUT_MS,
-    '端末内データの準備が10秒以内に完了しませんでした。再読み込みを試してください。',
+    () => onDelayed('端末内データの準備が10秒以内に完了しませんでした。再読み込みを試してください。'),
   );
 }
 
