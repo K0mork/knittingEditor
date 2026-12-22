@@ -37,8 +37,8 @@ export interface EditorControllerOptions {
   autosaveDelayMs?: number;
   /** ポインタ操作の案内。省略すると修飾キー＋ホイールを案内する。 */
   pointerZoomGesture?: 'pinch';
-  /** 端末内データの読み出し。Web版は旧localStorageからの移行、iOS版はタイムアウトを挟む。 */
-  initialize: () => Promise<EditorSessionInit>;
+  /** 端末内データの読み出し。詳しくは`EditorSessionOptions`の`initialize`。 */
+  initialize: (onDelayed: (message: string) => void) => Promise<EditorSessionInit>;
   platform: EditorPlatform;
   /** 省略すると何も送らない。iOS版は渡さない。 */
   analytics?: EditorAnalytics;
@@ -75,9 +75,11 @@ export function useEditorController(options: EditorControllerOptions) {
     onCellsRecorded: (indices) => { recordedCellsRef.current = indices; },
     initialize: options.initialize,
     autosaveDelayMs: options.autosaveDelayMs,
-    onInitialized: (initialized) => analytics.track('editor_ready', {
-      document_count_bucket: countBucket(initialized.documents.length),
-    }),
+    onInitialized: (initialized) => {
+      // 遅れを知らせた後に読み込めたときは、案内を消して編集画面を出す。
+      setInitializationError(undefined);
+      analytics.track('editor_ready', { document_count_bucket: countBucket(initialized.documents.length) });
+    },
     onInitializationError: (reason, error) => {
       analytics.track('operation_failed', { operation_name: 'editor_init', failure_reason: failureReason(error) });
       setInitializationError(reason);

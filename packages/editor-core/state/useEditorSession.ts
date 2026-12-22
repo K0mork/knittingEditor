@@ -37,8 +37,11 @@ export interface EditorSessionOptions {
   onCellsRecorded?: (indices: Uint32Array) => void;
   /** ホストが指定する自動保存の待ち時間。省略時は400ms。 */
   autosaveDelayMs?: number;
-  /** 端末内データの読み出し。Web版は旧localStorageからの移行、iOS版はタイムアウトを挟む。 */
-  initialize: () => Promise<EditorSessionInit>;
+  /**
+   * 端末内データの読み出し。Web版は旧localStorageからの移行を挟む。iOS版は、時間がかかったら`onDelayed`で
+   * 理由を知らせる。知らせた後に読み出しが終わったら、そのまま編集画面を開く。
+   */
+  initialize: (onDelayed: (message: string) => void) => Promise<EditorSessionInit>;
   onInitialized?: (initialized: EditorSessionInit) => void;
   onInitializationError: (message: string, error: unknown) => void;
   onSaveError: (error: unknown, trigger: SaveTrigger) => void;
@@ -207,17 +210,29 @@ export function useEditorSession(options: EditorSessionOptions): EditorSession {
 
   useEffect(() => {
     void (async () => {
-      const initialized = await optionsRef.current.initialize();
-      const document = initialized.documents.find((item) => item.id === initialized.activeId) ?? initialized.documents[0];
-      activeDocumentRef.current = document;
-      boardRef.current = boardFromDocument(document);
-      backgroundRef.current = backgroundColorOf(document);
-      resetHistory(boardRef.current);
+      let delayed = false;
+      let initialized = await optionsRef.current.initialize((message) => {
+        delayed = true;
+        optionsRef.current.onInitializationError(message, new Error(message));
+      });
+      if (delayed) {
+        // 遅れを知らせている間に、`.knit`の復元などで編み図が増えていることがあるので、一覧を読み直す。
+        const [documents, blocks] = await Promise.all([listDocuments(), listBlocks()]);
+        initialized = { ...initialized, documents, blocks };
+      }
       setDocuments(initialized.documents);
-      setActiveDocument(document);
-      setBoard(boardRef.current);
-      setBackgroundColorState(backgroundRef.current);
       setBlocks(initialized.blocks);
+      // その間に開いた編み図は、遅れて届いた結果で置き換えない。
+      if (!activeDocumentRef.current) {
+        const document = initialized.documents.find((item) => item.id === initialized.activeId) ?? initialized.documents[0];
+        activeDocumentRef.current = document;
+        boardRef.current = boardFromDocument(document);
+        backgroundRef.current = backgroundColorOf(document);
+        resetHistory(boardRef.current);
+        setActiveDocument(document);
+        setBoard(boardRef.current);
+        setBackgroundColorState(backgroundRef.current);
+      }
       optionsRef.current.onInitialized?.(initialized);
     })().catch((error) => {
       optionsRef.current.onInitializationError(errorMessage(error), error);
