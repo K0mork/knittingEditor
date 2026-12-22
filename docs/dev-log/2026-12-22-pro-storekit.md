@@ -11,12 +11,13 @@
 - テスト:
   - XCTest: `ProStoreTests`（StoreKitTestで、購入、取りやめ、失敗と再試行、承認待ち、復元とその失敗、返金、検証できない取引、別の商品、外部での購入と重複、取引が見つからないときと失効の区別、前面に戻ったときと購入の直前の確かめ直し、遅い確認と価格の取得、Webへの通知と読み直し、Webからの要求）、`NativeBridgeMessageTests.testDecodeStoreMessages`。商品の定義はテストにだけ含め、価格は実際のものではない。
   - 購入のテストは`knittingEditorStoreKitTests`ターゲットに分け、`knittingEditorTests`の後に流す。一度も商品の定義を保存していないSimulatorでは、`SKTestSession`が定義を保存する前にStoreKitへつながり、そのアプリの購入だけがSandboxのままになって、サインインを求めて止まる。PRのCIはこれで失敗し、残ったサインインの表示でUIテストも失敗した。先の`StoreKitConfigurationTests`で定義を保存し、起動し直したアプリで購入を試す。
+  - 承認待ちのテストは、StoreKitTestの`askToBuyEnabled`を使わず、`ProStore.confirmPurchase`を差し替えて承認待ちの返事を作る。新しいSimulatorのStoreKitTestは、`product.purchase()`が`.pending`を返した後、承認前の取引を有効な取引として届けることがあり（iOS 27.2で記録して確認）、PRのCIと全検証がこれで失敗した。App Storeの承認待ちの動きはSandboxで確かめる（#544）。
   - 単体テストの入れ物として起動したアプリは、購入の確認を始めない。先にApp Storeへつなぐと、その後のテストもSandboxにつながり、StoreKitTestの商品を使えないため。
   - Vitest: `nativeBridge.test.ts`（要求、状態の受け取り、形の合わない通知）、`nativeBridge.contract.test.ts`（状態と失敗の理由の名前がSwiftと一致すること）。
 - 検証:
   - 手元（Node 26.8.1）で`npm run typecheck`、`npm run lint`、`npm test`（115ファイル・1392件）、iOS版Webの`tsc -p tsconfig.app.json --noEmit`と`vitest run --config vite.config.ts`（24ファイル・190件）、`sh ios/scripts/check-app-store-docs.sh`、`node scripts/check-pr-smoke-ui-tests.mjs`、`git diff --check`が成功した。共通コードとWeb版は変えていないので、`npm run build`・`check:dist`・`test:e2e`は流していない。
-  - KE verify iPhone（iOS 27.2）で、単体テスト（192件、1件スキップ）が成功した。`ProStoreTests`は繰り返しても失敗しなかった。完了の呼び出し・商品の照合・署名の検証・返金の反映・復元の失敗時の扱い・古い確認や取得の結果の扱い・見つからないときの扱い・確かめ直しをわざと壊すと、対応するテストが失敗した。
-  - 新しく作ったiPhone 17のSimulator（iOS 27.2）で、分ける前は購入のテストが止まることを再現し、分けた後は単体テスト全体が1回で成功した。続けて流したUIテスト`testBackslashDocumentNameReachesAllNativeExportActions`と`testEditAndRelaunchRestoresLocalDocument`も成功し、サインインの表示は出なかった。
+  - KE verify iPhone（iOS 27.2）で、単体テスト（192件、1件スキップ）が成功した。`ProStoreTests`を14回繰り返し、Macがスリープから復帰した直後に`testRefundRevokesTheEntitlement`が1回だけ時間切れになったほかは成功した。完了の呼び出し・商品の照合・署名の検証・返金の反映・復元の失敗時の扱い・古い確認や取得の結果の扱い・見つからないときの扱い・確かめ直しをわざと壊すと、対応するテストが失敗した。
+  - 新しく作ったiPhone 17のSimulator（iOS 27.2）で、分ける前は購入のテストが止まることを再現し、分けた後は単体テスト全体が1回で成功した。続けて流したUIテスト`testBackslashDocumentNameReachesAllNativeExportActions`と`testEditAndRelaunchRestoresLocalDocument`も成功し、サインインの表示は出なかった。承認待ちのテストを直した後も、新しいSimulatorで単体テスト全体（193件、1件スキップ）を流した。購入のテスト22件は1回で成功した。途中でMacがスリープし、`testGuideDirectoryURLLoadsBundledIndex`と`testReportReachesWebPageAsCustomEvent`は再試行で成功した。
   - KE verify iPad（iOS 27.2）で、Sandboxにつながる状態で起動し、未購入と判定され、サインインを求められないことを確かめた。
   - Full iOS validationはPRのブランチで流す。
   - Sandboxでの購入・復元は、商品をApp Store Connectに登録した後に実機で確かめる（#544）。

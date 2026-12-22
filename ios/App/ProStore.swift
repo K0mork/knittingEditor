@@ -68,9 +68,10 @@ final class ProStore {
     private(set) var status = ProStoreStatus()
     /// `status`が変わったときに呼ぶ。
     var statusDidChange: (ProStoreStatus) -> Void = { _ in }
-    /// テストでは差し替えて、確認や取得が終わる順番を入れ替える。
+    /// テストでは差し替えて、確認や取得が終わる順番を入れ替え、承認待ちの返事を作る。
     var checkEntitlement: () async -> Entitlement = { await ProStore.entitlementOnDevice() }
     var fetchProduct: () async -> Product? = ProStore.proProduct
+    var confirmPurchase: (Product) async throws -> Product.PurchaseResult = ProStore.confirmInScene
 
     private var entitled: Bool? { didSet { publish() } }
     private var product: Product? { didSet { publish() } }
@@ -124,7 +125,7 @@ final class ProStore {
     private func pay() async -> Activity {
         guard let product = await loadProduct() else { return .failed(.productUnavailable) }
         do {
-            switch try await confirmPurchase(of: product) {
+            switch try await confirmPurchase(product) {
             case let .success(result): return await apply(result) ? .idle : .failed(.unverified)
             case .pending: return .pending
             case .userCancelled: return .idle
@@ -201,7 +202,7 @@ final class ProStore {
         try? await Product.products(for: [productID]).first { $0.type == .nonConsumable }
     }
 
-    private func confirmPurchase(of product: Product) async throws -> Product.PurchaseResult {
+    private static func confirmInScene(_ product: Product) async throws -> Product.PurchaseResult {
         let scenes = UIApplication.shared.connectedScenes
         guard let scene = scenes.first(where: { $0.activationState == .foregroundActive }) ?? scenes.first else {
             return try await product.purchase()

@@ -155,14 +155,16 @@ final class ProStoreTests: XCTestCase {
         XCTAssertEqual(store.status.state, .ready)
     }
 
+    /// StoreKitTestの`askToBuyEnabled`は、承認前の取引を有効な取引として届けることがある（iOS 27.2）。
+    /// 承認待ちの返事はここで作り、承認は外部での購入として届ける。
     func testPendingPurchaseUnlocksOnlyAfterApproval() async throws {
-        session.askToBuyEnabled = true
         let (store, recorder) = try await startedStore()
+        store.confirmPurchase = { _ in .pending }
         try await finish("購入") { await store.purchase() }
         XCTAssertEqual(store.status.pro, false)
         XCTAssertEqual(store.status.state, .pending)
-        let pending = try XCTUnwrap(session.allTransactions().first { $0.pendingAskToBuyConfirmation })
-        try session.approveAskToBuyTransaction(identifier: pending.identifier)
+
+        try await session.buyProduct(identifier: ProStore.productID)
         try await waitUntil("承認された取引が届く") { store.status.pro == true }
         XCTAssertEqual(store.status.state, .ready)
         try await waitUntil("取引を完了させる") { await self.unfinishedProductIDs().isEmpty }
@@ -170,11 +172,9 @@ final class ProStoreTests: XCTestCase {
     }
 
     func testRestoreDuringAPendingPurchaseKeepsWaiting() async throws {
-        session.askToBuyEnabled = true
         let (store, _) = try await startedStore()
+        store.confirmPurchase = { _ in .pending }
         try await finish("購入") { await store.purchase() }
-        // StoreKitTestは、App Storeと同期すると、承認待ちの取引を有効な取引として返す（iOS 27.2）。ここでは同期させない。
-        try await simulate(.generic(.userCancelled), forAPI: .appStoreSync)
         try await finish("復元") { await store.restore() }
         XCTAssertEqual(store.status.pro, false)
         XCTAssertEqual(store.status.state, .pending)
