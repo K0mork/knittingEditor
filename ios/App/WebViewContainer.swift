@@ -152,6 +152,16 @@ struct WebViewContainer: UIViewRepresentable {
                 model.knitModeDidChange(active: active)
             case let .success(.knitFullScreen(active, orientation)):
                 model.knitFullScreenDidChange(active: active, orientation: orientation)
+            case .success(.storeStatus):
+                model.sendStoreStatus()
+                Task { [store = model.proStore] in
+                    await store.recheckUnlessEntitled()
+                    await store.loadPrice()
+                }
+            case .success(.storePurchasePro):
+                Task { [store = model.proStore] in await store.purchase() }
+            case .success(.storeRestore):
+                Task { [store = model.proStore] in await store.restore() }
             case .success(.openBackup):
                 let documentID = self.documentID
                 DispatchQueue.main.async { [weak self] in

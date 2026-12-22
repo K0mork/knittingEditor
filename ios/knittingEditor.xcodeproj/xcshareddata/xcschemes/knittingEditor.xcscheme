@@ -55,6 +55,17 @@
             parallelizable = "NO">
             <BuildableReference
                BuildableIdentifier = "primary"
+               BlueprintIdentifier = "5A087FBCCA47076202D05D4F"
+               BuildableName = "knittingEditorStoreKitTests.xctest"
+               BlueprintName = "knittingEditorStoreKitTests"
+               ReferencedContainer = "container:knittingEditor.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
+         <TestableReference
+            skipped = "NO"
+            parallelizable = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
                BlueprintIdentifier = "7283B33B8F44BDE5F5F8EEBF"
                BuildableName = "knittingEditorUITests.xctest"
                BlueprintName = "knittingEditorUITests"

@@ -54,6 +54,9 @@ final class WebViewModel {
     /// テストでは差し替えて、システムの設定を変えずに呼び出しを記録する。
     @ObservationIgnored var setIdleTimerDisabled: (Bool) -> Void = { UIApplication.shared.isIdleTimerDisabled = $0 }
 
+    /// Proの購入・復元と利用権限。起動時に`start()`を呼ぶまで、App Storeの取引を読まない。
+    @ObservationIgnored let proStore = ProStore()
+
     private(set) var editorLoadFailure: String?
     @ObservationIgnored private var isEditorDocument = true
     @ObservationIgnored private var consecutiveRecoveries = 0
@@ -67,6 +70,16 @@ final class WebViewModel {
     }
     @ObservationIgnored private var recoveryTimeout: Task<Void, Never>?
     @ObservationIgnored private var recoveryID: UUID?
+
+    init() {
+        proStore.statusDidChange = { [weak self] _ in self?.sendStoreStatus() }
+    }
+
+    /// Proの購入状態をWebへ送る。編集画面の準備ができていなければ送らず、`webReady`を受けたときの最新の状態に任せる。
+    func sendStoreStatus() {
+        guard proStore.isStarted, webContentReady, let webView, let script = proStore.status.script else { return }
+        evaluateScript(webView, script)
+    }
 
     /// 保存領域は変更せず、終了した文書の読み込みだけをやり直す。
     @discardableResult
@@ -147,6 +160,7 @@ final class WebViewModel {
             isPreparingEditor = false
         }
         hasShownEditor = true
+        sendStoreStatus()
         flushPendingDeliveriesIfReady()
     }
 
@@ -188,6 +202,7 @@ final class WebViewModel {
     func scenePhaseDidChange(isActive: Bool) {
         isSceneActive = isActive
         updateIdleTimer()
+        if isActive { Task { await proStore.recheckUnlessEntitled() } }
     }
 
     private func updateIdleTimer() {

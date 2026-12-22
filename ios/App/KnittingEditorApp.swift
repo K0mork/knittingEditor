@@ -8,10 +8,23 @@ struct KnittingEditorApp: App {
     @Environment(\.scenePhase) private var scenePhase
     @State private var webViewModel = WebViewModel()
 
+    /// 単体テストの入れ物として起動しているか。App Storeへ先につなぐと、その後の接続もSandboxのままになり、
+    /// StoreKitTestの商品を使えない。
+    private static var isHostingUnitTests: Bool {
+        #if DEBUG
+        ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+        #else
+        false
+        #endif
+    }
+
     var body: some Scene {
         WindowGroup {
             ContentView(model: webViewModel)
-                .onAppear { appDelegate.model = webViewModel }
+                .onAppear {
+                    appDelegate.model = webViewModel
+                    if !Self.isHostingUnitTests { webViewModel.proStore.start() }
+                }
                 .onChange(of: scenePhase) { _, phase in
                     webViewModel.scenePhaseDidChange(isActive: phase == .active)
                     guard phase == .background || phase == .inactive else { return }

@@ -10,7 +10,8 @@ export interface NativeBackupDetail {
 
 interface NativeBridgeMessage {
   version: 1;
-  type: 'exportFile' | 'openBackup' | 'webReady' | 'commandState' | 'knitMode' | 'knitFullScreen';
+  type: 'exportFile' | 'openBackup' | 'webReady' | 'commandState' | 'knitMode' | 'knitFullScreen'
+    | 'storeStatus' | 'storePurchasePro' | 'storeRestore';
   /** `exportFile`の要求ID。ネイティブ側は書き出しを終えたら`knittingEditorNativeExportFinished`で返す。 */
   id?: string;
   filename?: string;
@@ -184,6 +185,52 @@ export function notifyNativeKnitMode(active: boolean): boolean {
  */
 export function notifyNativeKnitFullScreen(active: boolean, orientation?: KnitFullScreenOrientation): boolean {
   return post({ version: 1, type: 'knitFullScreen', active, ...(active && orientation ? { orientation } : {}) });
+}
+
+const NATIVE_STORE_STATES = ['loading', 'ready', 'purchasing', 'restoring', 'pending', 'failed'] as const;
+const NATIVE_STORE_FAILURES = ['productUnavailable', 'purchaseFailed', 'unverified', 'restoreFailed'] as const;
+
+/** Proの購入状態。`App/ProStore.swift`の`ProStoreStatus`と対応する。 */
+export interface NativeStoreStatus {
+  /** Proを使えるか。確認が終わるまでは`null`。`state`ではなくこの値だけで決める。`false`は、購入済みでも読めていないことがある。 */
+  pro: boolean | null;
+  /** App Storeが返した価格の表記。取得する前と、取得できなかったときは`null`。 */
+  displayPrice: string | null;
+  state: typeof NATIVE_STORE_STATES[number];
+  /** `state`が`failed`のときの理由。 */
+  failure?: typeof NATIVE_STORE_FAILURES[number];
+}
+
+/** Proの購入状態を送り直してもらう。未購入なら確かめ直し、価格をまだ取得していなければ取得も始まる。 */
+export function requestNativeStoreStatus(): boolean {
+  return post({ version: 1, type: 'storeStatus' });
+}
+
+/** Proの購入を始める。結果は`listenNativeStore`で届く。 */
+export function requestNativeProPurchase(): boolean {
+  return post({ version: 1, type: 'storePurchasePro' });
+}
+
+/** 購入を復元する。利用者が押したときだけ呼ぶ（App Storeへのサインインを求められることがある）。 */
+export function requestNativeProRestore(): boolean {
+  return post({ version: 1, type: 'storeRestore' });
+}
+
+/** Proの購入状態を受け取る。`webReady`の後に一度届き、以降は変わったときに届く。形の合わないものは無視する。 */
+export function listenNativeStore(listener: (status: NativeStoreStatus) => void): () => void {
+  const handler = (event: Event) => {
+    const detail: unknown = (event as CustomEvent<unknown>).detail;
+    if (!detail || typeof detail !== 'object') return;
+    const { pro, displayPrice, state, failure } = detail as Record<string, unknown>;
+    if (pro !== null && typeof pro !== 'boolean') return;
+    if (displayPrice !== null && (typeof displayPrice !== 'string' || !displayPrice)) return;
+    const knownState = NATIVE_STORE_STATES.find((known) => known === state);
+    const knownFailure = NATIVE_STORE_FAILURES.find((known) => known === failure);
+    if (!knownState || (knownState === 'failed') !== (knownFailure !== undefined)) return;
+    listener({ pro, displayPrice, state: knownState, ...(knownFailure ? { failure: knownFailure } : {}) });
+  };
+  window.addEventListener('knittingEditorNativeStoreChanged', handler);
+  return () => window.removeEventListener('knittingEditorNativeStoreChanged', handler);
 }
 
 /** 元に戻す・やり直す・選んだ範囲の消去をメニューで選べるかどうかをネイティブ側へ伝える。 */

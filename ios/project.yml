@@ -39,6 +39,8 @@ targets:
     scheme:
       testTargets:
         - knittingEditorTests
+        # 購入のテストは、`knittingEditorTests`の後に流す（`StoreKitConfigurationTests`）。
+        - knittingEditorStoreKitTests
         - knittingEditorUITests
 
   knittingEditorTests:
@@ -49,11 +51,28 @@ targets:
       # Web側と同じ`.knit`バイト列でブリッジを検証する。テストへ複製すると無言で乖離する。
       - path: test-fixtures/knitting-editor-v2-interop.knit.b64
         buildPhase: resources
+      # StoreKitTestの商品の定義。アプリには含めない。価格は実際のものではない。
+      - path: Tests/StoreKit/Pro.storekit
+        buildPhase: resources
     dependencies:
       - target: knittingEditor
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.k0mork.knittingEditor.tests
+        GENERATE_INFOPLIST_FILE: YES
+
+  knittingEditorStoreKitTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: Tests/KnittingEditorStoreKitTests
+      - path: Tests/StoreKit/Pro.storekit
+        buildPhase: resources
+    dependencies:
+      - target: knittingEditor
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.k0mork.knittingEditor.storekittests
         GENERATE_INFOPLIST_FILE: YES
 
   knittingEditorUITests:

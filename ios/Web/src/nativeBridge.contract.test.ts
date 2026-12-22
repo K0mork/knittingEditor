@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import swiftCommands from '../../App/EditorCommands.swift?raw';
 import swiftMessages from '../../App/NativeBridgeMessage.swift?raw';
+import swiftStore from '../../App/ProStore.swift?raw';
 import swiftHost from '../../App/WebViewContainer.swift?raw';
 import tsBridge from './nativeBridge.ts?raw';
 
@@ -33,6 +34,14 @@ describe('Swift / TypeScript native bridge contract', () => {
   it('matches every native event name in both implementations', () => {
     expect(names(swiftApp, /["'](knittingEditorNative\w+)["']/g))
       .toEqual(names(tsBridge, /["'](knittingEditorNative\w+)["']/g));
+  });
+
+  it.each([
+    ['State', 'NATIVE_STORE_STATES'], ['Failure', 'NATIVE_STORE_FAILURES'],
+  ])('matches the Pro store %s values', (swiftName, tsName) => {
+    const cases = requiredMatch(swiftStore, new RegExp(`enum ${swiftName}: String \\{([\\s\\S]*?)\\n    \\}`));
+    const values = requiredMatch(tsBridge, new RegExp(`const ${tsName} = \\[([^\\]]+)\\] as const`));
+    expect(names(cases, /^\s*case\s+(\w+)/gm)).toEqual(names(values, /'([^']+)'/g));
   });
 
   it('matches Web-to-native message types and the handler name', () => {

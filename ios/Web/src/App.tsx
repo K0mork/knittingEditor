@@ -29,7 +29,7 @@ declare global {
 
 export const STORAGE_INITIALIZATION_TIMEOUT_MS = 10_000;
 
-/** 購入状態の確認（#542）と無料範囲の案内（#543）が入るまでは、全段を使える扱いにする。このままでは提出しない。 */
+/** 無料範囲と購入の案内（#543）が入るまでは、購入状態（`listenNativeStore`）を使わず、全段を使える扱いにする。このままでは提出しない。 */
 const KNIT_ACCESS: KnitAccess = 'pro';
 export { GUIDE_NAVIGATION_SAVE_TIMEOUT_MS } from '@knitting-editor/editor-core/ui/guideNavigation';
 

@@ -14,6 +14,10 @@ enum NativeBridgeMessage: Equatable {
     case knitMode(active: Bool)
     /// 編み進めモードの全画面に入った・終えた。`orientation`が無ければ、端末の向きに従う。
     case knitFullScreen(active: Bool, orientation: KnitFullScreenOrientation?)
+    /// Proの購入状態を送り直し、価格をまだ取得していなければ取得する。
+    case storeStatus
+    case storePurchasePro
+    case storeRestore
 
     enum MessageError: Error, Equatable {
         case invalidEnvelope
@@ -49,6 +53,12 @@ enum NativeBridgeMessage: Equatable {
             return .success(.openBackup)
         case "webReady":
             return .success(.webReady)
+        case "storeStatus":
+            return .success(.storeStatus)
+        case "storePurchasePro":
+            return .success(.storePurchasePro)
+        case "storeRestore":
+            return .success(.storeRestore)
         case "commandState":
             guard let canUndo = dictionary["canUndo"] as? Bool,
                   let canRedo = dictionary["canRedo"] as? Bool else {
