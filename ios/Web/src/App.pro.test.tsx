@@ -189,6 +189,15 @@ describe('App Pro trial flow', () => {
     expect(storePosts().filter((type) => type === 'storePurchasePro' || type === 'storeRestore')).toEqual([]);
   });
 
+  it('moves the focus into the purchase dialog when it replaces the start dialog', async () => {
+    await renderApp();
+    await sendStore({ pro: false, displayPrice: PRICE, state: 'ready' });
+    await click(entry());
+    await click(dialogButton('Proの購入・復元'));
+    await waitUntil(() => document.activeElement?.closest('[role="dialog"] .app-dialog-actions') !== null);
+    expect(document.activeElement?.closest('[role="dialog"]')?.textContent).toContain('棒針編み図エディタ Pro');
+  });
+
   it('blocks native menu commands while a Pro dialog is open', async () => {
     await renderApp();
     await sendStore({ pro: false, displayPrice: PRICE, state: 'ready' });

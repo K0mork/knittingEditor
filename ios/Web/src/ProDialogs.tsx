@@ -39,7 +39,7 @@ function purchaseStatusText(status: NativeStoreStatus, restoreFoundNothing: bool
   if (status.state === 'purchasing') return '購入の手続き中です。';
   if (status.state === 'restoring') return '購入を復元しています。';
   if (status.state === 'pending') return '購入手続きの完了待ちです。';
-  if (restoreFoundNothing) return '購入が見つかりませんでした。購入したときのApple Accountか確かめてください。';
+  if (restoreFoundNothing) return '購入を確認できませんでした。購入したときのApple Accountでサインインしているか確かめてください。';
   if (status.pro === null) return '購入の状態を確認しています。';
   if (status.state === 'loading') return '価格を確認しています。';
   return '';

@@ -491,18 +491,18 @@ final class KnittingEditorUITests: XCTestCase {
         XCTAssertTrue(next.waitForExistence(timeout: Self.editorAppearanceTimeout), app.debugDescription)
         next.tap()
         waitForDialogTitled("棒針編み図エディタ Pro", in: app)
-        XCTAssertTrue(canvas.label.contains("10段目を編んでいます"), "案内を出す前に11段目へ進んだ: \(canvas.label)")
-        app.buttons["閉じる"].tap()
-        XCTAssertTrue(
-            waitForDisappearance(of: app.staticTexts["棒針編み図エディタ Pro"], timeout: Self.editorAppearanceTimeout),
-            "購入案内が閉じない: \(app.debugDescription)"
-        )
-        XCTAssertTrue(canvas.label.contains("10段目を編んでいます"), "購入案内を閉じただけで段が動いた: \(canvas.label)")
+        closeProDialog(in: app)
+        waitForKnitRow(10, on: canvas, in: app)
 
         // 指定段への移動でも、無料範囲の外は移動前に同じ案内を出す。
         jumpToKnitRow("15", in: app)
         waitForDialogTitled("棒針編み図エディタ Pro", in: app)
-        XCTAssertTrue(canvas.label.contains("10段目を編んでいます"), "購入案内を出す前に15段目へ動いた: \(canvas.label)")
+        closeProDialog(in: app)
+        waitForKnitRow(10, on: canvas, in: app)
+
+        // もう一度15段目を求めて復元すると、その段へ進む。
+        jumpToKnitRow("15", in: app)
+        waitForDialogTitled("棒針編み図エディタ Pro", in: app)
         let restore = app.buttons["購入を復元"]
         XCTAssertTrue(restore.waitForExistence(timeout: Self.editorAppearanceTimeout), app.debugDescription)
         restore.tap()
@@ -3067,6 +3067,15 @@ final class KnittingEditorUITests: XCTestCase {
         XCTAssertTrue(tryFree.waitForExistence(timeout: Self.editorAppearanceTimeout), app.debugDescription)
         tryFree.tap()
         XCTAssertTrue(app.buttons["編集に戻る"].waitForExistence(timeout: Self.editorAppearanceTimeout), app.debugDescription)
+    }
+
+    /// 購入案内を閉じる。開いている間は後ろの盤面を読み上げの対象から外すので、段番号は閉じてから確かめる。
+    private func closeProDialog(in app: XCUIApplication) {
+        app.buttons["閉じる"].tap()
+        XCTAssertTrue(
+            waitForDisappearance(of: app.staticTexts["棒針編み図エディタ Pro"], timeout: Self.editorAppearanceTimeout),
+            "購入案内が閉じない: \(app.debugDescription)"
+        )
     }
 
     /// ダイアログの見出しが出るまで待つ。

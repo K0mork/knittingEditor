@@ -281,7 +281,9 @@ export default function App() {
     knitting={knittingHost}
   >
     {dialog}
+    {/* 開始前の案内から購入の案内へ移るときも、開き直したものとして中のボタンへフォーカスを移す。 */}
     {proDialog && <ProDialogs
+      key={proDialog.kind}
       kind={proDialog.kind}
       status={proStatus}
       seenBefore={pro.seenBefore}

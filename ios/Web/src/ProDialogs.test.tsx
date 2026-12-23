@@ -196,7 +196,7 @@ describe('ProDialogs purchase dialog', () => {
   it('shows the restore result when nothing was found and resets through the next status request', async () => {
     const view = await renderProDialogs({ kind: 'purchase', status: statusOf({ pro: false }), restoreFoundNothing: true });
     expect(view.container.querySelector('.pro-dialog-status')?.textContent)
-      .toBe('購入が見つかりませんでした。購入したときのApple Accountか確かめてください。');
+      .toBe('購入を確認できませんでした。購入したときのApple Accountでサインインしているか確かめてください。');
     await view.update({ restoreFoundNothing: false });
     expect(view.container.querySelector('.pro-dialog-status')?.textContent).toBe('');
   });

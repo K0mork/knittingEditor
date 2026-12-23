@@ -34,7 +34,7 @@ export interface ProStoreState {
   access: KnitAccess;
   /** この端末でProを確認したことがあるか。失効後も案内を変えるだけで、解放はしない。 */
   seenBefore: boolean;
-  /** この画面で最後に押した復元が、購入を見つけずに終わったか。 */
+  /** この画面で最後に押した復元が、購入を確認できずに終わったか。サインインを取りやめたときも含む。 */
   restoreFoundNothing: boolean;
   requestStatus: () => void;
   requestPurchase: () => void;

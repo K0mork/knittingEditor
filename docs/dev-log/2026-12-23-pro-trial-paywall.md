@@ -1,0 +1,22 @@
+# 2026-12-23 — 編み進めモードの無料範囲と、Proの購入・復元の案内（Pro）
+
+- 影響: iOS版の編み進めモードを、購入していない人は1〜10段（10段より短い編み図は最終段）まで使えるようにし、購入と復元の案内を加えた（#543、`feat/pro`向け）。全段を使える仮の設定（`KNIT_ACCESS`）は外した。編集・出力・バックアップは無料のまま。Web版の画面は変わらない。
+  - 権限: `pro`が真のときだけ全段を使える。確認中・未受信・購入が見つからない・失効は、どれも無料範囲として扱う。`useEditorController`の`knitAccess`の既定も`trial`にした。
+  - 開始前の案内: 「編む」に「10段まで無料」を添え、押すと、無料範囲・買い切り・定期料金なしを示す。価格はApp Storeの表記を使い、取得できなくても、購入状態の確認中でも、無料で試せる。
+  - 11段目以降: ∧、↑キー、段番号の入力、全画面のタップのどれでも、移る前に購入の案内を出す。案内を閉じると、購入も移動もせず、求めた段も忘れる。
+  - 購入・復元の後: Pro用の段の記録があればその段から、なければ求めた段から続ける。試用とProの記録は互いに上書きしない。
+  - 復元の入口: 購入の案内と、「編み図」の一番下の「Pro（購入・復元）」。一度Proを確認した端末では、購入が見つからないときに復元を先に案内する。この印（`localStorage`）は案内にだけ使い、解放には使わない。
+  - 表示: 無料体験中は段番号の上に「無料体験：10段まで」を出し、編んでいる段に重ならないよう盤面の下の余白を広げた。
+  - 特定商取引法の表記ページは未作成なので、購入の案内からはサポートページだけにリンクする（#545）。
+- 主なファイル: `packages/editor-core/ui/useKnitRow.ts`、`packages/editor-core/ui/EditorView.tsx`、`packages/editor-core/ui/KnitRowControls.tsx`、`packages/editor-core/styles/base.css`、`ios/Web/src/App.tsx`、`ios/Web/src/proStore.ts`、`ios/Web/src/ProDialogs.tsx`、`ios/App/ProStore.swift`、`ios/App/DebugEditorConfiguration.swift`、`ios/Web/public/guide/index.html`、`ios/docs/PRO_PLAN.md`、`docs/WEB_SYNC.md`
+- テスト:
+  - Vitest: `useKnitRow.test.tsx`・`EditorView.test.tsx`・`knitProgress.test.tsx`（10段の境界、短い編み図、4つの操作、記録の優先と分離、編み図の切り替え、失効）、`proStore.test.tsx`・`ProDialogs.test.tsx`・`App.pro.test.tsx`（権限の決め方、価格未取得、取りやめ・失敗・完了待ち、復元、確認済みの印、同じ編み図でだけ続けること）。
+  - XCTest: `DebugEditorConfigurationTests`・`DebugProStoreConfigurationTests`。UIテスト用の購入状態（`KNITTING_EDITOR_PRO_STORE`）は`#if DEBUG`の中だけで作る。
+  - XCUITest: `testKnitTrialExplainsFreeRangeBeforeEntering`、`testKnitTrialStopsAtRowTenAndRestoreContinues`、`testKnitTrialStartsWhileEntitlementIsUnconfirmed`を追加し、既存の編み進めモードのテストは購入済みの状態で起動する。
+- 検証:
+  - 手元（Node 26.8.1）で`npm run typecheck`、`npm run lint`、`npm test`（115ファイル・1402件）、`npm run build`、`npm run check:dist`、`npm run test:e2e`（542件成功、8件は対象外でスキップ）、iOS版Webの`tsc -p tsconfig.app.json --noEmit`と`vitest run --config vite.config.ts`（233件）、`sh ios/scripts/check-app-store-docs.sh`、`node scripts/check-pr-smoke-ui-tests.mjs`、`git diff --check`が成功した。
+  - KE verify iPhone（iOS 27.2）で、単体テスト（176件、1件スキップ）、購入のテスト（22件）、編み進めモードのUIテスト7件が成功した。`testKnitTrialStopsAtRowTenAndRestoreContinues`は、案内を開いている間に後ろの盤面の段番号を読もうとして最初は失敗し、閉じてから確かめるように直して成功した。KE verify iPad（iOS 27.2）で、追加した3件と全画面のUIテストが成功した。
+  - その後に、開始前の案内から購入の案内へ移ったときのフォーカスと、復元で購入を確認できないときの文を直した。この2つはiOS版WebのVitestで確かめ、SimulatorのUIテストはCIで流す。
+  - WebKit（Playwright）で、幅320・390・820px、横向き844×390px、文字サイズ23pxの画面を目で確かめた。価格は見本の文字列で表示した。
+  - Full iOS validationはPRのブランチで流す。Sandboxと実機での購入・復元、App Storeの価格の表示は#544で確かめる。
+- デプロイ影響: なし（`feat/pro`へのマージではPagesもアプリも配信されない）。
