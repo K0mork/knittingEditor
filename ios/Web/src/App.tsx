@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { initializeStorage, listBlocks } from '@knitting-editor/editor-core/storage/database';
 import { base64ToBytes } from '@knitting-editor/editor-core/util/base64';
 import { EditorView } from '@knitting-editor/editor-core/ui/EditorView';
-import { noteHardwareKeyboard } from '@knitting-editor/editor-core/ui/inputEnvironment';
 import { useEditorController } from '@knitting-editor/editor-core/ui/useEditorController';
 import { createGuideNavigation } from '@knitting-editor/editor-core/ui/guideNavigation';
 import { useAppDialog } from './AppDialog';
@@ -46,7 +45,7 @@ function initialize(onDelayed: (message: string) => void) {
     })(),
     import.meta.env.VITE_BRIDGE_IO_DEBUG === '1' && window.knittingEditorDebugConfiguration?.bridgeIOSize
       ? 180_000 : STORAGE_INITIALIZATION_TIMEOUT_MS,
-    () => onDelayed('端末内データの準備が10秒以内に完了しませんでした。再読み込みを試してください。'),
+    () => onDelayed('準備に時間がかかっています。再読み込みを試してください。'),
   );
 }
 
@@ -129,10 +128,6 @@ export default function App() {
       if (!nativeInteractionBlocked({ busy: busyRef.current !== undefined })) zoomRef.current(factor, { x, y });
     });
     const removeCommandListener = listenNativeCommand((command) => {
-      // ショートカットはメニューバーが先に受け取り、ページの`keydown`へ届かない。
-      // 記号の一覧の「Escapeで閉じます。」などを出せるよう、キーボードがあるとみなす。
-      // Apple Pencilのダブルタップはキーボードの操作ではないので除く。
-      if (command !== 'toggleEraser') noteHardwareKeyboard();
       runNativeCommand(command, commandsRef.current, { busy: busyRef.current !== undefined });
     });
     return () => {

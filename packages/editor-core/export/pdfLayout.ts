@@ -1,7 +1,7 @@
 import type { ExportAnnotations } from './annotations';
 
 /**
- * PDFの用紙分割計算。出力設定の「推定ページ数」とPDF Workerの実際の分割が
+ * PDFの用紙分割計算。出力設定の「ページ数」とPDF Workerの実際の分割が
  * 食い違わないよう、余白・フッター・題名と一覧の領域・セル寸法の扱いはここだけに置く。
  */
 
@@ -194,7 +194,7 @@ function axisPageCount(length: number, capacity: number, step: number): number {
   return 1 + Math.ceil(Math.max(0, length - capacity) / step);
 }
 
-/** 出力設定の推定表示用。タイルを組み立てずにページ数だけを求める。 */
+/** 出力設定の表示用。タイルを組み立てずにページ数だけを求める。 */
 export function pdfPageCount(rows: number, cols: number, options: PdfLayoutOptions): number {
   if (options.layout === 'single') return 1;
   const { tileRows, tileCols, stepRows, stepCols, pageWidth, pageHeight } = pdfGrid(rows, cols, options);

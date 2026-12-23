@@ -729,7 +729,7 @@ final class KnittingEditorUITests: XCTestCase {
 
     /// 1000×1000盤面の描画・保存・バックグラウンドからの復帰・再起動復元・PNG/PDF出力にかかる時間を実機で測る。
     ///
-    /// 盤面は毎回、新しい編み図を作って「盤面」パネルの段数・列数で1000×1000にする。
+    /// 盤面は毎回、新しい編み図を作って「盤面」パネルの段数・目数で1000×1000にする。
     /// 測るだけで遅いため、CIでは実行しない。実機で次のように実行する。
     ///
     ///     TEST_RUNNER_KNITTING_EDITOR_LARGE_BOARD=1 xcodebuild test ... \
@@ -899,13 +899,13 @@ final class KnittingEditorUITests: XCTestCase {
         add(screenshotAttachment(named: "ブリッジ計測-復元完了"))
     }
 
-    /// 「盤面」パネルの段数・列数で盤面の大きさを変え、変更後の盤面を返す。
+    /// 「盤面」パネルの段数・目数で盤面の大きさを変え、変更後の盤面を返す。
     private func resizeBoard(rows: Int, cols: Int, in app: XCUIApplication) -> XCUIElement {
         app.buttons["盤面"].tap()
         let rowsField = app.textFields["段数"]
         XCTAssertTrue(rowsField.waitForExistence(timeout: Self.editorAppearanceTimeout), app.debugDescription)
         replaceNumber(rows, in: rowsField, app: app)
-        replaceNumber(cols, in: app.textFields["列数"], app: app)
+        replaceNumber(cols, in: app.textFields["目数"], app: app)
         app.buttons["変更"].tap()
 
         let resized = app.webViews.firstMatch.otherElements
@@ -924,7 +924,7 @@ final class KnittingEditorUITests: XCTestCase {
         let text = String(number)
         for _ in 0..<2 {
             // 隣の欄へ入力したあとは、キーボードが出たままタップしても焦点が移らないことが
-            // ある（iPhone実機で、「段数」の次に「列数」へ入力できなかった）。焦点が移った
+            // ある（iPhone実機で、「段数」の次に「目数」へ入力できなかった）。焦点が移った
             // ことを確かめてから入力する。
             for _ in 0..<3 {
                 field.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
@@ -973,7 +973,7 @@ final class KnittingEditorUITests: XCTestCase {
         return seconds
     }
 
-    /// 1000×1000の盤面でPNGの1セルの画素数を最大（60px）にすると、上限を超える理由と
+    /// 1000×1000の盤面でPNGの1マスの画素数を最大（60px）にすると、上限を超える理由と
     /// PDF保存のすすめが出て、「PNGを保存」が押せなくなる。アプリは落ちない（#24）。
     /// 最小に戻すと、表示が消えて保存できるようになる。
     func testOversizedPngExplainsLimitAndDisablesSave() throws {
@@ -988,11 +988,11 @@ final class KnittingEditorUITests: XCTestCase {
         _ = resizeBoard(rows: 1000, cols: 1000, in: app)
 
         openSavePanel(with: app.buttons["出力"], showing: app.buttons["PNGを保存"], in: app)
-        let slider = app.sliders.matching(NSPredicate(format: "label BEGINSWITH %@", "1セルの画素数")).firstMatch
+        let slider = app.sliders.matching(NSPredicate(format: "label BEGINSWITH %@", "1マスの画素数")).firstMatch
         assertHittableAfterScrolling(slider, in: app)
         let png = app.buttons["PNGを保存"]
         let limit = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "一辺が上限16384pxを超えます")).firstMatch
-        let recommend = app.staticTexts["この盤面はPDF保存をおすすめします。"]
+        let recommend = app.staticTexts["一辺が上限16384pxを超えます。画素数を下げるか、PDFで保存してください。"]
 
         dragPngCellSize(slider, to: 60, in: app)
         XCTAssertTrue(limit.waitForExistence(timeout: 10), "上限を超える理由が出ない: \(app.debugDescription)")
@@ -1009,7 +1009,7 @@ final class KnittingEditorUITests: XCTestCase {
         app.buttons["閉じる"].tap()
     }
 
-    /// 出力パネルの「1セルの画素数」を端の値（2pxか60px）までドラッグする。
+    /// 出力パネルの「1マスの画素数」を端の値（2pxか60px）までドラッグする。
     ///
     /// WebViewのスライダーはつまみの位置の属性が取れず、`adjust(toNormalizedSliderPosition:)`が
     /// 失敗する（iPad実機で確認）。今の値からつまみの位置を求め、スライダーの外までドラッグする。
@@ -1031,12 +1031,12 @@ final class KnittingEditorUITests: XCTestCase {
                 Thread.sleep(forTimeInterval: 0.2)
             }
         }
-        XCTAssertEqual(pngCellSize(of: slider), end, "1セルの画素数を\(end)pxにできない: \(app.debugDescription)")
+        XCTAssertEqual(pngCellSize(of: slider), end, "1マスの画素数を\(end)pxにできない: \(app.debugDescription)")
     }
 
-    /// 「1セルの画素数」の今の値。
+    /// 「1マスの画素数」の今の値。
     ///
-    /// スライダーの名前は「1セルの画素数 7px」のように値を含む。横の値の表示は、iOS 26.5のWebKitでは
+    /// スライダーの名前は「1マスの画素数 7px」のように値を含む。横の値の表示は、iOS 26.5のWebKitでは
     /// 「7」と「px」の2つの要素に分かれるため使わない。名前から読めないときは、スライダーの値（`7.00`）を使う。
     private func pngCellSize(of slider: XCUIElement) -> Int? {
         let label = slider.label

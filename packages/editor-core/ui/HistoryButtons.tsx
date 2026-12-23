@@ -24,7 +24,7 @@ export function HistoryButtons({
   className, undoTitle, redoTitle, canUndo, canRedo, onUndo, onRedo, showLabels = false,
 }: HistoryButtonsProps): ReactElement {
   return <div className={className} role="group" aria-label="編集履歴">
-    <button aria-label="元に戻す" title={undoTitle} disabled={!canUndo} onClick={onUndo}><HistoryIcon direction="undo" />{showLabels && <span className="history-label" aria-hidden="true">戻す</span>}</button>
+    <button aria-label="元に戻す" title={undoTitle} disabled={!canUndo} onClick={onUndo}><HistoryIcon direction="undo" />{showLabels && <span className="history-label" aria-hidden="true">元に戻す</span>}</button>
     <button aria-label="やり直す" title={redoTitle} disabled={!canRedo} onClick={onRedo}><HistoryIcon direction="redo" />{showLabels && <span className="history-label" aria-hidden="true">やり直す</span>}</button>
   </div>;
 }

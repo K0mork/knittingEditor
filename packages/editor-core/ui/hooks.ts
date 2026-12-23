@@ -111,25 +111,34 @@ export interface NotificationAction {
   run: () => void;
 }
 
+interface Notification {
+  message: string;
+  action?: NotificationAction;
+  /** 結果が盤面に見えている操作。画面には出さず、読み上げだけで伝える。 */
+  spokenOnly?: boolean;
+}
+
 /** 一定時間で消えるトースト。続けて通知したときは前のタイマーとボタンを捨てる。 */
 export function useNotifier() {
-  const [notification, setNotification] = useState<{ message: string; action?: NotificationAction }>({ message: '' });
+  const [notification, setNotification] = useState<Notification>({ message: '' });
   const timeoutRef = useRef<number | undefined>(undefined);
 
-  const notify = useCallback((text: string, action?: NotificationAction) => {
-    setNotification({ message: text, action });
+  const show = useCallback((next: Notification) => {
+    setNotification(next);
     if (timeoutRef.current !== undefined) window.clearTimeout(timeoutRef.current);
     timeoutRef.current = window.setTimeout(() => {
       setNotification({ message: '' });
       timeoutRef.current = undefined;
     }, NOTIFICATION_DURATION_MS);
   }, []);
+  const notify = useCallback((message: string, action?: NotificationAction) => show({ message, action }), [show]);
+  const announce = useCallback((message: string) => show({ message, spokenOnly: true }), [show]);
 
   useEffect(() => () => {
     if (timeoutRef.current !== undefined) window.clearTimeout(timeoutRef.current);
   }, []);
 
-  return { message: notification.message, notificationAction: notification.action, notify };
+  return { message: notification.message, notificationAction: notification.action, spokenOnly: notification.spokenOnly === true, notify, announce };
 }
 
 export interface ClipboardShortcutOptions {

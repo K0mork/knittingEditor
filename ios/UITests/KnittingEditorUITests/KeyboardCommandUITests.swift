@@ -36,23 +36,6 @@ final class KeyboardCommandUITests: XCTestCase {
 
         typeHistoryKey([.command, .shift], from: 1, to: 2, on: canvas, in: app)
         assertStitchCountStays(2, on: canvas, in: app)
-
-        // ⌘Zはページの`keydown`へ届かないが、キーボードがあるとみなして
-        // 記号の一覧にEscapeでの閉じ方を案内する。Escapeで閉じる動きはWeb側の既存の処理で、
-        // ここでは確かめない。
-        app.descendants(matching: .any)
-            .matching(NSPredicate(format: "label == %@", "編み目記号を選ぶ"))
-            .firstMatch
-            .tap()
-        XCTAssertTrue(
-            app.staticTexts
-                .matching(NSPredicate(format: "label CONTAINS %@", "Escapeで閉じます"))
-                .firstMatch
-                .waitForExistence(timeout: Self.timeout),
-            app.debugDescription
-        )
-        app.buttons["閉じる"].tap()
-        XCTAssertTrue(waitForDisappearance(of: app.staticTexts["編み目記号"], timeout: Self.timeout), app.debugDescription)
     }
 
     /// 範囲を選んでDeleteキーを押すと、画面の「消去」と同じく選んだ範囲の記号と線が消え、

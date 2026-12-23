@@ -2,7 +2,6 @@ import { useMemo } from 'react';
 import type { Board } from '../model/Board';
 import { collectUsedColors, USED_COLOR_LIMIT, usedColorLabel } from '../model/usedColors';
 import { useModalFocus } from './hooks';
-import { useInputEnvironment } from './inputEnvironment';
 
 export interface ColorPickerProps {
   board: Board;
@@ -24,7 +23,6 @@ export interface ColorPickerProps {
  */
 export function ColorPicker({ board, revision, selectedColor, onSelect, onChange, onClose }: ColorPickerProps) {
   const pickerRef = useModalFocus<HTMLElement>(onClose, '.color-picker-heading button');
-  const { keyboard } = useInputEnvironment();
   // 開いている間だけ数え、なぞり描きのたびには数えない。開いている間に盤面が変わったときだけ数え直す。
   // oxlint-disable-next-line react/exhaustive-deps -- 盤面はその場で書き換わるので、同じboardのまま変わった中身をrevisionで数え直す。
   const summary = useMemo(() => collectUsedColors(board.cells), [board, revision]);
@@ -34,8 +32,8 @@ export function ColorPicker({ board, revision, selectedColor, onSelect, onChange
   return <div className="color-picker-backdrop" onMouseDown={(event) => {
     if (event.target === event.currentTarget) onClose();
   }}>
-    <section ref={pickerRef} className="color-picker" role="dialog" aria-modal="true" aria-labelledby="color-picker-title" aria-describedby="color-picker-description">
-      <div className="color-picker-heading"><div><h2 id="color-picker-title">記号の色</h2><p id="color-picker-description">使っている色を選ぶと描画モードになります。{keyboard && 'Escapeで閉じます。'}</p></div><button onClick={onClose}>閉じる</button></div>
+    <section ref={pickerRef} className="color-picker" role="dialog" aria-modal="true" aria-labelledby="color-picker-title">
+      <div className="color-picker-heading"><h2 id="color-picker-title">記号の色</h2><button onClick={onClose}>閉じる</button></div>
       <h3 id="used-colors-title">この編み図で使っている色</h3>
       {summary.total === 0
         ? <p className="color-picker-note">まだ記号を置いていません。</p>

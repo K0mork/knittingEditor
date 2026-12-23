@@ -170,16 +170,13 @@ function glyphParts(svg) {
   return { viewBox, strokeWidth, body: svg.slice(svg.indexOf('>') + 1, svg.lastIndexOf('</svg>')) };
 }
 
-/** 編み図での置き方。幅・高さと、増減する目数から組み立てる。 */
+/** 編み図での置き方。増減する目数から組み立てる。使うマスの大きさは見出しの下と図に出す。 */
 function placementText(stitch) {
-  if (stitch.renderKind === 'whiteout') return '1目分のマスを白く塗ります。編み目ではないので、その段の目数は変わりません。';
-  const span = stitch.height === 1
-    ? `${stitch.width}目分のマスを使います。`
-    : `${stitch.width}目分の幅で、縦${stitch.height}段のマスを使います。`;
+  if (stitch.renderKind === 'whiteout') return '編み目ではないので、その段の目数は変わりません。';
   const delta = stitch.produces - stitch.consumes;
-  if (delta > 0) return `${span}その段で${delta}目増えます。`;
-  if (delta < 0) return `${span}その段で${-delta}目減ります。`;
-  return `${span}その段の目数は変わりません。`;
+  if (delta > 0) return `その段で${delta}目増えます。`;
+  if (delta < 0) return `その段で${-delta}目減ります。`;
+  return 'その段の目数は変わりません。';
 }
 
 /**
@@ -199,7 +196,7 @@ function footprintSvg(stitch, parts) {
   return `<svg class="footprint-svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeHtml(stitch.name)}が使うマス">`
     + `<rect class="paper" width="${width}" height="${height}"/>`
     + `<rect class="used" x="${left * CELL}" width="${stitch.width * CELL}" height="${height}"/>`
-    + `<g class="grid" fill="none" stroke-width="1">${lines.join('')}</g>`
+    + `<g class="grid" fill="none" stroke-width="1">${lines.join('')}<rect x="0.5" y="0.5" width="${width - 1}" height="${height - 1}"/></g>`
     + `<g transform="translate(${left * CELL} 0) scale(${CELL / 100})" fill="none" stroke="currentColor" stroke-width="${parts.strokeWidth}" stroke-linecap="round" stroke-linejoin="round">${parts.body}</g>`
     + '</svg>';
 }
@@ -224,7 +221,7 @@ function articleHtml(stitch, labels) {
           </div>
           <figure class="footprint">
             ${footprintSvg(stitch, parts)}
-            <figcaption>使うマス：${stitch.width}目×${stitch.height}段</figcaption>
+            <figcaption>使うマス</figcaption>
           </figure>
         </article>`;
 }
@@ -435,7 +432,7 @@ function pageHtml(stitches, labels, order) {
       <h2>記号を使って編み図を描く</h2>
       <p>編み図エディタでは、このページの記号を選んで盤面に置くだけで編み図を描けます。PNGやPDFで保存でき、iPhone・iPadのアプリでも同じ編み図を使えます。</p>
       <p><a class="cta" href="/" data-analytics="editor">編み図エディタを開く</a></p>
-      <p>編み図の作り方は<a href="/chart-basics/">編み図の作り方</a>、操作の手順は<a href="/guide/">使い方</a>、すぐに使える模様は<a href="/templates/">テンプレート</a>にまとめています。</p>
+      <p>編み図を描く手順は<a href="/chart-basics/">編み図の作り方</a>、操作の手順は<a href="/guide/">使い方</a>、すぐに使える模様は<a href="/templates/">テンプレート</a>にまとめています。</p>
     </main>
     <footer>
       <a href="/">棒針編み図エディタへ戻る</a>

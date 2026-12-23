@@ -59,7 +59,7 @@
   --tap-size: 42px;
   --tap-min-width: auto;
   --compact-tap-size: 34px;
-  --field-size: 40px;
+  --field-size: 42px;
   /* 画面の端のセーフエリア（Dynamic Islandや角の丸み）の幅。iOS版は`viewport-fit=cover`で端まで描くので、
      横向きで左右に値が入る。Web版は`viewport-fit=cover`を指定しないので0になる。 */
   --safe-left: env(safe-area-inset-left, 0px);
@@ -111,6 +111,7 @@
 html, body, #root { width: 100%; height: 100%; margin: 0; overflow: hidden; }
 .visually-hidden { position: absolute !important; width: 1px !important; height: 1px !important; padding: 0 !important; margin: -1px !important; overflow: hidden !important; clip: rect(0, 0, 0, 0) !important; white-space: nowrap !important; border: 0 !important; }
 button, input, select { font: inherit; }
+input[type="checkbox"], input[type="range"] { accent-color: var(--accent); }
 /* 大きな文字では行間を文字サイズに比例させ、ボタンが縦に伸びすぎないようにする。
    既定の大きさでは最小高さが支配するので見た目は変わらない。 */
 button { min-width: var(--tap-min-width); min-height: var(--tap-size); border: 1px solid var(--control-border); border-radius: 10px; background: var(--paper); color: inherit; padding: 8px 13px; cursor: pointer; }
@@ -121,6 +122,9 @@ button.primary, button.active { color: white; background: var(--green); border-c
 button.danger { color: var(--danger); border-color: var(--danger-border); }
 button:disabled { opacity: .45; cursor: not-allowed; }
 
+/* 通知の下端の位置。範囲を選んでいる間は、操作の帯に重ならないよう帯の上に出す。 */
+.app-shell { --toast-bottom: 78px; }
+.app-shell:has(.selection-actions:not(.paste-actions)) { --toast-bottom: 146px; }
 .app-shell { min-width: 0; display: grid; grid-template-rows: auto 1fr auto; height: 100%; }
 /* 既定の大きさでは1行のまま（originと同じ）。文字を大きくして1行に収まらないときだけ、
    `.app-shell[data-large-text]`で折り返し、題字も操作も切らずに縦へ伸ばす。 */
@@ -229,6 +233,8 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .app-shell[data-large-text] .drawer-heading { flex-wrap: wrap; gap: 8px 12px; }
 .app-shell[data-large-text] .drawer-heading h2 { min-width: min(100%, 8em); line-height: 1.25; overflow-wrap: anywhere; }
 .app-shell[data-large-text] .drawer-heading > button { margin-left: auto; }
+/* パネルの主な操作。ボタンを全幅にそろえ、間を空けて縦に並べる。 */
+.panel-actions { display: grid; gap: 8px; }
 .drawer h3 { margin: 18px 0 8px; font-size: .9rem; color: var(--label); }
 .document-list, .block-list { display: grid; gap: 8px; margin-top: 12px; }
 .document-list { padding: 0; margin-bottom: 0; list-style: none; }
@@ -276,16 +282,24 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .app-shell[data-large-text] .size-inputs input, .app-shell[data-large-text] .export-controls select { min-width: 0; }
 .grid-controls > .danger { width: 100%; margin-top: 20px; }
 .background-presets { display: flex; flex-wrap: wrap; gap: 7px; }
-.background-preset { flex: 1 0 auto; white-space: nowrap; display: flex; align-items: center; justify-content: center; gap: 8px; }
+.background-preset { flex: 1 1 0; min-width: max-content; white-space: nowrap; display: flex; align-items: center; justify-content: center; gap: 8px; }
 .background-preset[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); font-weight: 600; }
 .background-swatch { flex: 0 0 auto; width: 18px; height: 18px; border: 1px solid var(--swatch-border); border-radius: 50%; }
 .background-custom { margin-top: 6px; }
 .export-controls { display: grid; gap: 8px; }
 .export-controls h3 { margin-bottom: 0; }
+/* iOSとmacOSのWebKitは標準の見た目のプルダウンに最小の高さを当てないので、見た目を外して矢印を描く。 */
+.export-controls select {
+  appearance: none; padding-right: 30px;
+  background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+  background-position: calc(100% - 17px) 50%, calc(100% - 11px) 50%; background-size: 6px 6px; background-repeat: no-repeat;
+}
+.export-controls .check-option { display: flex; align-items: center; gap: 8px; min-height: var(--compact-tap-size); cursor: pointer; }
+.export-controls .check-option input { flex: 0 0 auto; width: 22px; height: 22px; margin: 0; cursor: pointer; }
 .export-controls p { margin: 0; color: var(--muted); font-size: .8rem; }
 .export-controls label:has(input[type="range"]) { grid-template-columns: 1fr auto; }
 .export-controls label:has(input[type="range"]) input { grid-column: 1 / 2; width: 100%; }
-.export-controls output { grid-column: 2; grid-row: 2; }
+.export-controls output { grid-column: 2; grid-row: 2; align-self: center; }
 /* バックアップのボタン名が語の途中で折り返さないよう、1列の全幅に並べる。 */
 .export-controls .button-grid { grid-template-columns: 1fr; }
 .recommend { color: var(--warning) !important; font-weight: 700; }
@@ -293,7 +307,9 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .busy, .toast { position: fixed; z-index: 20; left: 50%; transform: translateX(-50%); border-radius: 14px; box-shadow: var(--shadow); }
 .busy { top: 50%; display: flex; align-items: center; gap: 10px; max-width: calc(100% - 30px); padding: 14px 18px; overflow-wrap: anywhere; background: var(--paper); }
 /* 通知は盤面に重なるので、続けて貼付するタップを止めないよう、ボタン以外は押せないようにする。 */
-.toast { bottom: calc(78px + env(safe-area-inset-bottom)); width: max-content; max-width: calc(100% - 30px); padding: 10px 14px; color: white; background: var(--toast); pointer-events: none; }
+.toast { bottom: calc(var(--toast-bottom) + env(safe-area-inset-bottom)); width: max-content; max-width: calc(100% - 30px); padding: 10px 14px; color: white; background: var(--toast); pointer-events: none; }
+/* 下から開くパネルの間は、パネルのボタンを隠さないようヘッダーのすぐ下に出す。 */
+.app-shell:has(> .drawer) .toast { top: calc(var(--app-header-height) + 8px); bottom: auto; }
 .toast-action { display: block; margin: 8px 0 0 auto; border-color: rgba(255, 255, 255, .75); background: transparent; color: white; font-weight: 700; pointer-events: auto; }
 .spinner { width: 18px; height: 18px; border: 3px solid var(--spinner-track); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
@@ -376,13 +392,19 @@ button:disabled { opacity: .45; cursor: not-allowed; }
   .canvas-wrap { grid-column: 1; grid-row: 3; margin-right: 0; }
   .action-bar { grid-column: 2; grid-row: 3 / 5; min-width: calc(6rem + var(--safe-right)); display: grid; grid-template: repeat(4, auto) 1fr / minmax(0, 1fr); align-content: start; min-height: 0; overflow-y: auto; border-left: 1px solid var(--border); border-top: 0; padding: 12px calc(8px + var(--safe-right)) 12px 8px; }
   .action-bar > button { min-width: 0; }
+  /* 「線」だけ狭くならないよう、2文字の道具と同じ幅にする。 */
+  .primary-tools > button[aria-pressed] { min-width: calc(2em + 28px); }
   .history-tools { flex-direction: column; margin: 6px 0 0; padding-top: 12px; border-top: 1px solid var(--border); }
   .history-tools button { padding-inline: 4px; font-size: .8rem; }
   .history-label { display: inline; }
   /* ヘッダーの実測値（`--app-header-height`）から下に開く。文字が大きくヘッダーが伸びても
      「使い方」「編み図」を覆わない。 */
   .drawer { inset: var(--app-header-height) 0 0 auto; width: 390px; max-height: none; border-radius: 18px 0 0 18px; box-shadow: -12px 0 40px rgba(20, 38, 27, .2); }
-  .toast { bottom: 24px; }
+  .app-shell { --toast-bottom: 24px; }
+  .app-shell:has(.selection-actions:not(.paste-actions)) { --toast-bottom: 92px; }
+  .toast { bottom: var(--toast-bottom); }
+  /* パネルは右に開くので、残った左側の中央に出す。 */
+  .app-shell:has(> .drawer) .toast { top: auto; bottom: var(--toast-bottom); left: calc((100% - 390px) / 2); max-width: calc(100% - 420px); }
   .selection-actions { grid-column: 1; grid-row: 4; margin-bottom: max(7px, env(safe-area-inset-bottom)); }
   /* 記号・色のパネルもヘッダーの下に開き、開いている間も「使い方」「編み図」を押せるようにする。
      高さは既定では従来どおり。大きな文字でヘッダーが伸びたときだけ、残りの高さに収める。 */
@@ -414,6 +436,7 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 /* 短い横画面では操作メニューの横並びを保ち、パネルだけを右列にする。 */
 @media (orientation: landscape) and (max-height: 500px) {
   .drawer { inset: var(--app-header-height) 0 0 auto; width: min(390px, 50vw); max-height: none; border-radius: 18px 0 0 18px; box-shadow: -12px 0 40px rgba(20, 38, 27, .2); }
+  .app-shell:has(> .drawer) .toast { top: auto; bottom: calc(var(--toast-bottom) + env(safe-area-inset-bottom)); left: calc((100% - min(390px, 50vw)) / 2); max-width: calc(100% - min(390px, 50vw) - 30px); }
   /* 記号は既定の3列のまま。大きな文字のときだけ列幅を広げる。 */
   .app-shell[data-large-text] .stitch-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr)); }
 }

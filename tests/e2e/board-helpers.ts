@@ -4,7 +4,7 @@ import { expect, type Page } from './fixtures';
 export async function resizeBoard(page: Page, rows: number, cols: number) {
   await page.getByRole('button', { name: '盤面', exact: true }).click();
   await page.getByLabel('段数', { exact: true }).fill(String(rows));
-  await page.getByLabel('列数', { exact: true }).fill(String(cols));
+  await page.getByLabel('目数', { exact: true }).fill(String(cols));
   await page.getByRole('button', { name: '変更', exact: true }).click();
   await expect(page.getByLabel('編み図編集盤面')).toHaveAttribute('aria-label', new RegExp(`${rows}段、${cols}目`));
   await page.getByRole('button', { name: '閉じる', exact: true }).click();

@@ -517,11 +517,11 @@ for (const host of HOSTS) {
         }
         await expectHeadingReadable(page, '#app-drawer .drawer-heading h2', '盤面設定');
         await page.getByLabel('段数', { exact: true }).fill('1000');
-        await page.getByLabel('列数', { exact: true }).fill('1000');
+        await page.getByLabel('目数', { exact: true }).fill('1000');
         await expect(page.getByLabel('段数', { exact: true })).toHaveValue('1000');
-        await expect(page.getByLabel('列数', { exact: true })).toHaveValue('1000');
+        await expect(page.getByLabel('目数', { exact: true })).toHaveValue('1000');
         await expectInputFits(page, '段数');
-        await expectInputFits(page, '列数');
+        await expectInputFits(page, '目数');
         expect(await clipProblems(page, [{ label: '盤面設定パネル', selector: '#app-drawer' }]), '盤面設定パネルの文字の切れ').toEqual([]);
         await drawer.getByRole('button', { name: '閉じる', exact: true }).click();
         await expect(drawer).toHaveCount(0);

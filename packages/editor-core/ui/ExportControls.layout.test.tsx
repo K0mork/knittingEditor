@@ -23,7 +23,7 @@ it('warns above 100 tiled pages, passes A4 landscape options, and clears the war
         element.dispatchEvent(new Event('change', { bubbles: true }));
       });
     };
-    expect(container.textContent).toContain('推定 1ページ');
+    expect([...container.querySelectorAll('p')].map((item) => item.textContent).join()).not.toContain('ページ');
     expect(container.textContent).not.toContain(warning);
     await select(layout, 'tiled');
     expect(container.textContent).toContain(warning);
@@ -31,12 +31,12 @@ it('warns above 100 tiled pages, passes A4 landscape options, and clears the war
     await select(orientation, 'landscape');
     const pages = pdfPageCount(1000, 1000, { layout: 'tiled', orientation: 'landscape', cellMillimeters: 5, includeCredit: true });
     expect(pages).toBeGreaterThan(100);
-    expect(container.textContent).toContain(`推定 ${pages}ページ`);
+    expect(container.textContent).toContain(`${pages}ページ`);
     await act(async () => [...container.querySelectorAll('button')].find((button) => button.textContent === 'PDFを保存')!.click());
     expect(onPdf).toHaveBeenCalledExactlyOnceWith({ layout: 'tiled', orientation: 'landscape', cellMillimeters: 5,
       includeTitleAndLegend: false, includeCredit: true, legendCount: 0, legendHeights: [] });
     await select(layout, 'single');
-    expect(container.textContent).toContain('推定 1ページ');
+    expect([...container.querySelectorAll('p')].map((item) => item.textContent).join()).not.toContain('ページ');
     expect(container.textContent).not.toContain(warning);
     expect(container.querySelectorAll('input[type="range"]')).toHaveLength(1);
   } finally {

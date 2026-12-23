@@ -2,7 +2,7 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  detectInputEnvironment, gestureHintText, getInputEnvironment, historyTitles, noteHardwareKeyboard,
+  detectInputEnvironment, gestureHintText, getInputEnvironment, historyTitles,
   resetInputEnvironment, useInputEnvironment, type InputEnvironment,
 } from './inputEnvironment';
 
@@ -11,9 +11,9 @@ declare global {
 }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
-const touch: InputEnvironment = { pointer: 'touch', keyboard: false, apple: true };
-const windowsMouse: InputEnvironment = { pointer: 'mouse', keyboard: true, apple: false };
-const macMouse: InputEnvironment = { pointer: 'mouse', keyboard: true, apple: true };
+const touch: InputEnvironment = { pointer: 'touch', apple: true };
+const windowsMouse: InputEnvironment = { pointer: 'mouse', apple: false };
+const macMouse: InputEnvironment = { pointer: 'mouse', apple: true };
 
 function mockMedia(matching: string[]) {
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: matching.includes(query) }) as MediaQueryList);
@@ -25,14 +25,14 @@ afterEach(() => {
 });
 
 describe('detectInputEnvironment', () => {
-  it('treats a coarse primary pointer as touch without a keyboard', () => {
+  it('treats a coarse primary pointer as touch', () => {
     mockMedia(['(pointer: coarse)']);
-    expect(detectInputEnvironment()).toMatchObject({ pointer: 'touch', keyboard: false });
+    expect(detectInputEnvironment()).toMatchObject({ pointer: 'touch' });
   });
 
-  it('treats a fine hovering pointer as a mouse with a keyboard', () => {
+  it('treats a fine hovering pointer as a mouse', () => {
     mockMedia(['(pointer: fine)', '(hover: hover)']);
-    expect(detectInputEnvironment()).toMatchObject({ pointer: 'mouse', keyboard: true });
+    expect(detectInputEnvironment()).toMatchObject({ pointer: 'mouse' });
   });
 
   it('writes shortcuts with ⌘ on Mac, iPhone, and iPad', () => {
@@ -77,7 +77,7 @@ describe('useInputEnvironment', () => {
     const root = createRoot(container);
     await act(async () => root.render(<Probe />));
     const latest = () => seen[seen.length - 1];
-    expect(latest()).toMatchObject({ pointer: 'touch', keyboard: false });
+    expect(latest()).toMatchObject({ pointer: 'touch' });
 
     // iPadにトラックパッドをつないで操作したとき。
     await act(async () => { window.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'mouse' })); });
@@ -87,30 +87,7 @@ describe('useInputEnvironment', () => {
     await act(async () => { window.dispatchEvent(new WheelEvent('wheel', { deltaY: 10 })); });
     expect(latest().pointer).toBe('mouse');
 
-    // ソフトウェアキーボードの文字入力では切り替えない。
-    await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'a' })); });
-    expect(latest().keyboard).toBe(false);
-    await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); });
-    expect(latest().keyboard).toBe(true);
     expect(getInputEnvironment()).toBe(latest());
-
-    await act(async () => root.unmount());
-  });
-
-  it('accepts keyboard shortcuts that the app menu handled before the page', async () => {
-    mockMedia(['(pointer: coarse)']);
-    const seen: InputEnvironment[] = [];
-    function Probe() {
-      seen.push(useInputEnvironment());
-      return null;
-    }
-    const root = createRoot(document.createElement('div'));
-    await act(async () => root.render(<Probe />));
-    expect(seen[seen.length - 1]).toMatchObject({ pointer: 'touch', keyboard: false });
-
-    // iOSアプリのメニューバーが⌘Zを受け取ると、ページには`keydown`が届かない。
-    await act(async () => { noteHardwareKeyboard(); });
-    expect(seen[seen.length - 1]).toMatchObject({ pointer: 'touch', keyboard: true });
 
     await act(async () => root.unmount());
   });

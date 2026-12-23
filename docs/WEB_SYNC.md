@@ -24,7 +24,7 @@ Web版とiOS版は同じリポジトリで管理する。以前の固定コミ�
 | `ui/ColorPicker.tsx` | 記号の色の選択（挙動は2.1）。使っている色の一覧は`model/usedColors.ts`で作る。 |
 | `ui/GridControls.tsx` | 盤面設定。位置入力と確認は`askText`・`askConfirm`で受け取る。地の色の選択も持つ（挙動は2.1）。色は`ChartDocument.backgroundColor`に入り、縞と罫線の色は`model/boardColors.ts`が地の色から作る。 |
 | `ui/DocumentList.tsx` | 編み図パネルの一覧（挙動は2.3）。縮小画像は`model/thumbnail.ts`、寸法と更新日時の文言は`ui/documentListText.ts`で作る。 |
-| `ui/ExportControls.tsx` | 出力。PDFの推定ページ数は`export/pdfLayout.ts`をPDF Workerと共有する。 |
+| `ui/ExportControls.tsx` | 出力。PDFのページ数は`export/pdfLayout.ts`をPDF Workerと共有する。 |
 | `state/backupReminder.ts`・`state/useBackupReminder.ts`・`ui/BackupReminderBar.tsx` | 最後の`.knit`書き出し日時の記録と、書き出しを勧める帯（出す条件は2.6）。Web版もブラウザのデータ消去やSafariの保存期限で端末内データが消えうるので、iOS版と同じ表示を出し、差分は設けない。日時は`EditorPlatform.saveFile`の`saved`が`false`（取りやめた）なら記録しない。Web版はiPhone・iPadのSafariの確認ダイアログと共有シートの結果を返し、ダウンロードは`undefined`（不明）を返す。iOS版はネイティブの保存画面・共有シート・確認アラートの結果を`knittingEditorNativeExportFinished`で受け取って返し（#122、[`NATIVE_BRIDGE.md`](../ios/docs/NATIVE_BRIDGE.md)）、保存・共有を終えた日時だけを記録する。 |
 | `ui/hooks.ts` | モーダルのフォーカス管理、ドロワーのフォーカス復帰、トースト、コピー／貼り付けのショートカット。 |
 | `styles/base.css` | 共通の見た目。環境で変える寸法はカスタムプロパティ（`--tap-size`など）で受け取る。色もカスタムプロパティにまとめ、`@media (prefers-color-scheme: dark)`でダーク用の値に差し替える（#116、挙動は2.7）。盤面の外側と段・目番号の帯の色は`--canvas-*`で、`BoardCanvas`が読み、外観が変わると描き直す。地の色（`:root`の`background`）を変えるときは、iOS版の`AppColors.editorPageBackground`（ライト・ダーク）もそろえる（`AppAppearanceTests`が同梱のCSSと比べる）。 |

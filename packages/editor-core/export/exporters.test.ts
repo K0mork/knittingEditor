@@ -312,7 +312,7 @@ describe('renderPng canvas release', () => {
     const canvas = create();
     const result = renderPng(new Board(2, 2), 24);
     await expect(result).rejects.toBeInstanceOf(PngCanvasError);
-    await expect(result).rejects.toThrow('1セルの画素数を下げるか、PDF保存を利用してください');
+    await expect(result).rejects.toThrow('1マスの画素数を下げるか、PDFで保存してください');
     expect([canvas.width, canvas.height]).toEqual([0, 0]);
   });
 });

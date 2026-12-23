@@ -60,7 +60,7 @@ for (const source of ['link', 'menu'] as const) {
       await act(async () => open());
       expect(mocks.save).toHaveBeenCalledTimes(1);
       expect(mocks.navigate).toHaveBeenCalledTimes(outcome === 'saved' || outcome === 'idle' ? 1 : 0);
-      if (outcome === 'failed' || outcome === 'pending') expect(mocks.notify).toHaveBeenCalledTimes(2);
+      if (outcome === 'failed' || outcome === 'pending') expect(mocks.notify).toHaveBeenCalledTimes(1);
     });
     it('keeps the editor after timeout and late completion', async () => {
       vi.useFakeTimers();
@@ -69,7 +69,7 @@ for (const source of ['link', 'menu'] as const) {
       await act(async () => open());
       expect(mocks.navigate).not.toHaveBeenCalled();
       await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
-      expect(mocks.notify).toHaveBeenLastCalledWith(expect.stringContaining('2秒以内'));
+      expect(mocks.notify).toHaveBeenLastCalledWith(expect.stringContaining('保存に時間がかかっています'));
       await act(async () => complete('saved'));
       expect(mocks.navigate).not.toHaveBeenCalled();
     });
