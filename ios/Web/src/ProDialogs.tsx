@@ -103,7 +103,7 @@ export function ProDialogs({
     actions = restoreResult === 'restored'
       ? <button type="button" className="primary" onClick={onClose}>続ける</button>
       : <>
-        <a className="primary" href={SUPPORT_URL} rel="noreferrer">サポートに問い合わせる</a>
+        <a className="primary" href={SUPPORT_URL} rel="noreferrer">問い合わせる</a>
         <button type="button" onClick={onOpenPurchase}>購入に進む</button>
         <button type="button" onClick={onClose}>閉じる</button>
       </>;

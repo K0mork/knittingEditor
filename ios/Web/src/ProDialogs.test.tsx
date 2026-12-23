@@ -220,7 +220,7 @@ describe('ProDialogs purchase dialog', () => {
     // Proの説明と価格は、購入に進むまで出さない。
     expect(view.container.querySelector('#pro-dialog-description')?.textContent).toBe(body);
     const support = view.container.querySelector<HTMLAnchorElement>('.app-dialog-actions a')!;
-    expect(support.textContent).toBe('サポートに問い合わせる');
+    expect(support.textContent).toBe('問い合わせる');
     expect(support.getAttribute('href')).toBe('https://knittingeditor.com/support/');
     expect(view.labels()).toEqual(['購入に進む', '閉じる']);
     view.focusFrame();

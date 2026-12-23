@@ -463,7 +463,7 @@ final class KnittingEditorUITests: XCTestCase {
         XCTAssertTrue(restore.waitForExistence(timeout: Self.editorAppearanceTimeout), app.debugDescription)
         restore.tap()
         waitForDialogTitled("購入が見つかりませんでした", in: app)
-        XCTAssertTrue(app.links["サポートに問い合わせる"].exists, app.debugDescription)
+        XCTAssertTrue(app.links["問い合わせる"].exists, app.debugDescription)
         add(screenshotAttachment(named: "復元の結果"))
         app.buttons["購入に進む"].tap()
         waitForDialogTitled("棒針編み図エディタ Pro", in: app)

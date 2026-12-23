@@ -6,7 +6,7 @@
   - 11段目以降: ∧、↑キー、段番号の入力、全画面のタップのどれでも、移る前に購入の案内を出す。案内を閉じると、購入も移動もせず、求めた段も忘れる。
   - 購入・復元の後: Pro用の段の記録があればその段から、なければ求めた段から続ける。試用とProの記録は互いに上書きしない。
   - 復元の入口: 購入の案内と、「編み図」の一番下の「Pro（購入・復元）」。一度Proを確認した端末では、購入が見つからないときは復元だけを案内し、価格と「購入」は出さない。この印（`localStorage`）は案内にだけ使い、解放には使わない。
-  - 復元の結果: 復元の後は結果だけを示す。復元できたら「続ける」で元の操作へ戻る。購入が見つからないか失敗したら、サポートへの問い合わせか購入を選べ、購入に進んだときに初めてProの説明と価格を出す。
+  - 復元の結果: 復元の後は結果だけを示す。復元できたら「続ける」で元の操作へ戻る。購入が見つからないか失敗したら、サポートへの問い合わせか購入を一列のボタンから選べ、購入に進んだときに初めてProの説明と価格を出す。
   - 表示: 無料体験中は段番号の上に「無料体験：10段まで」を出し、編んでいる段に重ならないよう盤面の下の余白を広げた。
   - 特定商取引法の表記ページは未作成なので、購入の案内からはサポートページだけにリンクする（#545）。
 - 主なファイル: `packages/editor-core/ui/useKnitRow.ts`、`packages/editor-core/ui/EditorView.tsx`、`packages/editor-core/ui/KnitRowControls.tsx`、`packages/editor-core/styles/base.css`、`ios/Web/src/App.tsx`、`ios/Web/src/proStore.ts`、`ios/Web/src/ProDialogs.tsx`、`ios/App/ProStore.swift`、`ios/App/DebugEditorConfiguration.swift`、`ios/Web/public/guide/index.html`、`ios/docs/PRO_PLAN.md`、`docs/WEB_SYNC.md`
