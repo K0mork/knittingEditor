@@ -146,7 +146,7 @@ export function useEditorController(options: EditorControllerOptions) {
     startPaste: tools.startPaste, setSelection: tools.setSelection, setMode: tools.setMode, setPanel, locked: knit.active,
   });
   const knitRow = useKnitRow({
-    store: knitProgress, total: board?.rows ?? 0, access: options.knitAccess ?? 'pro', active: knit.active, notify,
+    store: knitProgress, total: board?.rows ?? 0, access: options.knitAccess ?? 'trial', active: knit.active, notify,
   });
   const { next: nextKnitRow, previous: previousKnitRow, goTo: goToKnitRow } = knitRow;
   const knitFullScreen = useKnitFullScreen(knit.active);
@@ -230,6 +230,7 @@ export function useEditorController(options: EditorControllerOptions) {
     knitting: {
       active: knit.active, enter: enterKnitMode, exit: exitKnitMode,
       row: knitRow.row, totalRows: knitRow.total, nextRow: nextKnitRow, previousRow: previousKnitRow, chooseRow: chooseKnitRow,
+      lockedRow: knitRow.lockedRow, dismissLockedRow: knitRow.dismissLockedRow,
       saveRow: knitRow.save, fullScreen: knitFullScreen,
     },
   };

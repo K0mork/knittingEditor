@@ -71,6 +71,8 @@ final class ProStore {
     /// テストでは差し替えて、確認や取得が終わる順番を入れ替え、承認待ちの返事を作る。
     var checkEntitlement: () async -> Entitlement = { await ProStore.entitlementOnDevice() }
     var fetchProduct: () async -> Product? = ProStore.proProduct
+    /// 復元でApp Storeと同期する。テストでは差し替えて、通信せずに結果を作る。
+    var syncWithAppStore: () async throws -> Void = { try await AppStore.sync() }
     var confirmPurchase: (Product) async throws -> Product.PurchaseResult = ProStore.confirmInScene
 
     private var entitled: Bool? { didSet { publish() } }
@@ -145,7 +147,7 @@ final class ProStore {
         activity = .restoring
         var outcome = wasPending ? Activity.pending : .idle
         do {
-            try await AppStore.sync()
+            try await syncWithAppStore()
         } catch StoreKitError.userCancelled {
             // App Storeへのサインインを取りやめた。
         } catch {

@@ -222,4 +222,17 @@ describe('resuming the last knitted row', () => {
     await save();
     expect(await database.getKnitRows(first.id)).toEqual({});
   });
+
+  it('uses the trial range when the host does not pass knitAccess', async () => {
+    await quit();
+    access = undefined;
+    await launch();
+    await knit();
+    await next(11);
+    expect(editor.knitting.row).toBe(10);
+    expect(editor.knitting.lockedRow).toBe(11);
+    expect(editor.knitting.active).toBe(true);
+    await stopKnitting();
+    expect(editor.knitting.lockedRow).toBeUndefined();
+  });
 });

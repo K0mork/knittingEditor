@@ -23,7 +23,14 @@ struct KnittingEditorApp: App {
             ContentView(model: webViewModel)
                 .onAppear {
                     appDelegate.model = webViewModel
-                    if !Self.isHostingUnitTests { webViewModel.proStore.start() }
+                    if !Self.isHostingUnitTests {
+                        #if DEBUG
+                        DebugEditorConfiguration.applyProStoreSetup(
+                            environment: ProcessInfo.processInfo.environment, to: webViewModel.proStore
+                        )
+                        #endif
+                        webViewModel.proStore.start()
+                    }
                 }
                 .onChange(of: scenePhase) { _, phase in
                     webViewModel.scenePhaseDidChange(isActive: phase == .active)

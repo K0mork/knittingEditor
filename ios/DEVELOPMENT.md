@@ -166,6 +166,12 @@ XCUITestは起動前に`app.launchEnvironment["KNITTING_EDITOR_AUTOSAVE_DELAY_MS
 
 `testSeedDocumentForAppUpdateProbe`は起動前に`app.launchEnvironment["KNITTING_EDITOR_APP_UPDATE_FIXTURE"] = "1"`を設定できる。DEBUGネイティブがこの値を`appUpdateFixture: true`としてWebViewへ渡し、iOS Webは初期化より前に`seedAppUpdateFixture()`でfixtureをIndexedDBへ書き込む。fixtureは編み図2つ（色・幅2目の記号・点線・背景色を含む「アプリ更新復元fixture」と、目印かつ幅2目の記号1個の「アプリ更新復元fixture2」）と保存済みブロック1つで、内容は`packages/editor-core/storage/appUpdateFixtureData.ts`が1つの関数で作る。書き込みは、利用者が編み図を作って保存するときと同じ保存の公開API（`createDocument`・`saveDocument`・`saveBlock`・`activeDocumentId`の設定）を通る。保存の記録を手作りしないので、本物の保存経路へ将来の項目が加わってもfixtureは同じ形になる。既存文書があるときは何も書かないため、テストの再試行でも追記しない。Releaseにはこの経路が入らない（`DebugEditorConfiguration`と動的importが`#if DEBUG`・DEBUG bundleだけになる）。更新後のテストは目印の編み図でfixtureの版を区別し、前のリリースが保存した最小fixture（記号1個）も引き続き読めることを確かめる。
 
+### UIテスト用のDEBUG設定：Proの購入状態（#543）
+
+XCUITestは起動前に`app.launchEnvironment["KNITTING_EDITOR_PRO_STORE"]`を設定できる。`DebugEditorConfiguration`が`proStore.start()`より前に`ProStore`のフックを差し替え、StoreKitの商品取得やApp Storeとの同期は行わない。`purchased`は利用権限の確認を常に有効、`notPurchased`は常に取引なし、`restorable`は復元の同期を呼ぶまで取引なしでその後に有効、`checking`は確認が終わらないままにする。どの値でも価格取得は`nil`を返す。未指定・不明な値では何もしない。読み取りと差し替えは`#if DEBUG`内にあり、Releaseには入らない。
+
+既存の編み進めモードのUIテストは`purchased`で起動し、未購入者向けのテストは`notPurchased`・`restorable`・`checking`で開始前の説明と無料範囲を確かめる。
+
 ### WebContent終了時のUIテスト
 
 WebContentプロセスの終了はUIテストのプロセスから起こせない。`ios/scripts/run-webcontent-termination-ui-test.sh`は、テストが`NSLog`で出す合図をSimulatorのログから拾い、対象Simulatorの`launchd_sim`の子プロセスである`com.apple.WebKit.WebContent`をSIGKILLする。テストは`TEST_RUNNER_KNITTING_EDITOR_WEBCONTENT_KILL=1`があるときだけ動作し、CIではskipする。

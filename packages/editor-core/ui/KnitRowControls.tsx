@@ -2,6 +2,8 @@ export interface KnitRowControlsProps {
   /** 今編んでいる段（下から数えた段番号）。 */
   row: number;
   total: number;
+  /** 無料体験の範囲など、段送りのそばに出す小さな案内。 */
+  note?: string;
   onNext: () => void;
   onPrevious: () => void;
   /** 「12段 / 80段」を押したとき。段番号を入力して移動する。 */
@@ -18,10 +20,11 @@ function Chevron({ direction }: { direction: 'up' | 'down' }) {
  * 編み進めモードで盤面に重ねる段送りの操作。∧で次の段（上）、∨で前の段（下）へ送る。
  * 端に着いたボタンは無効の表示にするが、押した指やVoiceOverの位置を失わないよう`disabled`にはしない。
  */
-export function KnitRowControls({ row, total, onNext, onPrevious, onChooseRow }: KnitRowControlsProps) {
+export function KnitRowControls({ row, total, note, onNext, onPrevious, onChooseRow }: KnitRowControlsProps) {
   const atLast = row >= total;
   const atFirst = row <= 1;
   return <div className="knit-row-controls">
+    {note && <p className="knit-trial-note">{note}</p>}
     <button type="button" className="knit-row-current" onClick={onChooseRow} aria-label={`${row}段目、全${total}段。段番号を入力して移動`}>
       <strong>{row}</strong>段 / {total}段
     </button>

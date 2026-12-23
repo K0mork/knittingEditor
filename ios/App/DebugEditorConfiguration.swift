@@ -21,5 +21,43 @@ enum DebugEditorConfiguration {
               let json = String(data: data, encoding: .utf8) else { return nil }
         return "window.knittingEditorDebugConfiguration=Object.freeze(\(json));"
     }
+
+    /// UIテスト用のProの購入状態（`KNITTING_EDITOR_PRO_STORE`）。
+    enum ProStoreSetup: String, Equatable {
+        case purchased
+        case notPurchased
+        case restorable
+        case checking
+    }
+
+    /// 未指定・不明な値は`nil`にして、通常のStoreKitの動作を変えない。
+    static func proStoreSetup(environment: [String: String]) -> ProStoreSetup? {
+        environment["KNITTING_EDITOR_PRO_STORE"].flatMap(ProStoreSetup.init(rawValue:))
+    }
+
+    /// アプリ起動時の、`proStore.start()`より前に呼ぶ。すべての値で価格取得は`nil`を返し、
+    /// 同期はApp Storeへ接続しない。
+    @MainActor
+    static func applyProStoreSetup(environment: [String: String], to store: ProStore) {
+        guard let setup = proStoreSetup(environment: environment) else { return }
+        store.fetchProduct = { nil }
+        store.syncWithAppStore = {}
+        switch setup {
+        case .purchased:
+            store.checkEntitlement = { .active }
+        case .notPurchased:
+            store.checkEntitlement = { .notFound }
+        case .restorable:
+            var restored = false
+            store.syncWithAppStore = { restored = true }
+            store.checkEntitlement = { restored ? .active : .notFound }
+        case .checking:
+            store.checkEntitlement = {
+                // UIテストの間は終わらないほど待ち、テストの終了時はキャンセルで終われるようにする。
+                try? await Task.sleep(nanoseconds: 86_400_000_000_000)
+                return .notFound
+            }
+        }
+    }
 }
 #endif

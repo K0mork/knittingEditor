@@ -33,7 +33,7 @@ export interface EditorViewProps {
   backupNote: ReactNode;
   /**
    * 「編み図」パネルの一覧の後ろに置く案内。段落（`<p>`）で渡す。
-   * Web版はテンプレート・アプリ・プライバシーポリシーへのリンクを渡し、iOS版は何も渡さない。
+   * Web版はテンプレート・アプリ・プライバシーポリシーへのリンクを渡し、iOS版は「Pro（購入・復元）」のボタンを渡す。
    */
   documentsNote?: ReactNode;
   /**
@@ -58,6 +58,12 @@ export interface EditorKnitting {
   onFullScreenChange?: (active: boolean, orientation?: KnitFullScreenOrientation) => void;
   /** 全画面に入るときに画面の向きを選ばせるか。向きを固定できるiPhoneだけが渡す。 */
   chooseFullScreenOrientation?: boolean;
+  /** 「編む」ボタンの2行目に出す案内。読み上げでは「編む、」に続けて読む。 */
+  entryNote?: string;
+  /** 「編む」を押したとき。省略するとそのまま編み進めモードに入る。 */
+  onEnter?: () => void;
+  /** 編み進めモード中に段送りのそばに出す案内。全画面では出さない。 */
+  trialNote?: string;
 }
 
 const ACTION_BAR_PANELS: Array<{ panel: EditorPanel; label: string }> = [
@@ -215,7 +221,7 @@ export function EditorView({ editor, renderTitle, onGuideClick, requestRestore, 
         {knitFullScreen && <TimedHint text="左をタップ：前の段　右をタップ：次の段" duration={FULL_SCREEN_HINT_DURATION_MS} />}
         {knitFullScreen && <KnitFullScreenControls row={editor.knitting.row} onNext={editor.knitting.nextRow} onPrevious={editor.knitting.previousRow} onExit={fullScreen.exit} />}
         {knitActive && !knitFullScreen && <KnitRowControls row={editor.knitting.row} total={editor.knitting.totalRows}
-          onNext={editor.knitting.nextRow} onPrevious={editor.knitting.previousRow} onChooseRow={() => void editor.knitting.chooseRow()} />}
+          note={knitting?.trialNote} onNext={editor.knitting.nextRow} onPrevious={editor.knitting.previousRow} onChooseRow={() => void editor.knitting.chooseRow()} />}
       </section>
 
       <p className="visually-hidden" role="status" aria-live="polite" aria-atomic="true">{knitActive ? '編み進めモード。盤面は編集できません。' : `${tools.modeLabel}モード。${selection ? '選択範囲あり' : '選択範囲なし'}`}</p>
@@ -232,7 +238,7 @@ export function EditorView({ editor, renderTitle, onGuideClick, requestRestore, 
         </nav>
         : <nav className="action-bar" aria-label="操作メニュー">
           {ACTION_BAR_PANELS.map((item) => <button key={item.panel} aria-controls="app-drawer" aria-expanded={panel === item.panel} onClick={() => panels.togglePanel(item.panel)}>{item.label}</button>)}
-          {knitting && <button type="button" className="knit-entry" onClick={() => void editor.knitting.enter()}>編む</button>}
+          {knitting && <button type="button" className="knit-entry" aria-label={knitting.entryNote ? `編む、${knitting.entryNote}` : undefined} onClick={() => { if (knitting.onEnter) knitting.onEnter(); else void editor.knitting.enter(); }}>編む{knitting.entryNote && <small className="knit-entry-note">{knitting.entryNote}</small>}</button>}
           {/* 上の道具列は狭い画面で余白が無いので、親指の届く操作メニューに置く。盤面には重ねない。 */}
           <HistoryButtons className={panel === 'grid' ? 'history-tools grid-panel-open' : 'history-tools'}
             undoTitle={history.undo} redoTitle={history.redo} canUndo={session.canUndo} canRedo={session.canRedo}

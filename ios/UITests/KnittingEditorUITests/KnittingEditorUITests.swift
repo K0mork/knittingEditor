@@ -194,6 +194,7 @@ final class KnittingEditorUITests: XCTestCase {
     /// 道具列と元に戻すを隠し、「編集に戻る」で入る前の描画モードと編集履歴に戻る。
     func testKnitModeScrollsWithoutEditingAndKeepsHistory() {
         let app = XCUIApplication()
+        app.launchEnvironment["KNITTING_EDITOR_PRO_STORE"] = "purchased"
         app.launch()
         XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: Self.editorAppearanceTimeout))
         createDocument(named: "編み進め確認", in: app)
@@ -245,6 +246,7 @@ final class KnittingEditorUITests: XCTestCase {
     /// 「1段 / 150段」の表示から段番号を入力して移り、範囲外の入力は理由を伝えて動かない。
     func testKnitRowStepsAndJumpsToTypedRow() {
         let app = XCUIApplication()
+        app.launchEnvironment["KNITTING_EDITOR_PRO_STORE"] = "purchased"
         app.launch()
         XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: Self.editorAppearanceTimeout))
         createDocument(named: "段送り確認", in: app)
@@ -290,6 +292,7 @@ final class KnittingEditorUITests: XCTestCase {
     /// iPhoneは選んだ向きに固定し、終えると端末の向きに戻す。iPadは端末の向きに従う。
     func testKnitFullScreenStepsRowsByTappingEitherSide() {
         let app = XCUIApplication()
+        app.launchEnvironment["KNITTING_EDITOR_PRO_STORE"] = "purchased"
         app.launch()
         XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: Self.editorAppearanceTimeout))
         createDocument(named: "全画面確認", in: app)
@@ -371,6 +374,7 @@ final class KnittingEditorUITests: XCTestCase {
             "端末の形に依存しない確認なので、iPhoneで確かめる"
         )
         let app = XCUIApplication()
+        app.launchEnvironment["KNITTING_EDITOR_PRO_STORE"] = "purchased"
         app.launch()
         XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: Self.editorAppearanceTimeout))
         let suffix = UUID().uuidString.prefix(8)
@@ -392,6 +396,7 @@ final class KnittingEditorUITests: XCTestCase {
         XCUIDevice.shared.press(.home)
         XCTAssertTrue(app.wait(for: .runningBackground, timeout: Self.editorAppearanceTimeout))
         app.terminate()
+        app.launchEnvironment["KNITTING_EDITOR_PRO_STORE"] = "purchased"
         app.launch()
         XCTAssertTrue(canvas.waitForExistence(timeout: Self.editorAppearanceTimeout), app.debugDescription)
         enterKnitting(in: app)
@@ -420,6 +425,141 @@ final class KnittingEditorUITests: XCTestCase {
         editRow("段を削除", at: "12", in: app)
         enterKnitting(in: app)
         waitForKnitRow(11, on: canvas, in: app)
+    }
+
+    /// 未購入者は編み進めモードに入る前に、無料範囲・買い切り・定期料金なしの説明を見る（#543）。
+    /// 説明を閉じても、復元で購入が見つからなくても、開き直して無料体験を始めると無料体験の表示が出る。
+    func testKnitTrialExplainsFreeRangeBeforeEntering() {
+        let app = XCUIApplication()
+        app.launchEnvironment["KNITTING_EDITOR_PRO_STORE"] = "notPurchased"
+        app.launch()
+        XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: Self.editorAppearanceTimeout))
+        createDocument(named: "無料範囲の説明確認", in: app)
+
+        let knit = app.buttons["編む、10段まで無料"]
+        XCTAssertTrue(waitForHittable(knit, timeout: Self.editorAppearanceTimeout), app.debugDescription)
+        knit.tap()
+        waitForDialogTitled("編み進めモード", in: app)
+        for text in ["1〜10段まで無料", "買い切り", "定期料金はありません"] {
+            waitForText(containing: text, in: app)
+        }
+
+        let close = app.buttons["閉じる"]
+        XCTAssertTrue(close.waitForExistence(timeout: Self.editorAppearanceTimeout), app.debugDescription)
+        close.tap()
+        XCTAssertTrue(
+            waitForDisappearance(of: app.staticTexts["編み進めモード"], timeout: Self.editorAppearanceTimeout),
+            "説明が閉じない: \(app.debugDescription)"
+        )
+        XCTAssertFalse(app.buttons["編集に戻る"].exists, "説明を閉じただけで編み進めモードに入った: \(app.debugDescription)")
+        XCTAssertFalse(trialBadge(in: app).exists, "説明を閉じただけで無料体験を始めた: \(app.debugDescription)")
+        XCTAssertTrue(knit.waitForExistence(timeout: Self.editorAppearanceTimeout), app.debugDescription)
+
+        // 復元しても購入が見つからなければ結果だけを示し、「購入に進む」で初めてProの説明を出す。
+        knit.tap()
+        waitForDialogTitled("編み進めモード", in: app)
+        app.buttons["Proの購入・復元"].tap()
+        let restore = app.buttons["購入を復元"]
+        XCTAssertTrue(restore.waitForExistence(timeout: Self.editorAppearanceTimeout), app.debugDescription)
+        restore.tap()
+        waitForDialogTitled("購入が見つかりませんでした", in: app)
+        XCTAssertTrue(app.links["問い合わせる"].exists, app.debugDescription)
+        add(screenshotAttachment(named: "復元の結果"))
+        app.buttons["購入に進む"].tap()
+        waitForDialogTitled("棒針編み図エディタ Pro", in: app)
+        waitForText(containing: "すべての段を使えます", in: app)
+        closeProDialog(in: app)
+
+        enterKnitTrial(in: app)
+        XCTAssertTrue(
+            trialBadge(in: app).waitForExistence(timeout: Self.editorAppearanceTimeout),
+            "無料体験の表示が出ない: \(app.debugDescription)"
+        )
+    }
+
+    /// 未購入の試用は10段目で止まり、11段目以降への操作は購入案内を出す（#543）。
+    /// 復元すると要求した15段目へ進み、再起動では未購入なら試用の10段目、購入済みならProの15段目から再開する。
+    func testKnitTrialStopsAtRowTenAndRestoreContinues() {
+        // 作成と3回の起動を1本で行うため、遅いランナーでも上限に掛からないよう広げる。
+        executionTimeAllowance = 420
+        // 失敗した時点で止め、組み込みの再試行に回す（#441）。
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchEnvironment["KNITTING_EDITOR_PRO_STORE"] = "restorable"
+        app.launch()
+        XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: Self.editorAppearanceTimeout))
+        let name = "試用と復元-\(UUID().uuidString.prefix(8))"
+        createDocument(named: name, in: app)
+
+        // 新規作成の盤面は150段×60目なので、11段より先まで編める。
+        let canvas = app.webViews.firstMatch.otherElements
+            .matching(NSPredicate(format: "label CONTAINS %@", "編み図編集盤面"))
+            .firstMatch
+        XCTAssertTrue(canvas.waitForExistence(timeout: Self.editorAppearanceTimeout), app.debugDescription)
+        enterKnitTrial(in: app)
+        waitForKnitRow(1, on: canvas, in: app)
+        jumpToKnitRow("10", in: app)
+        waitForKnitRow(10, on: canvas, in: app)
+
+        // 10段目で「次の段へ」を押すと11段目へ進まず、購入案内を出す。
+        let next = app.buttons["次の段へ"]
+        XCTAssertTrue(next.waitForExistence(timeout: Self.editorAppearanceTimeout), app.debugDescription)
+        next.tap()
+        waitForDialogTitled("棒針編み図エディタ Pro", in: app)
+        closeProDialog(in: app)
+        waitForKnitRow(10, on: canvas, in: app)
+
+        // 指定段への移動でも、無料範囲の外は移動前に同じ案内を出す。
+        jumpToKnitRow("15", in: app)
+        waitForDialogTitled("棒針編み図エディタ Pro", in: app)
+        closeProDialog(in: app)
+        waitForKnitRow(10, on: canvas, in: app)
+
+        // もう一度15段目を求めて復元すると、その段へ進む。
+        jumpToKnitRow("15", in: app)
+        waitForDialogTitled("棒針編み図エディタ Pro", in: app)
+        let restore = app.buttons["購入を復元"]
+        XCTAssertTrue(restore.waitForExistence(timeout: Self.editorAppearanceTimeout), app.debugDescription)
+        restore.tap()
+        // 復元の結果を示し、「続ける」で編み進めに戻る。
+        waitForDialogTitled("購入を復元しました", in: app)
+        app.buttons["続ける"].tap()
+        waitForKnitRow(15, on: canvas, in: app)
+        XCTAssertTrue(
+            waitForDisappearance(of: trialBadge(in: app), timeout: Self.editorAppearanceTimeout),
+            "Proの確認後も無料体験の表示が残る: \(app.debugDescription)"
+        )
+
+        // 未購入へ戻して再起動すると、試用の進捗（10段目）から始まる。Pro用の15段目は上書きしない。
+        backgroundAndTerminate(app)
+        app.launchEnvironment["KNITTING_EDITOR_PRO_STORE"] = "notPurchased"
+        app.launch()
+        XCTAssertTrue(canvas.waitForExistence(timeout: Self.editorAppearanceTimeout), app.debugDescription)
+        enterKnitTrial(in: app)
+        waitForKnitRow(10, on: canvas, in: app)
+
+        // 購入済みで再起動すると、Pro用の15段目から始まる。
+        backgroundAndTerminate(app)
+        app.launchEnvironment["KNITTING_EDITOR_PRO_STORE"] = "purchased"
+        app.launch()
+        XCTAssertTrue(canvas.waitForExistence(timeout: Self.editorAppearanceTimeout), app.debugDescription)
+        enterKnitting(in: app)
+        waitForKnitRow(15, on: canvas, in: app)
+    }
+
+    /// 購入状態を確認中でも、入口には「編む」と出し、説明から無料体験を始められる（#543）。
+    func testKnitTrialStartsWhileEntitlementIsUnconfirmed() {
+        let app = XCUIApplication()
+        app.launchEnvironment["KNITTING_EDITOR_PRO_STORE"] = "checking"
+        app.launch()
+        XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: Self.editorAppearanceTimeout))
+        createDocument(named: "確認中の無料体験", in: app)
+
+        enterKnitTrial(in: app, button: "編む")
+        XCTAssertTrue(
+            trialBadge(in: app).waitForExistence(timeout: Self.editorAppearanceTimeout),
+            "無料体験の表示が出ない: \(app.debugDescription)"
+        )
     }
 
     /// 大きな文字で番号帯を確認し、消去モードのピンチが記号を消さないことを確認する。
@@ -2933,6 +3073,59 @@ final class KnittingEditorUITests: XCTestCase {
         XCTAssertTrue(field.waitForExistence(timeout: Self.editorAppearanceTimeout), app.debugDescription)
         replaceText(text, in: field, app: app)
         confirmDialog(closing: field, in: app)
+    }
+
+    /// 未購入者の入口を押し、開始前の案内の「無料で試す」で編み進めモードに入る。
+    /// 購入状態の確認中は入口の名前が「編む」のままなので、`button`で指定する。
+    private func enterKnitTrial(in app: XCUIApplication, button: String = "編む、10段まで無料") {
+        let knit = app.buttons[button]
+        XCTAssertTrue(waitForHittable(knit, timeout: Self.editorAppearanceTimeout), app.debugDescription)
+        knit.tap()
+        let tryFree = app.buttons["無料で試す"]
+        XCTAssertTrue(tryFree.waitForExistence(timeout: Self.editorAppearanceTimeout), app.debugDescription)
+        tryFree.tap()
+        XCTAssertTrue(app.buttons["編集に戻る"].waitForExistence(timeout: Self.editorAppearanceTimeout), app.debugDescription)
+    }
+
+    /// 購入案内を閉じる。開いている間は後ろの盤面を読み上げの対象から外すので、段番号は閉じてから確かめる。
+    private func closeProDialog(in app: XCUIApplication) {
+        app.buttons["閉じる"].tap()
+        XCTAssertTrue(
+            waitForDisappearance(of: app.staticTexts["棒針編み図エディタ Pro"], timeout: Self.editorAppearanceTimeout),
+            "購入案内が閉じない: \(app.debugDescription)"
+        )
+    }
+
+    /// ダイアログの見出しが出るまで待つ。
+    private func waitForDialogTitled(_ title: String, in app: XCUIApplication) {
+        XCTAssertTrue(
+            app.staticTexts[title].waitForExistence(timeout: Self.editorAppearanceTimeout),
+            "ダイアログ「\(title)」が出ない: \(app.debugDescription)"
+        )
+    }
+
+    /// 指定の文字を含む表示が出るまで待つ。
+    private func waitForText(containing text: String, in app: XCUIApplication) {
+        let element = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+        XCTAssertTrue(
+            element.waitForExistence(timeout: Self.editorAppearanceTimeout),
+            "「\(text)」を含む表示が無い: \(app.debugDescription)"
+        )
+    }
+
+    /// 無料体験中に出す、無料範囲の表示。
+    private func trialBadge(in app: XCUIApplication) -> XCUIElement {
+        app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "無料体験：10段まで")).firstMatch
+    }
+
+    /// 進捗を保存してから終了するため、Home移行でバックグラウンドにしてから終了する。
+    private func backgroundAndTerminate(_ app: XCUIApplication) {
+        XCUIDevice.shared.press(.home)
+        XCTAssertTrue(
+            app.wait(for: .runningBackground, timeout: 30) || app.state == .runningBackgroundSuspended,
+            app.debugDescription
+        )
+        app.terminate()
     }
 
     /// 盤面の編集が記号数へ反映されるまで待つ。CIの遅い区間ではXCUITestの操作1回に

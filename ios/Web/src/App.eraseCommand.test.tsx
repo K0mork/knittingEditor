@@ -42,12 +42,16 @@ vi.mock('./nativeBridge', () => ({
     return () => window.removeEventListener('knittingEditorNativeCommand', handler);
   },
   listenNativeError: () => () => {},
+  listenNativeStore: () => () => {},
   listenNativeZoom: () => () => {},
   notifyNativeCommandState: state.notifyState,
   notifyNativeKnitFullScreen: () => true,
   notifyNativeKnitMode: () => true,
   notifyNativeReady: () => {},
+  requestNativeProPurchase: () => false,
+  requestNativeProRestore: () => false,
   requestNativeBackupOpen: () => false,
+  requestNativeStoreStatus: () => false,
 }));
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
