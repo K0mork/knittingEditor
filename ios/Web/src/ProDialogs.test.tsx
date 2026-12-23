@@ -201,19 +201,46 @@ describe('ProDialogs purchase dialog', () => {
     expect(view.container.querySelector('.pro-dialog-status')?.textContent).toBe('');
   });
 
-  it('puts the confirmed-before guidance first, makes restore primary before purchase, and keeps purchase available', async () => {
-    const view = await renderProDialogs({
-      kind: 'purchase',
-      status: statusOf({ displayPrice: PRICE }),
-      seenBefore: true,
-    });
+  it('guides only the restore when Pro was confirmed here before, without the purchase guidance', async () => {
+    const view = await renderProDialogs({ kind: 'purchase', status: statusOf({ displayPrice: PRICE }), seenBefore: true });
     const description = view.container.querySelector('#pro-dialog-description')!;
-    expect(description.firstElementChild?.textContent)
-      .toBe('以前、この端末でProを確認しています。先に「購入を復元」をお試しください。復元できないときはサポートへご連絡ください。');
-    expect(view.labels()).toEqual(['購入を復元', '購入', '閉じる']);
+    expect(description.textContent)
+      .toBe('以前、この端末でProを確認しています。「購入を復元」をお試しください。復元できないときはサポートへご連絡ください。サポート');
+    expect(description.querySelector('a')?.getAttribute('href')).toBe('https://knittingeditor.com/support/');
+    expect(view.labels()).toEqual(['購入を復元', '閉じる']);
     expect(view.button('購入を復元').className).toBe('primary');
-    expect(view.button('購入').className).toBe('');
-    expect(view.button('購入').getAttribute('aria-disabled')).toBeNull();
+    // 価格を出していないので、価格の取得状況も出さない。
+    for (const status of [statusOf({ state: 'loading' }), statusOf({ state: 'failed', failure: 'productUnavailable' })]) {
+      await view.update({ status });
+      expect(view.container.querySelector('.pro-dialog-status')?.textContent).toBe('');
+      expect(view.labels()).toEqual(['購入を復元', '閉じる']);
+      expect(description.querySelector('button')).toBeNull();
+    }
+    await view.update({ status: statusOf({ state: 'failed', failure: 'restoreFailed' }) });
+    expect(view.container.querySelector('.pro-dialog-status')?.textContent).toBe('復元できませんでした。もう一度お試しください。');
+    expect(view.labels()).toEqual(['購入を復元', '閉じる']);
+  });
+
+  it('offers the purchase after the restore found nothing, and keeps offering it while purchasing', async () => {
+    const view = await renderProDialogs({ kind: 'purchase', status: statusOf({ displayPrice: PRICE }), seenBefore: true });
+    view.focusFrame();
+    const restore = view.button('購入を復元');
+    expect(document.activeElement).toBe(restore);
+    await view.update({ status: statusOf({ displayPrice: PRICE, state: 'restoring' }) });
+    expect(view.labels()).toEqual(['購入を復元', '閉じる']);
+    await view.update({ status: statusOf({ displayPrice: PRICE }), restoreFoundNothing: true });
+    const description = view.container.querySelector('#pro-dialog-description')!;
+    expect(description.textContent).not.toContain('以前、この端末でProを確認しています。');
+    expect(description.textContent).toContain(`価格：${PRICE}`);
+    expect(view.container.querySelector('.pro-dialog-status')?.textContent).toContain('購入を確認できませんでした。');
+    expect(view.labels()).toEqual(['購入', '購入を復元', '閉じる']);
+    expect(document.activeElement).toBe(restore);
+    await act(async () => { view.button('購入').click(); });
+    expect(view.props.onPurchase).toHaveBeenCalledOnce();
+    // 購入を押すと復元の結果は消えるが、復元だけの案内には戻さない。
+    await view.update({ status: statusOf({ displayPrice: PRICE, state: 'purchasing' }), restoreFoundNothing: false });
+    expect(view.labels()).toEqual(['購入', '購入を復元', '閉じる']);
+    expect(view.container.querySelector('.pro-dialog-status')?.textContent).toBe('購入の手続き中です。');
   });
 
   it('shows only the ready message and close when Pro is active', async () => {

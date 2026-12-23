@@ -5,7 +5,7 @@ import {
   type NativeStoreStatus,
 } from './nativeBridge';
 
-/** この端末でProを確認したことがあるかの目印。失効しても消さず、案内の順番だけに使う。 */
+/** この端末でProを確認したことがあるかの目印。失効しても消さず、案内の出し分けだけに使う。 */
 export const PRO_CONFIRMED_KEY = 'knitting-editor:pro-confirmed';
 
 /** 起動直後の、まだネイティブから状態を受け取っていないときの値。 */

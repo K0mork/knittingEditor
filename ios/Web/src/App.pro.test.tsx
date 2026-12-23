@@ -369,7 +369,7 @@ describe('App Pro trial flow', () => {
     expect(toast()).toBe('Proを使えるようになりました');
   });
 
-  it('uses the device-local confirmed mark only to put restore first after a refund', async () => {
+  it('uses the device-local confirmed mark only to guide the restore after a refund', async () => {
     window.localStorage.setItem(PRO_CONFIRMED_KEY, '1');
     await renderApp();
     await sendStore({ pro: false, displayPrice: PRICE, state: 'ready' });
@@ -381,9 +381,9 @@ describe('App Pro trial flow', () => {
     expect(dialogButton('Proの購入・復元').className).toBe('primary');
     await click(dialogButton('Proの購入・復元'));
     expect(dialog()?.querySelector('#pro-dialog-description')?.firstElementChild?.textContent)
-      .toBe('以前、この端末でProを確認しています。先に「購入を復元」をお試しください。復元できないときはサポートへご連絡ください。');
+      .toBe('以前、この端末でProを確認しています。「購入を復元」をお試しください。復元できないときはサポートへご連絡ください。');
     expect([...dialog()!.querySelectorAll('.app-dialog-actions button')].map((button) => button.textContent))
-      .toEqual(['購入を復元', '購入', '閉じる']);
+      .toEqual(['購入を復元', '閉じる']);
     expect(dialogButton('購入を復元').className).toBe('primary');
     await click(dialogButton('閉じる'));
     expect(rowControls()).toBeNull();

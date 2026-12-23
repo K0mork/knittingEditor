@@ -1,4 +1,4 @@
-import { useEffect, useRef, type MouseEvent } from 'react';
+import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { useModalFocus } from '@knitting-editor/editor-core/ui/hooks';
 import type { NativeStoreStatus } from './nativeBridge';
 
@@ -25,6 +25,12 @@ function startBody(status: NativeStoreStatus): string {
   return status.displayPrice !== null
     ? `1〜10段まで無料で試せます。全段を使うにはProの買い切り（${status.displayPrice}）が必要です。追加の定期料金はありません。`
     : '1〜10段まで無料で試せます。全段を使うにはProの買い切りが必要です。追加の定期料金はありません。現在の価格はオンラインで確認できます。';
+}
+
+/** 復元だけを案内している間の文。価格は出していないので、価格の取得状況には触れない。 */
+function restoreStatusText(status: NativeStoreStatus): string {
+  if (status.state === 'loading' || (status.state === 'failed' && status.failure === 'productUnavailable')) return '';
+  return purchaseStatusText(status, false);
 }
 
 function purchaseStatusText(status: NativeStoreStatus, restoreFoundNothing: boolean): string {
@@ -64,6 +70,10 @@ export function ProDialogs({
   // 開くたび、および開始前の案内から購入案内へ進んだときに、最新の状態と価格を求める。
   useEffect(() => { requestStatusRef.current(); }, [kind]);
 
+  // 復元で購入が見つからなかったら、案内を閉じるまで購入の案内を出す。購入を押すと`restoreFoundNothing`は消えるため覚えておく。
+  const [purchaseOffered, setPurchaseOffered] = useState(restoreFoundNothing);
+  if (restoreFoundNothing && !purchaseOffered) setPurchaseOffered(true);
+
   const closeOnBackdrop = (event: MouseEvent<HTMLDivElement>) => {
     if (event.target === event.currentTarget) onClose();
   };
@@ -90,30 +100,32 @@ export function ProDialogs({
       description = <p>Proを使えます。</p>;
       actions = <button type="button" className="primary" onClick={onClose}>閉じる</button>;
     } else {
-      const restoreFirst = seenBefore && status.pro === false;
+      // 以前Proを確認した端末では、まず復元だけを案内する。
+      const restoreOnly = seenBefore && status.pro === false && !purchaseOffered && !restoreFoundNothing;
       const purchaseDisabled = status.displayPrice === null
         || status.state === 'purchasing' || status.state === 'restoring'
         || (status.state === 'failed' && (status.failure === 'productUnavailable' || status.failure === 'unverified'));
       const restoreDisabled = status.state === 'purchasing' || status.state === 'restoring';
-      const productUnavailable = status.state === 'failed' && status.failure === 'productUnavailable';
-      const statusText = purchaseStatusText(status, restoreFoundNothing);
+      const productUnavailable = !restoreOnly && status.state === 'failed' && status.failure === 'productUnavailable';
+      const statusText = restoreOnly ? restoreStatusText(status) : purchaseStatusText(status, restoreFoundNothing);
       description = <>
-        {restoreFirst && <p>以前、この端末でProを確認しています。先に「購入を復元」をお試しください。復元できないときはサポートへご連絡ください。</p>}
-        <p>{PURCHASE_FEATURES}</p>
-        {status.displayPrice !== null && <p className="pro-dialog-price">価格：{status.displayPrice}</p>}
+        {restoreOnly
+          ? <p>以前、この端末でProを確認しています。「購入を復元」をお試しください。復元できないときはサポートへご連絡ください。</p>
+          : <p>{PURCHASE_FEATURES}</p>}
+        {!restoreOnly && status.displayPrice !== null && <p className="pro-dialog-price">価格：{status.displayPrice}</p>}
         <div className="pro-dialog-status-row">
           <p className="pro-dialog-status" role="status" aria-live="polite" aria-atomic="true">{statusText}</p>
           {productUnavailable && <button type="button" onClick={onRequestStatus}>再試行</button>}
         </div>
         <p className="pro-dialog-note">
-          <span>{PURCHASE_NOTE}</span>
+          {!restoreOnly && <span>{PURCHASE_NOTE}</span>}
           <a href={SUPPORT_URL} rel="noreferrer">サポート</a>
         </p>
       </>;
-      const purchaseButton = <button type="button" className={restoreFirst ? undefined : 'primary'} aria-disabled={purchaseDisabled || undefined} onClick={() => { if (!purchaseDisabled) onPurchase(); }}>購入</button>;
-      const restoreButton = <button type="button" className={restoreFirst ? 'primary' : undefined} aria-disabled={restoreDisabled || undefined} onClick={() => { if (!restoreDisabled) onRestore(); }}>購入を復元</button>;
+      const purchaseButton = <button key="purchase" type="button" className="primary" aria-disabled={purchaseDisabled || undefined} onClick={() => { if (!purchaseDisabled) onPurchase(); }}>購入</button>;
+      const restoreButton = <button key="restore" type="button" className={restoreOnly ? 'primary' : undefined} aria-disabled={restoreDisabled || undefined} onClick={() => { if (!restoreDisabled) onRestore(); }}>購入を復元</button>;
       actions = <>
-        {restoreFirst ? <>{restoreButton}{purchaseButton}</> : <>{purchaseButton}{restoreButton}</>}
+        {restoreOnly ? [restoreButton] : [purchaseButton, restoreButton]}
         <button type="button" onClick={onClose}>閉じる</button>
       </>;
     }
