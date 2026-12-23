@@ -57,7 +57,7 @@ input, textarea, [contenteditable]:not([contenteditable="false"]) { -webkit-user
 .pro-dialog-status { flex: 1 1 12em; color: var(--label); font-size: .86rem; }
 .pro-dialog-status:empty { display: none; }
 .pro-dialog-status-row:has(.pro-dialog-status:empty):not(:has(button)) { display: none; }
-.pro-dialog-note { display: flex; flex-wrap: wrap; gap: 2px 6px; color: var(--muted); font-size: .78rem; }
+.pro-dialog-note { font-size: .78rem; }
 .pro-dialog-note a { color: var(--link); }
 .app-dialog.pro-dialog button[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
 

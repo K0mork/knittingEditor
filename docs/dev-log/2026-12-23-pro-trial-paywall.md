@@ -17,7 +17,7 @@
   - 手元（Node 26.8.1）で`npm run typecheck`、`npm run lint`、`npm test`（115ファイル・1402件）、`npm run build`、`npm run check:dist`、`npm run test:e2e`（542件成功、8件は対象外でスキップ）、iOS版Webの`tsc -p tsconfig.app.json --noEmit`と`vitest run --config vite.config.ts`（233件）、`sh ios/scripts/check-app-store-docs.sh`、`node scripts/check-pr-smoke-ui-tests.mjs`、`git diff --check`が成功した。
   - KE verify iPhone（iOS 27.2）で、単体テスト（176件、1件スキップ）、購入のテスト（22件）、編み進めモードのUIテスト7件が成功した。`testKnitTrialStopsAtRowTenAndRestoreContinues`は、案内を開いている間に後ろの盤面の段番号を読もうとして最初は失敗し、閉じてから確かめるように直して成功した。KE verify iPad（iOS 27.2）で、追加した3件と全画面のUIテストが成功した。
   - その後に、開始前の案内から購入の案内へ移ったときのフォーカスと、復元で購入を確認できないときの文を直した。この2つはiOS版WebのVitestで確かめ、SimulatorのUIテストはCIで流す。
-  - 続けて、以前Proを確認した端末では復元だけを案内するように直した。`npm run typecheck`、`npm run lint`、`npm test`（1402件）、iOS版Webの`tsc`と`vitest`（234件）、`check-app-store-docs.sh`、`git diff --check`が成功し、WebKitで幅320・390・820px、横向き、大きな文字の画面を目で確かめた。Simulatorでは確かめておらず、CIで流す。
+  - 続けて、以前Proを確認した端末では復元だけを案内するように直し、購入の案内から将来の機能追加や提供期間についての注意書きを外した。`npm run typecheck`、`npm run lint`、`npm test`（1402件）、iOS版Webの`tsc`と`vitest`（234件）、`check-app-store-docs.sh`、`git diff --check`が成功し、WebKitで幅320・390・820px、横向き、大きな文字の画面を目で確かめた。Simulatorでは確かめておらず、CIで流す。
   - WebKit（Playwright）で、幅320・390・820px、横向き844×390px、文字サイズ23pxの画面を目で確かめた。価格は見本の文字列で表示した。
   - Full iOS validationはPRのブランチで流す。Sandboxと実機での購入・復元、App Storeの価格の表示は#544で確かめる。
 - デプロイ影響: なし（`feat/pro`へのマージではPagesもアプリも配信されない）。

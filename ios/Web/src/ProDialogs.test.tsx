@@ -134,13 +134,13 @@ describe('ProDialogs start dialog', () => {
 });
 
 describe('ProDialogs purchase dialog', () => {
-  it('shows the Pro features, price, small note and support link with purchase, restore and close', async () => {
+  it('shows the Pro features, price and support link with purchase, restore and close', async () => {
     const view = await renderProDialogs({ kind: 'purchase', status: statusOf({ displayPrice: PRICE }) });
     expect(view.container.querySelector('#pro-dialog-title')?.textContent).toBe('棒針編み図エディタ Pro');
     const description = view.container.querySelector('#pro-dialog-description')!;
     expect(description.textContent).toContain('編み進めモードで、すべての段を使えます。一度の購入で使え、追加の定期料金はありません。');
     expect(description.textContent).toContain(`価格：${PRICE}`);
-    expect(description.textContent).toContain('将来の機能追加や提供期間は約束していません。');
+    expect(description.textContent).not.toContain('約束');
     const link = description.querySelector('a')!;
     expect(link.textContent).toBe('サポート');
     expect(link.getAttribute('href')).toBe('https://knittingeditor.com/support/');

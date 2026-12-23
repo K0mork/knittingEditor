@@ -18,7 +18,6 @@ export interface ProDialogsProps {
 }
 
 const PURCHASE_FEATURES = '編み進めモードで、すべての段を使えます。一度の購入で使え、追加の定期料金はありません。';
-const PURCHASE_NOTE = '将来の機能追加や提供期間は約束していません。';
 const SUPPORT_URL = 'https://knittingeditor.com/support/';
 
 function startBody(status: NativeStoreStatus): string {
@@ -118,7 +117,6 @@ export function ProDialogs({
           {productUnavailable && <button type="button" onClick={onRequestStatus}>再試行</button>}
         </div>
         <p className="pro-dialog-note">
-          {!restoreOnly && <span>{PURCHASE_NOTE}</span>}
           <a href={SUPPORT_URL} rel="noreferrer">サポート</a>
         </p>
       </>;
