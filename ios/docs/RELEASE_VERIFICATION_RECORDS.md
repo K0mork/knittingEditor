@@ -657,3 +657,48 @@ v1.0の公開後、審査中に`main`へ入った変更をまとめたv1.1を提
 - App Storeの検索API（`curl -s "https://itunes.apple.com/lookup?bundleId=com.k0mork.knittingEditor&country=jp&_=$(date +%s)"`、07:27 JST）が返した`version`は`1.2.2`、`currentVersionReleaseDate`は`2026-12-21T20:26:03Z`で、`releaseNotes`は[`APP_STORE_METADATA.md`](APP_STORE_METADATA.md)の「1.2.2」の「このバージョンの新機能」（箇条書きの記号を除く）と一致した。
 - 日本の製品ページ（`trackViewUrl`）をcurlで取得し、版1.2.2、「このバージョンの新機能」の文、「アクセシビリティ」の4つの機能（ダークインターフェイス・カラーだけによらない区別・十分なコントラスト・視差効果を減らす）が出ていることを確かめた。
 - 承認の時刻は、App Store Connectで確かめていない。
+
+## 2026-12-23 v1.2.3のアーカイブ作成と提出
+
+起動時に編み始めの目が画面の外に隠れる不具合（#576）と、端末内データの準備が遅いと編集画面へ進まない不具合（#578）の修正を、無料の更新として先に届けるために作った版（#582）。
+
+| 項目 | 記録 |
+|---|---|
+| 実施日 | 2026-12-22〜23 |
+| 実施者 | Claude Code（アーカイブ、検査、アップロード、App Store Connectでの登録と提出。App Store ConnectはClaude in Chromeで、利用者の指示による）、利用者（サインイン、版を出すことと新機能の文・提出の判断） |
+| Git commit | `50e1527`（`main`、#583のマージ） |
+| Xcode / SDK | Xcode 27.3 (27C47) / iphoneos27.3 |
+| 版・ビルド | 1.2.3 (1) |
+| アーカイブ | `~/Library/Developer/Xcode/Archives/2026-12-22/knittingEditor 1.2.3 50e1527.xcarchive` |
+| タグ | `ios-v1.2.3-build1`（`50e1527`） |
+| 提出 | 2026-12-23 08:43（JST）、自動公開 |
+
+- `50e1527`で、`CI and deploy Pages`のrun [51038797415](https://github.com/K0mork/knittingEditor/actions/runs/51038797415)と、`Full iOS validation`のrun [51038797595](https://github.com/K0mork/knittingEditor/actions/runs/51038797595)が、1回目で成功した（Webの変更が無いので、`web`・`deploy`・`smoke`は対象外）。
+- Xcode 27.3のReleaseで、汎用のiOS実機向けにアーカイブを作り、`ios/scripts/check-release-assets.sh`が成功した。アーカイブのアプリは`CFBundleShortVersionString=1.2.3`、`CFBundleVersion=1`、`DTSDKName=iphoneos27.3`、`DTXcodeBuild=27C47`、`CFBundlePackageType=APPL`、`ITSAppUsesNonExemptEncryption=false`だった。
+- `xcodebuild -exportArchive`でアップロードした。12-22の1回目は、署名の段階でAppleのサーバーへの通信が時間切れになり、送信前に失敗した。12-23 08:36に同じアーカイブで成功し、TestFlightで1.2.3 (1)が提出準備完了になってから、タグを付けた。
+- 提出前の実機確認は行っていない。1.2.3は[提出前](DEVICE_TESTING.md#提出前)の条件に当たらない（`needs-device`のIssueを直しておらず、Xcodeは1.2.2と同じ27.3）。
+- 提出の前に確かめたこと:
+  - Appleの開発者ニュースに、年末年始の審査の休止の告知は無かった（最新は2026-12-18の記事）。App Store Connectには、年末年始も提出を受け付けるが、審査に時間がかかることがあるという案内が出ていた。
+  - 1.2.3の版のビルドは1.2.3 (1)、公開方法は「このバージョンを自動でリリースする」、自動アップデートは「すべてのユーザ向けに今すぐ」、評価は「既存の評価を維持」だった。
+  - ビルドを選んで保存し、読み込み直したあと、プロモーションテキスト、説明文、「このバージョンの新機能」（箇条書きの記号を除く）、キーワードは[`APP_STORE_METADATA.md`](APP_STORE_METADATA.md)と、審査メモは[`APP_REVIEW_NOTES.md`](APP_REVIEW_NOTES.md)の転記範囲（3518文字）と、文字単位で一致した（両方で同じチェックサムを計算した）。操作は変わらないので、審査メモは1.2.2のまま。
+  - スクリーンショットは1.2.2から引き継がれ、iPhone・iPhone Duo・iPad 13インチの各枠に5枚ずつ入っていた。
+- 提出物は1.2.3 (1)の1件で、App Reviewの提出内容の一覧で「審査待ち」になった。
+- 年齢制限の質問票の新しい質問（位置情報の共有、出会い系）は、2027-01-15まで回答しなくてよいため、回答していない。
+- 残り: なし（2026-12-23）。承認・公開と公開後の確認は[次の節](#2026-12-23-v123の公開と公開後の確認582)。
+
+## 2026-12-23 v1.2.3の公開と公開後の確認（#582）
+
+1.2.3 (1)は承認され、自動で公開された。公開後の確認を、端末を使わずに[実機確認の標準手順の公開後](DEVICE_TESTING.md#公開後)のとおり行った。
+
+| 項目 | 記録 |
+|---|---|
+| 実施日 | 2026-12-23 |
+| 実施者 | Claude Code（curl） |
+| 版・ビルド | 1.2.3 (1) |
+| 端末とOSの版 | なし（端末は使っていない） |
+| App Storeの公開日時 | 2026-12-23 06:59:53 UTC（JST 15:59） |
+| 問題 | なし |
+
+- App Storeの検索API（`curl -s "https://itunes.apple.com/lookup?bundleId=com.k0mork.knittingEditor&country=jp&_=$(date +%s)"`、16:34 JST）が返した`version`は`1.2.3`、`currentVersionReleaseDate`は`2026-12-23T06:59:53Z`で、`releaseNotes`は[`APP_STORE_METADATA.md`](APP_STORE_METADATA.md)の「1.2.3」の「このバージョンの新機能」（箇条書きの記号を除く）と一致した。
+- 日本の製品ページ（`trackViewUrl`）をcurlで取得し、版1.2.3、「このバージョンの新機能」の文、「アクセシビリティ」の4つの機能（ダークインターフェイス・カラーだけによらない区別・十分なコントラスト・視差効果を減らす）が出ていることを確かめた。
+- 承認の時刻は、App Store Connectで確かめていない。
