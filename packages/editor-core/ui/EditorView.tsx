@@ -267,7 +267,7 @@ export function EditorView({ editor, renderTitle, onGuideClick, requestRestore, 
     <input ref={backups.fileInputRef} hidden type="file" onChange={(event) => { void backups.restore(event.target.files?.[0]); event.target.value = ''; }} />
     {children}
     {notices.busy && <div className="busy" role="status" aria-live="polite"><span className="spinner" />{notices.busy}</div>}
-    {notices.message && <div className="toast" role="status" aria-live="polite" aria-atomic="true">
+    {notices.message && <div className={notices.spokenOnly ? 'visually-hidden' : 'toast'} role="status" aria-live="polite" aria-atomic="true">
       {notices.message}
       {notices.notificationAction && <button type="button" className="toast-action" onClick={notices.notificationAction.run}>{notices.notificationAction.label}</button>}
     </div>}

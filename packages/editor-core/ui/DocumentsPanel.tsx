@@ -20,7 +20,7 @@ export function DocumentsPanel({
   onDuplicateDocument, onDeleteDocument, onDeleteDocuments,
 }: DocumentsPanelProps): ReactElement {
   return <>
-    <button className="primary" onClick={onCreateNewDocument}>新しい編み図</button>
+    <div className="panel-actions"><button className="primary" onClick={onCreateNewDocument}>新しい編み図</button></div>
     <DocumentList documents={documents} activeId={activeDocumentId}
       onOpen={onOpenDocument} onRename={onRenameDocument}
       onDuplicate={onDuplicateDocument} onDelete={onDeleteDocument}

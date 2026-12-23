@@ -57,7 +57,7 @@ test('keeps the rename, duplicate and delete buttons easy to press beside a long
   await openDocuments(page);
   const longName = 'とても長い名前の編み図をここに付けて一覧の幅に収まるかを確かめる';
   page.once('dialog', (dialog) => dialog.accept(longName));
-  await page.getByRole('button', { name: '新しい編み図の名称を変更', exact: true }).click();
+  await page.getByRole('button', { name: '新しい編み図の名前を変更', exact: true }).click();
   await expect(page.locator('.document-name')).toHaveText(/とても長い名前/);
   await page.getByRole('button', { name: `${longName}を複製`, exact: true }).click();
   await expect(page.locator('.document')).toHaveCount(2);
@@ -104,15 +104,15 @@ test('finds each chart\'s rename, duplicate and delete buttons by the chart name
   // 各ボタンの名前は表示の文字と対象の編み図名を含み、ボタンだけを辿っても区別できる。
   for (const name of ['新しい編み図', '新しい編み図のコピー']) {
     const item = page.locator('.document').filter({ has: page.getByRole('button', { name: `${name}を複製`, exact: true }) });
-    await expect(item.getByRole('button', { name: `${name}の名称を変更`, exact: true })).toHaveText('名称');
+    await expect(item.getByRole('button', { name: `${name}の名前を変更`, exact: true })).toHaveText('名前を変更');
     await expect(item.getByRole('button', { name: `${name}を複製`, exact: true })).toHaveText('複製');
     await expect(item.getByRole('button', { name: `${name}を削除`, exact: true })).toHaveText('削除');
   }
 
   // 名前を変えると、ボタンの名前も新しい名前になる。
   page.once('dialog', (dialog) => dialog.accept('縄編み'));
-  await page.getByRole('button', { name: '新しい編み図のコピーの名称を変更', exact: true }).click();
-  await expect(page.getByRole('button', { name: '縄編みの名称を変更', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '新しい編み図のコピーの名前を変更', exact: true }).click();
+  await expect(page.getByRole('button', { name: '縄編みの名前を変更', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: '縄編みを複製', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: '縄編みを削除', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: /^新しい編み図のコピー/ })).toHaveCount(0);
@@ -182,7 +182,7 @@ test('deletes the charts chosen with the checkboxes together and keeps the list 
 test('fits the thumbnail of a large, tall board inside its frame without distorting it', async ({ page }) => {
   await page.getByRole('button', { name: '盤面', exact: true }).click();
   await page.getByLabel('段数').fill('1000');
-  await page.getByLabel('列数').fill('250');
+  await page.getByLabel('目数').fill('250');
   await page.getByRole('button', { name: '変更' }).click();
   await expect(page.getByLabel('編み図編集盤面')).toHaveAttribute('aria-label', /1000段、250目/);
   await page.getByRole('button', { name: '閉じる', exact: true }).click();

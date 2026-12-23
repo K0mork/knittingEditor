@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { Board } from '../model/Board';
 import { BACKGROUND_PRESETS } from '../model/boardColors';
 import { errorMessage } from '../util/errors';
+import type { ConfirmOptions } from './useEditorController';
 
 export interface GridControlsProps {
   board: Board;
@@ -13,7 +14,7 @@ export interface GridControlsProps {
   changed: () => void;
   /** 位置入力。Web版は`window.prompt`、iOS版はアプリ内ダイアログを渡す。 */
   askText: (title: string, defaultValue?: string) => Promise<string | null>;
-  askConfirm: (title: string) => Promise<boolean>;
+  askConfirm: (title: string, options?: ConfirmOptions) => Promise<boolean>;
   notify: (message: string) => void;
 }
 
@@ -37,7 +38,11 @@ export function GridControls({ board, backgroundColor, onBackgroundColorChange, 
 
   const promptIndex = async (kind: 'row' | 'col', action: 'insert' | 'remove') => {
     const maximum = kind === 'row' ? board.rows : board.cols;
-    const raw = await askText(`${action === 'insert' ? '挿入位置' : '削除する位置'}を入力してください（1〜${maximum}、表示番号基準）`);
+    // 挿入は、入力した番号の段の上・目の左に入る。番号は段が下から、目が右からなので、入れたものが次の番号になる。
+    const question = kind === 'row'
+      ? (action === 'insert' ? '何段めの上に段を挿入しますか？' : '何段めを削除しますか？')
+      : (action === 'insert' ? '何目めの左に列を挿入しますか？' : '何目めの列を削除しますか？');
+    const raw = await askText(`${question}（1〜${maximum}）`);
     if (raw === null) return;
     const displayed = Number(raw);
     if (!Number.isInteger(displayed) || displayed < 1 || displayed > maximum) { notify(`1〜${maximum}の整数を入力してください`); return; }
@@ -64,7 +69,7 @@ export function GridControls({ board, backgroundColor, onBackgroundColorChange, 
   const resize = () => void resizeBoard(Number(rows), Number(cols), Number(rows) - board.rows, Number(cols) - board.cols);
 
   return <div className="grid-controls">
-    <div className="size-inputs"><label>段数<input type="number" min="1" max="1000" value={rows} onChange={(event) => setRows(event.target.value)} /></label><label>列数<input type="number" min="1" max="1000" value={cols} onChange={(event) => setCols(event.target.value)} /></label><button className="primary" onClick={resize}>変更</button></div>
+    <div className="size-inputs"><label>段数<input type="number" min="1" max="1000" value={rows} onChange={(event) => setRows(event.target.value)} /></label><label>目数<input type="number" min="1" max="1000" value={cols} onChange={(event) => setCols(event.target.value)} /></label><button className="primary" onClick={resize}>変更</button></div>
     <h3 id="background-color-title">背景色</h3>
     <div className="background-presets" role="group" aria-labelledby="background-color-title">
       {BACKGROUND_PRESETS.map((preset) => <button key={preset.color} className="background-preset" aria-pressed={backgroundColor === preset.color}
@@ -80,6 +85,6 @@ export function GridControls({ board, backgroundColor, onBackgroundColorChange, 
     <h3>追加</h3><div className="button-grid"><button onClick={() => mutateStructure(() => board.resize(board.rows + 1, board.cols, 1, 0))}>上に段</button><button onClick={() => mutateStructure(() => board.resize(board.rows + 1, board.cols))}>下に段</button><button onClick={() => mutateStructure(() => board.resize(board.rows, board.cols + 1, 0, 1))}>左に列</button><button onClick={() => mutateStructure(() => board.resize(board.rows, board.cols + 1))}>右に列</button></div>
     <h3>削除</h3><div className="button-grid"><button onClick={() => mutateStructure(() => board.resize(board.rows - 1, board.cols, -1, 0))}>上の段</button><button onClick={() => mutateStructure(() => board.resize(board.rows - 1, board.cols))}>下の段</button><button onClick={() => mutateStructure(() => board.resize(board.rows, board.cols - 1, 0, -1))}>左の列</button><button onClick={() => mutateStructure(() => board.resize(board.rows, board.cols - 1))}>右の列</button></div>
     <h3>指定位置</h3><div className="button-grid"><button onClick={() => void promptIndex('row', 'insert')}>段を挿入</button><button onClick={() => void promptIndex('col', 'insert')}>列を挿入</button><button onClick={() => void promptIndex('row', 'remove')}>段を削除</button><button onClick={() => void promptIndex('col', 'remove')}>列を削除</button></div>
-    <button className="danger" onClick={() => void (async () => { if (await askConfirm('盤面をすべて消去しますか？')) { board.clear(); changed(); notify('盤面を消去しました'); } })()}>全体をクリア</button>
+    <button className="danger" onClick={() => void (async () => { if (await askConfirm('盤面をすべて消去しますか？', { confirmLabel: '消去' })) { board.clear(); changed(); notify('盤面を消去しました'); } })()}>全体をクリア</button>
   </div>;
 }

@@ -11,7 +11,7 @@ test('keeps empty tiled PDF page counts unchanged when title and legend are enab
   let plainPages: number | undefined;
   for (const enabled of [false, true]) {
     await option.setChecked(enabled);
-    const estimate = Number((await page.getByText(/^推定 \d+ページ/).textContent())!.match(/推定 (\d+)/)![1]);
+    const estimate = Number((await page.getByText(/^\d+ページ/).textContent())!.match(/(\d+)/)![1]);
     const download = page.waitForEvent('download');
     await page.getByRole('button', { name: 'PDFを保存', exact: true }).click();
     const pdf = await download;
@@ -57,7 +57,10 @@ test('exports PNG and single/tiled PDF with the optional title and legend on and
     }
     for (const layout of ['single', 'tiled']) {
       await page.getByRole('combobox', { name: '構成' }).selectOption(layout);
-      const estimate = Number((await page.getByText(/^推定 \d+ページ/).textContent())!.match(/推定 (\d+)/)![1]);
+      // ページ数は分割のときだけ出す。1ページにまとめるときは出さない。
+      const pageCount = page.locator('#app-drawer p').filter({ hasText: /^\d+ページ/ });
+      if (layout === 'single') await expect(pageCount).toHaveCount(0);
+      const estimate = layout === 'single' ? 1 : Number((await pageCount.textContent())!.match(/(\d+)/)![1]);
       const pdfDownload = page.waitForEvent('download');
       await page.getByRole('button', { name: 'PDFを保存', exact: true }).click();
       const pdf = await pdfDownload;

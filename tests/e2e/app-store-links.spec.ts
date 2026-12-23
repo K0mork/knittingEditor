@@ -113,7 +113,7 @@ test('links the app from the chart panel above the privacy policy', async ({ pag
 // 使い方では「7. iPhone・iPadアプリへ編み図を移す」の節にバッジを置き、手順を番号付きで示す。
 for (const [path, transferNote] of [
   ['/guide/', 'アプリの「出力」にある「バックアップから復元」を押し、届けた .knit を選びます。'],
-  ['/support/', 'アプリの「出力」にある「バックアップから復元」で読み込むと移せます。'],
+  ['/support/', 'アプリの「バックアップから復元」で読み込みます。'],
 ] as const) {
   test(`shows one App Store badge with Apple's trademark notice on ${path}`, { tag: '@static' }, async ({ page }) => {
     await page.goto(path);

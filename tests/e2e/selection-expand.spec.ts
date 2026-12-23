@@ -32,7 +32,7 @@ test('expands a released selection through a slip-stitch chain and copies the wh
   box = await canvas.boundingBox();
   const target = point(5, 2);
   await page.mouse.click(target.x, target.y);
-  await expect(page.getByText('ブロックを貼付しました')).toBeVisible();
+  await expect(page.getByText('ブロックを貼付しました')).toHaveCount(1);
   await expect(canvas).toHaveAttribute('aria-label', /記号6個。貼付モード/);
   // 貼付中のままなので、続けてタップすると同じ模様をもう1か所に貼れる。
   await expect(page.getByRole('toolbar', { name: '貼付の操作' })).toBeVisible();

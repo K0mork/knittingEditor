@@ -48,7 +48,7 @@ async function seedBoard(page: Page, board: Board) {
 
 async function changeDimensions(page: Page, rows: string, cols: string) {
   await page.getByLabel('段数', { exact: true }).fill(rows);
-  await page.getByLabel('列数', { exact: true }).fill(cols);
+  await page.getByLabel('目数', { exact: true }).fill(cols);
   await page.getByRole('button', { name: '変更', exact: true }).click();
 }
 
@@ -109,7 +109,7 @@ for (const width of [390, 1280]) {
     await expect(drawer).toBeVisible();
     await expect(canvas).toHaveAttribute('aria-label', /20段、20目.*記号3個/);
     await expect(page.getByLabel('段数', { exact: true })).toHaveValue('20');
-    await expect(page.getByLabel('列数', { exact: true })).toHaveValue('20');
+    await expect(page.getByLabel('目数', { exact: true })).toHaveValue('20');
     await expect.poll(() => storedBoard(page)).toEqual(original);
     await redo.click();
     await expect(canvas).toHaveAttribute('aria-label', /18段、18目.*記号1個/);
@@ -127,7 +127,7 @@ test('keeps immediate size input after opening the grid panel', async ({ page })
   await rows.fill('');
   await expect(rows).toHaveValue('');
   await rows.fill('1000');
-  await page.getByLabel('列数', { exact: true }).fill('250');
+  await page.getByLabel('目数', { exact: true }).fill('250');
   await expect(rows).toHaveValue('1000');
   await page.getByRole('button', { name: '変更', exact: true }).click();
   await expect(page.getByLabel('編み図編集盤面')).toHaveAttribute('aria-label', /1000段、250目/);

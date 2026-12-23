@@ -43,7 +43,7 @@ it('does not hand a PNG to the save screen when the canvas could not be allocate
   await act(async () => { await editor.exports.runPngExport(7); });
   expect(saveFile).not.toHaveBeenCalled();
   expect(editor.notices.busy).toBeUndefined();
-  expect(editor.notices.message).toBe('端末のメモリが足りず、PNGを作れませんでした。1セルの画素数を下げるか、PDF保存を利用してください。');
+  expect(editor.notices.message).toBe('端末のメモリが足りず、PNGを作れませんでした。1マスの画素数を下げるか、PDFで保存してください。');
   expect(track).toHaveBeenCalledWith('operation_failed', {
     operation_name: 'png_export', failure_reason: 'png_canvas',
   });

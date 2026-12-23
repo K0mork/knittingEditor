@@ -34,7 +34,7 @@ describe('静的ページの計測', () => {
 
     const support = read('public/support/index.html');
     expect(support.match(/data-analytics="editor"/g)).toHaveLength(1);
-    expect(support.match(/data-analytics="app_store"/g)).toHaveLength(2);
+    expect(support.match(/data-analytics="app_store"/g)).toHaveLength(1);
 
     const templates = read('public/templates/index.html');
     expect(templates.match(/data-analytics="editor"/g)).toHaveLength(2);

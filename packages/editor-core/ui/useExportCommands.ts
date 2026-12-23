@@ -60,7 +60,7 @@ export function useExportCommands(options: ExportCommandsOptions): ExportCommand
   const runPngExport = async (cellSize: number, options: ExportAnnotations = {}) => {
     if (!board || !activeDocument) return;
     const validation = validatePngSize(board, cellSize, options);
-    if (!validation.valid) { notify(`${validation.reason}。PDF保存をおすすめします。`); return; }
+    if (!validation.valid) { notify(validation.reason ?? ''); return; }
     return runChartExport('png', 'PNGを生成中', () =>
       renderPng(board, cellSize, backgroundColor, { ...options, title: activeDocument.name }));
   };

@@ -1,4 +1,5 @@
 import type { ReactElement } from 'react';
+import { useInputEnvironment } from './inputEnvironment';
 
 export interface PasteToolbarProps {
   onCancel: () => void;
@@ -6,8 +7,9 @@ export interface PasteToolbarProps {
 
 /** 貼付中の操作を案内し、貼付をやめるボタンを出す。 */
 export function PasteToolbar({ onCancel }: PasteToolbarProps): ReactElement {
+  const { pointer } = useInputEnvironment();
   return <div className="selection-actions paste-actions" role="toolbar" aria-label="貼付の操作">
-    <span>貼付中：左上にするマスをタップ</span>
+    <span>貼付中：左上にするマスを{pointer === 'touch' ? 'タップ' : 'クリック'}</span>
     <button onClick={onCancel}>やめる</button>
   </div>;
 }

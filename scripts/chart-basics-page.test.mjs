@@ -34,7 +34,7 @@ describe('編み図の作り方のページ', () => {
     expect(page).toContain('20×50÷10=100目');
     expect(page).toContain('28×30÷10=84段');
     expect(page).toContain('読みやすく分割');
-    expect(page).toContain('セル寸法');
+    expect(page).toContain('マスの大きさ');
     // ページ下端の目印は、PDF Workerの`pdfPageRange`が作る全角スペース区切りの例と同じにする。
     const range = pdfPageRange(
       { rows: 40, cols: 30, cells: new ArrayBuffer(0) },
