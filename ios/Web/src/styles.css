@@ -48,6 +48,18 @@ input, textarea, [contenteditable]:not([contenteditable="false"]) { -webkit-user
 /* 大きな文字では「キャンセル」「決定」を横に押し込まず、折り返して全体を見せる。 */
 .app-dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .app-dialog-actions button { white-space: nowrap; }
+/* Proの開始前案内と購入・復元。行が増えても画面に収め、収まらない分はダイアログの中でスクロールする。 */
+.app-dialog.pro-dialog { display: block; width: min(100%, 460px); max-height: min(90dvh, 720px); overflow: auto; overscroll-behavior: contain; }
+.pro-dialog-body { display: grid; gap: 10px; margin-bottom: 16px; }
+.pro-dialog-body p { margin: 0; line-height: 1.55; overflow-wrap: anywhere; }
+.pro-dialog-price { font-size: 1.05rem; font-weight: 700; }
+.pro-dialog-status-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pro-dialog-status { flex: 1 1 12em; color: var(--label); font-size: .86rem; }
+.pro-dialog-status:empty { display: none; }
+.pro-dialog-status-row:has(.pro-dialog-status:empty):not(:has(button)) { display: none; }
+.pro-dialog-note { display: flex; flex-wrap: wrap; gap: 2px 6px; color: var(--muted); font-size: .78rem; }
+.pro-dialog-note a { color: var(--link); }
+.app-dialog.pro-dialog button[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
 
 @media (max-width: 420px) {
   .app-header p { font-size: .68rem; }
@@ -62,6 +74,8 @@ input, textarea, [contenteditable]:not([contenteditable="false"]) { -webkit-user
   .app-dialog { padding: 10px 16px 12px; }
   .app-dialog h2 { margin-bottom: 8px; font-size: .95rem; line-height: 1.4; }
   .app-dialog input { margin-bottom: 8px; }
+  .app-dialog.pro-dialog { padding: 10px 16px 12px; }
+  .pro-dialog-body { gap: 6px; margin-bottom: 8px; }
 }
 
 /*

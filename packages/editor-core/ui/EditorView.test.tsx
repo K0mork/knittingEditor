@@ -648,7 +648,7 @@ describe('EditorView knitting mode', () => {
 
 describe('EditorView knit rows', () => {
   const enterKnitting = async (options: Partial<EditorControllerOptions> = {}) => {
-    const ui = await renderEditor(options, { knitting: {} });
+    const ui = await renderEditor({ knitAccess: 'pro', ...options }, { knitting: {} });
     await ui.click('編む');
     await waitUntil(() => ui.container.querySelector('.knit-row-controls') !== null);
     const control = (label: string) => ui.container.querySelector<HTMLButtonElement>(`.knit-row-controls button[aria-label="${label}"]`)!;
@@ -723,6 +723,72 @@ describe('EditorView knit rows', () => {
     await act(async () => { ui.current().click(); });
     expect(askText).toHaveBeenCalledTimes(4);
     expect(ui.announced()).toBe('12段目');
+  });
+
+  it('shows a host entry note as the second line and lets the host intercept the entry press', async () => {
+    const onEnter = vi.fn();
+    const { container, click, editor } = await renderEditor({}, { knitting: { entryNote: '10段まで無料', onEnter } });
+    const entry = container.querySelector<HTMLButtonElement>('button.knit-entry')!;
+    expect(entry.textContent).toBe('編む10段まで無料');
+    expect(entry.getAttribute('aria-label')).toBe('編む、10段まで無料');
+    expect(entry.querySelector('.knit-entry-note')?.textContent).toBe('10段まで無料');
+    await click('編む10段まで無料');
+    expect(onEnter).toHaveBeenCalledOnce();
+    expect(editor().knitting.active).toBe(false);
+  });
+
+  it('shows the trial note with the row controls but not in full screen', async () => {
+    const { container, click, editor } = await renderEditor({ knitAccess: 'trial' }, { knitting: { trialNote: '無料体験：10段まで' } });
+    await click('編む');
+    await waitUntil(() => container.querySelector('.knit-row-controls') !== null);
+    expect(container.querySelector('.knit-row-controls .knit-trial-note')?.textContent).toBe('無料体験：10段まで');
+    await click('全画面');
+    expect(container.querySelector('.knit-row-controls')).toBeNull();
+    expect(container.querySelector('.knit-trial-note')).toBeNull();
+    expect(editor().knitting.fullScreen.active).toBe(true);
+  });
+
+  it('locks every path from the tenth trial row to the eleventh without moving', async () => {
+    const answers = ['10', '11'];
+    const askText = vi.fn(async () => answers.shift() ?? null);
+    const { container, click, editor } = await renderEditor({ knitAccess: 'trial', askText }, { knitting: {} });
+    await click('編む');
+    await waitUntil(() => container.querySelector('.knit-row-controls') !== null);
+    const current = () => container.querySelector<HTMLButtonElement>('.knit-row-current')!;
+    const control = (label: string) => container.querySelector<HTMLButtonElement>(`.knit-row-controls button[aria-label="${label}"]`)!;
+    const announce = () => container.querySelector('.knit-row-controls [role="status"]')?.textContent;
+    await act(async () => { current().click(); });
+    await waitUntil(() => announce() === '10段目');
+    // 長い盤面でも、10段目では∧を押せる表示のまま（押すと購入の案内を開く要求になる）。
+    expect(control('次の段へ').getAttribute('aria-disabled')).toBeNull();
+    await act(async () => { control('次の段へ').click(); });
+    expect(announce()).toBe('10段目');
+    expect(editor().knitting.row).toBe(10);
+    expect(editor().knitting.lockedRow).toBe(11);
+    // 閉じるまで要求を覚える。閉じたら忘れる。
+    await act(async () => { editor().knitting.dismissLockedRow(); });
+    expect(editor().knitting.lockedRow).toBeUndefined();
+    await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', cancelable: true })); });
+    expect(editor().knitting.row).toBe(10);
+    expect(editor().knitting.lockedRow).toBe(11);
+    await act(async () => { editor().knitting.dismissLockedRow(); });
+    await act(async () => { current().click(); });
+    await waitUntil(() => editor().knitting.lockedRow === 11);
+    expect(editor().knitting.row).toBe(10);
+    await act(async () => { editor().knitting.dismissLockedRow(); });
+    await click('全画面');
+    const canvas = container.querySelector('canvas')!;
+    canvas.setPointerCapture = () => {};
+    Object.defineProperty(canvas, 'clientWidth', { configurable: true, value: 400 });
+    await act(async () => {
+      for (const type of ['pointerdown', 'pointerup']) {
+        const event = new Event(type, { bubbles: true });
+        Object.assign(event, { pointerId: 1, clientX: 400, clientY: 50, pointerType: 'touch', button: 0 });
+        canvas.dispatchEvent(event);
+      }
+    });
+    expect(editor().knitting.row).toBe(10);
+    expect(editor().knitting.lockedRow).toBe(11);
   });
 });
 

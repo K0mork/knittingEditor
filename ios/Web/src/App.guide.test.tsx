@@ -32,10 +32,12 @@ vi.mock('@knitting-editor/editor-core/ui/guideNavigation', async (importOriginal
 });
 vi.mock('./nativeBridge', () => ({
   listenNativeCommand: (listener: (command: NativeCommand) => void) => { mocks.command = listener; return () => {}; },
+  listenNativeStore: () => () => {},
   listenNativeZoom: () => () => {},
   listenNativeBackupSelected: () => () => {},
   listenNativeError: (listener: (message: string, guideSection?: string) => void) => { mocks.nativeError = listener; return () => {}; },
   notifyNativeCommandState: () => {}, notifyNativeKnitFullScreen: () => true, notifyNativeKnitMode: () => true, notifyNativeReady: () => {}, requestNativeBackupOpen: () => false,
+  requestNativeProPurchase: () => false, requestNativeProRestore: () => false, requestNativeStoreStatus: () => false,
 }));
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;

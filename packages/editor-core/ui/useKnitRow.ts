@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useReducer, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
 import { knitRowLimit, type KnitAccess } from '../model/knitProgress';
 import type { KnitProgressStore } from '../state/knitProgressStore';
 import { hasOpenModal, isEditableTarget } from './hooks';
@@ -41,14 +41,24 @@ export interface KnitRow {
   /** 今編んでいる段。盤面の表示と同じく下から数える。 */
   row: number;
   total: number;
+  /** 無料範囲を超える段への移動要求。購入の案内を閉じるまで、要求した段を覚えておく。 */
+  lockedRow: number | undefined;
   /** 次の段（上）へ。最終段では何もせず`false`を返す。 */
   next: () => boolean;
   /** 前の段（下）へ。1段目では何もせず`false`を返す。 */
   previous: () => boolean;
-  /** 指定の段へ。整数で、1段目から進める最後の段までのときだけ移り、`true`を返す。 */
+  /** 指定の段へ。無料範囲の外なら移らず`lockedRow`を立て、`false`を返す。 */
   goTo: (row: number) => boolean;
+  /** 段への移動要求を忘れる。購入の案内を閉じたときに呼ぶ。 */
+  dismissLockedRow: () => void;
   /** 段番号の保存を終えるまで待つ。盤面を保存した後、画面を離れる前に呼ぶ。 */
   save: () => Promise<boolean>;
+}
+
+/** 無料範囲の外で要求された段。編み図が替わるか、モードを抜けたら忘れる。 */
+interface LockedRowRequest {
+  store: KnitProgressStore;
+  row: number;
 }
 
 /**
@@ -57,8 +67,12 @@ export interface KnitRow {
  */
 export function useKnitRow({ store, total, access, active, notify }: KnitRowOptions): KnitRow {
   const [, refresh] = useReducer((count: number) => count + 1, 0);
-  const latestRef = useRef({ store, total, access, notify });
-  latestRef.current = { store, total, access, notify };
+  const [lockedRequest, setLockedRequest] = useState<LockedRowRequest>();
+  // 編み進めモードを抜けたときや、別の編み図へ替わったときは、要求を二度と復活させない。
+  const matchedRequest = lockedRequest && active && store === lockedRequest.store ? lockedRequest : undefined;
+  if (lockedRequest && !matchedRequest) setLockedRequest(undefined);
+  const latestRef = useRef({ store, total, access, notify, lockedRequest: matchedRequest });
+  latestRef.current = { store, total, access, notify, lockedRequest: matchedRequest };
   // 同じ失敗を段を送るたびに知らせない。保存できたら、次の失敗はまた知らせる。
   const failedRef = useRef(false);
 
@@ -71,23 +85,42 @@ export function useKnitRow({ store, total, access, active, notify }: KnitRowOpti
     return saved;
   }, []);
 
-  useEffect(() => {
+  // 描画の前に段を決める。購入直後に前の段が一瞬見えたり、間違った段を保存したりしない。
+  useLayoutEffect(() => {
     if (!active || !store) return;
+    const request = latestRef.current.lockedRequest;
+    if (access === 'pro' && request) {
+      // 購入済みの記録が既にあれば、その段から再開する。要求先では上書きしない。
+      if (store.progress.rows().pro === undefined) {
+        store.progress.moveTo('pro', clampKnitRow(request.row, latestRef.current.total));
+      }
+      setLockedRequest(undefined);
+    }
     store.progress.begin(access);
     refresh();
     void save();
   }, [active, store, access, save]);
 
   const currentRow = () => {
-    const { store: target, total: rows, access: current } = latestRef.current;
-    return target ? clampKnitRow(target.progress.row(current), knitRowLimit(rows, current)) : 1;
+    const { store: target, total: rows, access: current, lockedRequest: request } = latestRef.current;
+    if (!target) return 1;
+    // 購入が確定した直後、記録を書き換える前の描画でも要求先を見せる。前の段を一瞬見せない。
+    if (current === 'pro' && request && target.progress.rows().pro === undefined) {
+      return clampKnitRow(request.row, rows);
+    }
+    return clampKnitRow(target.progress.row(current), knitRowLimit(rows, current));
   };
   const currentRowRef = useRef(currentRow);
   currentRowRef.current = currentRow;
 
   const goTo = useCallback((target: number) => {
     const { store: progressStore, total: rows, access: current } = latestRef.current;
-    if (!progressStore || !Number.isInteger(target) || target < 1 || target > knitRowLimit(rows, current)) return false;
+    if (!progressStore || !Number.isInteger(target) || target < 1 || target > rows) return false;
+    if (target > knitRowLimit(rows, current)) {
+      setLockedRequest({ store: progressStore, row: target });
+      return false;
+    }
+    setLockedRequest(undefined);
     if (target === currentRowRef.current()) return true;
     progressStore.progress.moveTo(current, target);
     refresh();
@@ -97,8 +130,13 @@ export function useKnitRow({ store, total, access, active, notify }: KnitRowOpti
   // 描画を待たずに続けて押されても、押した回数だけ進むよう、そのつど今の段を読む。
   const next = useCallback(() => goTo(currentRowRef.current() + 1), [goTo]);
   const previous = useCallback(() => goTo(currentRowRef.current() - 1), [goTo]);
+  const dismissLockedRow = useCallback(() => setLockedRequest(undefined), []);
 
-  return { row: currentRow(), total, next, previous, goTo, save };
+  return {
+    row: currentRow(), total,
+    lockedRow: matchedRequest && access !== 'pro' ? matchedRequest.row : undefined,
+    next, previous, goTo, dismissLockedRow, save,
+  };
 }
 
 /**

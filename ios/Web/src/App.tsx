@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { KnitAccess } from '@knitting-editor/editor-core/model/knitProgress';
 import { initializeStorage, listBlocks } from '@knitting-editor/editor-core/storage/database';
 import { base64ToBytes } from '@knitting-editor/editor-core/util/base64';
 import { EditorView, type EditorKnitting } from '@knitting-editor/editor-core/ui/EditorView';
@@ -19,6 +18,8 @@ import {
 } from './nativeCommands';
 import { nativeAutosaveDelayMs } from './nativeEditorConfiguration';
 import { iosPlatform } from './platform';
+import { ProDialogs } from './ProDialogs';
+import { useProStore } from './proStore';
 import { useCanFixOrientation } from './screenOrientation';
 
 declare global {
@@ -29,9 +30,12 @@ declare global {
 
 export const STORAGE_INITIALIZATION_TIMEOUT_MS = 10_000;
 
-/** 無料範囲と購入の案内（#543）が入るまでは、購入状態（`listenNativeStore`）を使わず、全段を使える扱いにする。このままでは提出しない。 */
-const KNIT_ACCESS: KnitAccess = 'pro';
 export { GUIDE_NAVIGATION_SAVE_TIMEOUT_MS } from '@knitting-editor/editor-core/ui/guideNavigation';
+
+type ProDialogState =
+  | { kind: 'start'; documentId: string | undefined }
+  | { kind: 'purchase'; origin: 'entry'; documentId: string | undefined }
+  | { kind: 'purchase'; origin: 'locked' | 'documents' };
 
 function initialize(onDelayed: (message: string) => void) {
   return notifyWhenDelayed(
@@ -57,22 +61,94 @@ function initialize(onDelayed: (message: string) => void) {
 }
 
 export default function App() {
+  const pro = useProStore();
+  const {
+    status: proStatus, requestStatus: requestProStatus, requestPurchase: requestProPurchase, requestRestore: requestProRestore,
+  } = pro;
   const { askText, askConfirm, dialog } = useAppDialog();
   // 分析は渡さない。アプリ版は製品イベントを一切送らない。
-  const editor = useEditorController({ initialize, pointerZoomGesture: 'pinch', platform: iosPlatform, askText, askConfirm, autosaveDelayMs: nativeAutosaveDelayMs(), knitAccess: KNIT_ACCESS });
+  const editor = useEditorController({ initialize, pointerZoomGesture: 'pinch', platform: iosPlatform, askText, askConfirm, autosaveDelayMs: nativeAutosaveDelayMs(), knitAccess: pro.access });
   const { saveNow } = editor.session;
   const { saveRow } = editor.knitting;
+  const { lockedRow, dismissLockedRow } = editor.knitting;
+  const activeDocumentId = editor.session.activeDocument?.id;
+  const [proDialog, setProDialog] = useState<ProDialogState>();
+  const editorRef = useRef(editor);
+  const activeDocumentIdRef = useRef(activeDocumentId);
+  const proDialogRef = useRef(proDialog);
+  const previousProRef = useRef<boolean | null>(proStatus.pro);
+  const paymentRequestedRef = useRef(false);
+  editorRef.current = editor;
+  activeDocumentIdRef.current = activeDocumentId;
+  proDialogRef.current = proDialog;
+  const openStartDialog = useCallback(() => {
+    setProDialog({ kind: 'start', documentId: activeDocumentIdRef.current });
+  }, []);
+  const openPurchaseFromDocuments = useCallback(() => setProDialog({ kind: 'purchase', origin: 'documents' }), []);
+  const openPurchaseFromStart = useCallback(() => {
+    setProDialog((current) => current?.kind === 'start'
+      ? { kind: 'purchase', origin: 'entry', documentId: current.documentId }
+      : current);
+  }, []);
+  const closeProDialog = useCallback(() => {
+    setProDialog(undefined);
+    dismissLockedRow();
+  }, [dismissLockedRow]);
+  const startTrial = useCallback(() => {
+    setProDialog(undefined);
+    void editorRef.current.knitting.enter();
+  }, []);
+  const purchasePro = useCallback(() => {
+    paymentRequestedRef.current = true;
+    requestProPurchase();
+  }, [requestProPurchase]);
+  const restorePro = useCallback(() => {
+    paymentRequestedRef.current = true;
+    requestProRestore();
+  }, [requestProRestore]);
+  const proDocumentsNote = useMemo(() => <p><button type="button" onClick={openPurchaseFromDocuments}>Pro（購入・復元）</button></p>, [openPurchaseFromDocuments]);
   // 編み進めモード（Pro）の入口を出し、出入りをネイティブ側へ伝えて、画面の自動消灯・ステータスバー・向きを切り替える。
   const chooseFullScreenOrientation = useCanFixOrientation();
+  const isPro = proStatus.pro === true;
+  const entryNote = proStatus.pro === false ? '10段まで無料' : undefined;
+  const trialNote = isPro ? undefined : '無料体験：10段まで';
   const knittingHost = useMemo<EditorKnitting>(() => ({
     onActiveChange: notifyNativeKnitMode, onFullScreenChange: notifyNativeKnitFullScreen, chooseFullScreenOrientation,
-  }), [chooseFullScreenOrientation]);
+    ...(entryNote !== undefined ? { entryNote } : {}),
+    ...(!isPro ? { onEnter: openStartDialog } : {}),
+    ...(trialNote !== undefined ? { trialNote } : {}),
+  }), [chooseFullScreenOrientation, entryNote, isPro, openStartDialog, trialNote]);
 
   // ネイティブ側からの通知は一度だけ購読し、最新の復元・通知処理をrefで参照する。
   const restoreRef = useRef(editor.backups.restore);
   const notifyRef = useRef(editor.notices.notify);
   restoreRef.current = editor.backups.restore;
   notifyRef.current = editor.notices.notify;
+
+  useEffect(() => {
+    if (lockedRow === undefined) return;
+    setProDialog((current) => current?.kind === 'purchase' && current.origin === 'locked'
+      ? current
+      : { kind: 'purchase', origin: 'locked' });
+  }, [lockedRow]);
+
+  // Proが確認できたら案内を閉じ、「編む」から開いた場合は同じ編み図のままならモードへ入る。
+  // 起動時の未確認から確認済みへの変化では、購入・復元を押していなければ知らせない。
+  useEffect(() => {
+    const previous = previousProRef.current;
+    previousProRef.current = proStatus.pro;
+    if (proStatus.pro !== true || previous === true) return;
+    const openDialog = proDialogRef.current;
+    if (openDialog) setProDialog(undefined);
+    if (openDialog && (openDialog.kind === 'start' || (openDialog.kind === 'purchase' && openDialog.origin === 'entry'))
+        && openDialog.documentId !== undefined && openDialog.documentId === activeDocumentIdRef.current) {
+      void editorRef.current.knitting.enter();
+    }
+    if (previous === false || paymentRequestedRef.current) {
+      paymentRequestedRef.current = false;
+      notifyRef.current('Proを使えるようになりました');
+    }
+  }, [proStatus.pro]);
 
   // アプリがバックグラウンドへ移るときは待たずに書き込む。共通の保存経路を通すので、
   // 書き込み中に入った編集は未保存のまま残り、「保存済み」表示にはならない。
@@ -201,8 +277,21 @@ export default function App() {
     onGuideClick={openGuide}
     requestRestore={requestNativeBackupOpen}
     backupNote="アプリを削除すると端末内のデータも消えます。定期的にバックアップを保存してください。"
+    documentsNote={proDocumentsNote}
     knitting={knittingHost}
   >
     {dialog}
+    {proDialog && <ProDialogs
+      kind={proDialog.kind}
+      status={proStatus}
+      seenBefore={pro.seenBefore}
+      restoreFoundNothing={pro.restoreFoundNothing}
+      onClose={closeProDialog}
+      onStartTrial={startTrial}
+      onOpenPurchase={openPurchaseFromStart}
+      onRequestStatus={requestProStatus}
+      onPurchase={purchasePro}
+      onRestore={restorePro}
+    />}
   </EditorView>;
 }

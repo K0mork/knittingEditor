@@ -169,6 +169,157 @@ describe('useKnitRow', () => {
     await act(async () => { await ui.knitRow().save(); });
     expect(write.mock.calls).toEqual([['a', { pro: 1 }]]);
   });
+
+  it('locks a request beyond the trial rows and forgets it on dismiss, leaving or changing charts', () => {
+    const first = chart(80, 'a');
+    const second = chart(80, 'b');
+    const ui = renderKnitRow({ store: first, access: 'trial' });
+    expect(ui.run((knitRow) => knitRow.goTo(10))).toBe(true);
+    expect(ui.knitRow().row).toBe(10);
+    expect(ui.run((knitRow) => knitRow.next())).toBe(false);
+    expect(ui.knitRow().row).toBe(10);
+    expect(ui.knitRow().lockedRow).toBe(11);
+
+    ui.run((knitRow) => knitRow.dismissLockedRow());
+    expect(ui.knitRow().lockedRow).toBeUndefined();
+    expect(ui.knitRow().row).toBe(10);
+
+    expect(ui.run((knitRow) => knitRow.goTo(12))).toBe(false);
+    expect(ui.knitRow().lockedRow).toBe(12);
+    expect(ui.knitRow().row).toBe(10);
+    // モードを抜けたら要求を忘れ、入り直しても復活させない。
+    ui.update({ active: false });
+    expect(ui.knitRow().lockedRow).toBeUndefined();
+    ui.update({ active: true });
+    expect(ui.knitRow().lockedRow).toBeUndefined();
+    expect(ui.knitRow().row).toBe(10);
+
+    // 別の編み図へ替わったときも同じ。元の編み図へ戻っても復活しない。
+    expect(ui.run((knitRow) => knitRow.goTo(12))).toBe(false);
+    expect(ui.knitRow().lockedRow).toBe(12);
+    ui.update({ store: second });
+    expect(ui.knitRow().lockedRow).toBeUndefined();
+    expect(ui.knitRow().row).toBe(1);
+    ui.update({ store: first });
+    expect(ui.knitRow().lockedRow).toBeUndefined();
+    expect(ui.knitRow().row).toBe(10);
+    ui.update({ access: 'pro' });
+    expect(ui.knitRow().row).toBe(10);
+  });
+
+  it('never locks a row on boards with ten rows or fewer', () => {
+    const short = renderKnitRow({ store: chart(5), access: 'trial' });
+    expect(short.run((knitRow) => knitRow.goTo(5))).toBe(true);
+    expect(short.knitRow().row).toBe(5);
+    expect(short.run((knitRow) => knitRow.next())).toBe(false);
+    expect(short.knitRow().row).toBe(5);
+    expect(short.knitRow().lockedRow).toBeUndefined();
+    expect(short.run((knitRow) => knitRow.goTo(6))).toBe(false);
+    expect(short.knitRow().lockedRow).toBeUndefined();
+    act(() => root?.unmount());
+    root = undefined;
+
+    const exact = renderKnitRow({ store: chart(10), access: 'trial' });
+    expect(exact.run((knitRow) => knitRow.goTo(10))).toBe(true);
+    expect(exact.knitRow().row).toBe(10);
+    expect(exact.run((knitRow) => knitRow.next())).toBe(false);
+    expect(exact.knitRow().lockedRow).toBeUndefined();
+    expect(exact.run((knitRow) => knitRow.goTo(11))).toBe(false);
+    expect(exact.knitRow().lockedRow).toBeUndefined();
+    expect(exact.knitRow().row).toBe(10);
+  });
+
+  it('moves to the requested row on the first Pro confirmation and saves only that row', async () => {
+    const write = vi.fn(async (_id: string, _rows: KnitRows) => undefined);
+    const store = new KnitProgressStore(new Board(80, 2), 'a', { read: async () => ({}), write });
+    await store.load();
+    const ui = renderKnitRow({ store, access: 'trial' });
+    ui.run((knitRow) => knitRow.goTo(10));
+    await act(async () => { await ui.knitRow().save(); });
+    write.mockClear();
+    expect(ui.run((knitRow) => knitRow.next())).toBe(false);
+    expect(ui.knitRow().lockedRow).toBe(11);
+    ui.update({ access: 'pro' });
+    expect(ui.knitRow().row).toBe(11);
+    expect(ui.knitRow().lockedRow).toBeUndefined();
+    await act(async () => { await ui.knitRow().save(); });
+    expect(store.progress.rows()).toEqual({ pro: 11, trial: 10 });
+    expect(write.mock.calls).toEqual([['a', { pro: 11 }]]);
+  });
+
+  it('keeps an existing Pro record instead of moving to the requested row', async () => {
+    const write = vi.fn(async (_id: string, _rows: KnitRows) => undefined);
+    const store = new KnitProgressStore(new Board(80, 2), 'a', { read: async () => ({ pro: 80 }), write });
+    await store.load();
+    const ui = renderKnitRow({ store, access: 'trial' });
+    ui.run((knitRow) => knitRow.goTo(10));
+    await act(async () => { await ui.knitRow().save(); });
+    write.mockClear();
+    expect(ui.run((knitRow) => knitRow.next())).toBe(false);
+    expect(ui.knitRow().lockedRow).toBe(11);
+    ui.update({ access: 'pro' });
+    expect(ui.knitRow().row).toBe(80);
+    expect(ui.knitRow().lockedRow).toBeUndefined();
+    await act(async () => { await ui.knitRow().save(); });
+    expect(store.progress.rows()).toEqual({ pro: 80, trial: 10 });
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it('does not move when the request was dismissed or the chart changed before Pro is confirmed', async () => {
+    const write = vi.fn(async (_id: string, _rows: KnitRows) => undefined);
+    const store = new KnitProgressStore(new Board(80, 2), 'a', { read: async () => ({}), write });
+    const other = new KnitProgressStore(new Board(80, 2), 'b', { read: async () => ({}), write });
+    await store.load();
+    await other.load();
+    const ui = renderKnitRow({ store, access: 'trial' });
+    ui.run((knitRow) => knitRow.goTo(10));
+    expect(ui.run((knitRow) => knitRow.next())).toBe(false);
+    ui.run((knitRow) => knitRow.dismissLockedRow());
+    ui.update({ access: 'pro' });
+    expect(ui.knitRow().row).toBe(10);
+    expect(store.progress.rows()).toEqual({ pro: 10, trial: 10 });
+
+    ui.update({ access: 'trial' });
+    expect(ui.knitRow().row).toBe(10);
+    expect(ui.run((knitRow) => knitRow.next())).toBe(false);
+    ui.update({ store: other });
+    expect(ui.knitRow().lockedRow).toBeUndefined();
+    ui.update({ access: 'pro' });
+    expect(ui.knitRow().row).toBe(1);
+  });
+
+  it('keeps trial moves and Pro moves separate in storage, including after a mid-mode revocation', async () => {
+    const write = vi.fn(async (_id: string, _rows: KnitRows) => undefined);
+    const store = new KnitProgressStore(new Board(80, 2), 'a', { read: async () => ({ pro: 80, trial: 4 }), write });
+    await store.load();
+    const ui = renderKnitRow({ store, access: 'pro' });
+    expect(ui.knitRow().row).toBe(80);
+    ui.run((knitRow) => knitRow.goTo(40));
+    await act(async () => { await ui.knitRow().save(); });
+    expect(write).toHaveBeenLastCalledWith('a', { pro: 40 });
+    write.mockClear();
+    ui.update({ access: 'trial' });
+    expect(ui.knitRow().row).toBe(4);
+    expect(store.progress.rows()).toEqual({ pro: 40, trial: 4 });
+    ui.run((knitRow) => knitRow.goTo(7));
+    await act(async () => { await ui.knitRow().save(); });
+    expect(write).toHaveBeenLastCalledWith('a', { trial: 7 });
+    expect(store.progress.rows()).toEqual({ pro: 40, trial: 7 });
+    write.mockClear();
+    ui.update({ access: 'pro' });
+    expect(ui.knitRow().row).toBe(40);
+    await act(async () => { await ui.knitRow().save(); });
+    expect(store.progress.rows()).toEqual({ pro: 40, trial: 7 });
+    expect(write).not.toHaveBeenCalled();
+    // 失効後に進めても、無料範囲を超える要求は購入の案内を待つ。
+    ui.update({ access: 'trial' });
+    expect(ui.knitRow().row).toBe(7);
+    ui.run((knitRow) => knitRow.goTo(10));
+    expect(ui.run((knitRow) => knitRow.next())).toBe(false);
+    expect(ui.knitRow().row).toBe(10);
+    expect(ui.knitRow().lockedRow).toBe(11);
+    expect(store.progress.rows()).toEqual({ pro: 40, trial: 10 });
+  });
 });
 
 describe('useKnitRowShortcuts', () => {
