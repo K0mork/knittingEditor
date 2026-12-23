@@ -200,7 +200,7 @@ export function decodeBackup(data: Uint8Array): ImportBackupResult & { blocks: P
     throw new BackupLimitError('バックアップ内の件数が上限を超えています');
   }
   if ((payload.stitchCatalogVersion ?? 1) > STITCH_CATALOG_VERSION) {
-    throw new InvalidBackupError('新しい記号カタログで作成されたバックアップです。アプリを更新してください');
+    throw new InvalidBackupError('新しい版で作られたバックアップです。最新の版に更新してから読み込んでください');
   }
   const now = Date.now();
   const restoredDocuments = payload.documents.map((item): ChartDocument => {

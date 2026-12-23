@@ -23,7 +23,7 @@ for (const width of [390, 430]) {
     }
     expect(await page.locator('.primary-tools').evaluate((row) => row.scrollWidth <= row.clientWidth)).toBe(true);
     const band = page.getByRole('toolbar', { name: '貼付の操作' });
-    await expect(band).toContainText('貼付中：左上にするマスをタップ');
+    await expect(band).toContainText(/貼付中：左上にするマスを(タップ|クリック)/);
     await expect(page.locator('.toast')).toHaveCount(0);
     await expect(page.locator('.gesture-hint')).toHaveClass(/is-hidden/, { timeout: 12_000 });
     await expect(band).toBeVisible();

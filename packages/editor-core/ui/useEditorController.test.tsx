@@ -35,7 +35,9 @@ describe('save failure analytics', () => {
     expect(track.mock.calls.filter(([name]) => name === 'save_failed')).toEqual([
       ['save_failed', { save_trigger: trigger, failure_reason: 'storage_quota' }],
     ]);
-    expect(editor.notices.message).toContain('保存');
+    // 自動の保存の失敗は、ヘッダーと盤面の上の帯が知らせる。
+    if (trigger === 'manual') expect(editor.notices.message).toContain('保存');
+    else expect(editor.notices.message).toBe('');
     await edit();
     await act(async () => {
       await editor.session.saveNow('autosave');

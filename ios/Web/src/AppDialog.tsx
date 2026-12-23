@@ -67,7 +67,7 @@ function AppDialog({ request, onResolve }: {
       {request.kind === 'prompt' && <input ref={inputRef} aria-label="入力" value={value} onChange={(event) => setValue(event.target.value)} />}
       <div className="app-dialog-actions">
         <button autoFocus={destructive} onClick={() => onResolve(request.kind === 'prompt' ? null : false)}>キャンセル</button>
-        <button className={destructive ? 'danger' : 'primary'} autoFocus={request.kind === 'confirm' && !destructive} onClick={() => onResolve(request.kind === 'prompt' ? value : true)}>{destructive ? '削除' : '決定'}</button>
+        <button className={destructive ? 'danger' : 'primary'} autoFocus={request.kind === 'confirm' && !destructive} onClick={() => onResolve(request.kind === 'prompt' ? value : true)}>{(request.kind === 'confirm' && request.options?.confirmLabel) || (destructive ? '削除' : '決定')}</button>
       </div>
     </section>
   </div>;

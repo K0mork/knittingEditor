@@ -137,7 +137,7 @@ describe('backup restore', () => {
   it('rejects a backup from a newer stitch catalog', async () => {
     await expect(importBackup(backupBlob({
       format: 'knitting-editor', version: 2, stitchCatalogVersion: STITCH_CATALOG_VERSION + 1, documents: [], blocks: [],
-    }))).rejects.toThrow('新しい記号カタログ');
+    }))).rejects.toThrow('新しい版で作られたバックアップ');
   });
 
   it('rejects unknown stitch IDs instead of silently clearing them', async () => {

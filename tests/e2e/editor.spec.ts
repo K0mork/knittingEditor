@@ -190,13 +190,6 @@ test('matches the guidance to the input method and hides the gesture hint after 
   const undo = page.getByRole('button', { name: '元に戻す' });
   await expect(undo).toHaveAttribute('title', /^元に戻す（(⌘Z|Ctrl\+Z)）$/);
 
-  // キーボードの無いスマホでは、Escapeで閉じる案内を出さない。
-  const pickerButton = page.getByRole('button', { name: '編み目記号を選ぶ' });
-  if (touch) await pickerButton.tap(); else await pickerButton.click();
-  const description = page.locator('#stitch-picker-description');
-  await expect(description).toHaveText(touch ? '記号を選ぶと描画モードになります。' : '記号を選ぶと描画モードになります。Escapeで閉じます。');
-  await page.getByRole('dialog', { name: '編み目記号' }).getByRole('button', { name: '閉じる' }).click();
-
   await expect(hint).toBeVisible();
   await page.clock.runFor(9_000);
   await expect(hint).toBeVisible();
@@ -356,7 +349,7 @@ test('draws the ten-stitch major lines in the PNG at the numbered tens', async (
   await page.reload();
   await page.getByRole('button', { name: '盤面' }).click();
   await page.getByLabel('段数').fill('25');
-  await page.getByLabel('列数').fill('23');
+  await page.getByLabel('目数').fill('23');
   await page.getByRole('button', { name: '変更' }).click();
   await page.getByRole('button', { name: '閉じる' }).click();
 
@@ -407,7 +400,7 @@ test('explains a PNG that the browser could not allocate instead of saving it', 
   page.on('download', () => { downloads += 1; });
   await page.getByRole('button', { name: '出力' }).click();
   await page.getByRole('button', { name: 'PNGを保存' }).click();
-  await expect(page.getByText('端末のメモリが足りず、PNGを作れませんでした。1セルの画素数を下げるか、PDF保存を利用してください。')).toBeVisible();
+  await expect(page.getByText('端末のメモリが足りず、PNGを作れませんでした。1マスの画素数を下げるか、PDFで保存してください。')).toBeVisible();
   await expect(page.getByRole('button', { name: 'PNGを保存' })).toBeEnabled();
   expect(downloads).toBe(0);
 });
@@ -648,7 +641,9 @@ test('undoes and redoes a stroke and a grid change, then saves the result', asyn
 
   // なぞり描き1回分がまとめて取り消され、その前のタップは残る。
   await undo.click();
-  await expect(page.getByRole('status').filter({ hasText: '元に戻しました' })).toBeVisible();
+  // 結果は盤面に見えているので、読み上げだけで伝える。
+  await expect(page.getByRole('status').filter({ hasText: '元に戻しました' })).toHaveCount(1);
+  await expect(page.locator('.toast')).toHaveCount(0);
   await expect.poll(async () => (await readStored()).filled).toBe(1);
   await expect(redo).toBeEnabled();
 
@@ -723,7 +718,7 @@ test('does not overwrite a renamed chart with a pending autosave', async ({ page
 
   await page.getByRole('button', { name: '編み図' }).click();
   page.once('dialog', async (dialog) => dialog.accept('名称変更後'));
-  await page.getByRole('button', { name: '新しい編み図の名称を変更', exact: true }).click();
+  await page.getByRole('button', { name: '新しい編み図の名前を変更', exact: true }).click();
   await expect.poll(async () => {
     const { name, filled } = await storedCells(page);
     return { name, filled: filled.length };
@@ -765,7 +760,7 @@ test('keeps header actions visible when text is enlarged in landscape', { tag: '
 test('resizes to one million cells without creating cell DOM nodes', async ({ page }) => {
   await page.getByRole('button', { name: '盤面' }).click();
   await page.getByLabel('段数').fill('1000');
-  await page.getByLabel('列数').fill('1000');
+  await page.getByLabel('目数').fill('1000');
   await page.getByRole('button', { name: '変更' }).click();
   await expect(page.getByLabel('編み図編集盤面')).toHaveAttribute('aria-label', /1000段、1000目/);
   await expect(page.locator('.board-canvas')).toHaveCount(1);
@@ -1013,7 +1008,7 @@ test('follows the dark appearance around the board but keeps the chart ground', 
 
 test('keeps cleared size inputs empty and applies dimensions on change', async ({ page }) => {
   await page.getByRole('button', { name: '盤面', exact: true }).click();
-  for (const [label, value] of [['段数', '25'], ['列数', '30']]) {
+  for (const [label, value] of [['段数', '25'], ['目数', '30']]) {
     const field = page.getByLabel(label, { exact: true });
     await field.fill('');
     await expect(field).toHaveValue('');
@@ -1023,7 +1018,7 @@ test('keeps cleared size inputs empty and applies dimensions on change', async (
   await expect(page.getByLabel('編み図編集盤面')).toHaveAttribute('aria-label', /150段、60目/);
   await page.getByRole('button', { name: '変更', exact: true }).click();
   await expect(page.getByLabel('編み図編集盤面')).toHaveAttribute('aria-label', /25段、30目/);
-  for (const label of ['段数', '列数']) {
+  for (const label of ['段数', '目数']) {
     const field = page.getByLabel(label, { exact: true });
     for (const value of ['', '0']) {
       await field.fill(value);
@@ -1083,14 +1078,14 @@ test('exports an exactly fitting tiled PDF as one estimated and actual page', as
   await page.getByRole('button', { name: '盤面', exact: true }).click();
   // クレジットのフッター（70pt）を入れた状態で、A4分割の1ページにちょうど収まる段数・列数。
   await page.getByLabel('段数').fill('49');
-  await page.getByLabel('列数').fill('37');
+  await page.getByLabel('目数').fill('37');
   await page.getByRole('button', { name: '変更', exact: true }).click();
   await page.getByRole('button', { name: '閉じる', exact: true }).click();
   await page.getByRole('button', { name: '出力', exact: true }).click();
   await page.getByLabel('構成').selectOption('tiled');
   await page.getByLabel('用紙').selectOption('portrait');
-  await page.getByLabel('セル寸法').fill('5');
-  await expect(page.getByText('推定 1ページ', { exact: true })).toBeVisible();
+  await page.getByLabel('マスの大きさ').fill('5');
+  await expect(page.getByText('1ページ', { exact: true })).toBeVisible();
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'PDFを保存', exact: true }).click();
   const file = await (await download).path();

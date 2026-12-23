@@ -1,11 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SaveOutcome } from '../state/useEditorSession';
-import { createGuideNavigation, GUIDE_NAVIGATION_SAVE_TIMEOUT_MS } from './guideNavigation';
+import { createGuideNavigation, GUIDE_NAVIGATION_NOTICE_DELAY_MS, GUIDE_NAVIGATION_SAVE_TIMEOUT_MS } from './guideNavigation';
 
 afterEach(() => vi.useRealTimers());
 
 describe('internal link navigation after saving', () => {
   it.each(['saved', 'idle'] as const)('navigates only after %s', async (outcome) => {
+    vi.useFakeTimers();
     let complete!: (result: SaveOutcome) => void;
     const save = vi.fn(() => new Promise<SaveOutcome>((resolve) => { complete = resolve; }));
     const navigate = vi.fn();
@@ -13,12 +14,16 @@ describe('internal link navigation after saving', () => {
     const open = createGuideNavigation({ save, navigate, notify });
     const pending = open('/guide/', '使い方');
     expect(navigate).not.toHaveBeenCalled();
-    expect(notify).toHaveBeenCalledWith(expect.stringContaining('保存しています'));
     await open('/guide/', '使い方');
     expect(save).toHaveBeenCalledTimes(1);
+    // すぐ終わる保存では何も知らせない。
+    await vi.advanceTimersByTimeAsync(GUIDE_NAVIGATION_NOTICE_DELAY_MS - 1);
+    expect(notify).not.toHaveBeenCalled();
     complete(outcome);
     await pending;
     expect(navigate).toHaveBeenCalledExactlyOnceWith('/guide/');
+    await vi.advanceTimersByTimeAsync(GUIDE_NAVIGATION_SAVE_TIMEOUT_MS);
+    expect(notify).not.toHaveBeenCalled();
   });
 
   it.each(['failed', 'pending'] as const)('keeps the editor and explains %s, allowing retry', async (outcome) => {
@@ -36,7 +41,7 @@ describe('internal link navigation after saving', () => {
   it.each([
     ['/templates/', '編み図のテンプレート'],
     ['/privacy/', 'プライバシーポリシー'],
-  ] as const)('names the destination in the saving, pending and failure notices for %s', async (destination, destinationLabel) => {
+  ] as const)('names the destination in the pending and failure notices for %s', async (destination, destinationLabel) => {
     const save = vi.fn<() => Promise<SaveOutcome>>()
       .mockResolvedValueOnce('pending')
       .mockResolvedValueOnce('failed');
@@ -45,7 +50,6 @@ describe('internal link navigation after saving', () => {
     const open = createGuideNavigation({ save, navigate, notify });
 
     await open(destination, destinationLabel);
-    expect(notify).toHaveBeenNthCalledWith(1, expect.stringContaining(`${destinationLabel}を開く前に`));
     expect(notify).toHaveBeenLastCalledWith(expect.stringContaining(`「${destinationLabel}」`));
 
     await open(destination, destinationLabel);
@@ -62,10 +66,12 @@ describe('internal link navigation after saving', () => {
       save: () => new Promise<SaveOutcome>((resolve) => { complete = resolve; }), navigate, notify,
     });
     const pending = open('/privacy/', 'プライバシーポリシー');
-    await vi.advanceTimersByTimeAsync(GUIDE_NAVIGATION_SAVE_TIMEOUT_MS);
+    await vi.advanceTimersByTimeAsync(GUIDE_NAVIGATION_NOTICE_DELAY_MS);
+    expect(notify).toHaveBeenCalledExactlyOnceWith('プライバシーポリシーを開く前に、編集を保存しています。');
+    await vi.advanceTimersByTimeAsync(GUIDE_NAVIGATION_SAVE_TIMEOUT_MS - GUIDE_NAVIGATION_NOTICE_DELAY_MS);
     await pending;
     expect(navigate).not.toHaveBeenCalled();
-    expect(notify).toHaveBeenLastCalledWith(expect.stringContaining('2秒以内'));
+    expect(notify).toHaveBeenLastCalledWith(expect.stringContaining('保存に時間がかかっています'));
     expect(notify).toHaveBeenLastCalledWith(expect.stringContaining('「プライバシーポリシー」'));
     complete('saved');
     await Promise.resolve();

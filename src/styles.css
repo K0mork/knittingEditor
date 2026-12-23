@@ -15,6 +15,12 @@
   .app-document-name { font-size: .68rem; }
 }
 
+/* 「線」だけ狭くならないよう、ほかの道具と同じ幅にする。1行に収まらない狭い画面では縮める。 */
+@media (max-width: 759px) {
+  .primary-tools > button[aria-pressed] { min-width: clamp(26px, calc(100vw - 296px), var(--tap-size)); }
+  .primary-tools.has-paste > button[aria-pressed] { min-width: clamp(26px, calc(100vw - 320px), var(--tap-size)); }
+}
+
 /* iPhone・iPadでだけ出すアプリの案内。段と配置は書き出しの勧め（共通CSSの`.backup-reminder`）を使う。
    文は1文ずつまとめて折り返し、App Storeへのリンクは「書き出す」と同じ見た目のボタンにする。 */
 .app-store-notice p span { display: inline-block; }

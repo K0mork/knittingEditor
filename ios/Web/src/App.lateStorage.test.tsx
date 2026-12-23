@@ -39,7 +39,7 @@ it('opens the editor when the local data becomes ready after the time limit', as
   expect(container.textContent).toBe('編み図を読み込んでいます…');
   await act(async () => { await vi.advanceTimersByTimeAsync(1); });
   expect(container.querySelector('[role="alert"]')?.textContent)
-    .toBe('編み図を読み込めませんでした：端末内データの準備が10秒以内に完了しませんでした。再読み込みを試してください。再読み込み');
+    .toBe('編み図を読み込めませんでした：準備に時間がかかっています。再読み込みを試してください。再読み込み');
 
   release();
   for (let attempt = 0; attempt < 100 && !container.querySelector('.app-shell'); attempt++) {

@@ -53,7 +53,7 @@ for (const destination of destinations) {
     });
     const { link } = await editWithAutosaveHeld(page, destination.label);
     await link.click();
-    const notice = `編集を保存できなかったため、${destination.label}を開きませんでした。「出力」からバックアップを保存してください。`;
+    const notice = `編集を保存できなかったため、${destination.label}を開きませんでした。「出力」からバックアップを書き出してください。`;
     await expect(page.locator('.toast')).toHaveText(notice);
     await page.waitForTimeout(1_000);
     await expect(page.locator('.toast')).toHaveText(notice);

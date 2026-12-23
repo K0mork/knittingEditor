@@ -159,7 +159,7 @@ describe('App background save registration', () => {
     expect(probe.editor!.session.dirty).toBe(false);
   });
 
-  it.each(['function', 'event'] as const)('keeps failed %s saves dirty and reports a background error', async (entry) => {
+  it.each(['function', 'event'] as const)('keeps failed %s saves dirty and leaves the failure to the header and the band', async (entry) => {
     await edit();
     save.mockRejectedValueOnce(new Error('write failed'));
     await act(async () => {
@@ -169,7 +169,8 @@ describe('App background save registration', () => {
     expect(save).toHaveBeenCalledTimes(1);
     expect((await storedBoard()).occupiedStitchCount).toBe(0);
     expect(probe.editor!.session.dirty).toBe(true);
-    expect(probe.editor!.notices.message).toBe('バックグラウンド移行前の自動保存に失敗しました。バックアップを保存してください。');
+    expect(probe.editor!.session.saveFailed).toBe(true);
+    expect(probe.editor!.notices.message).toBe('');
   });
 
   it('removes the function and event subscription on unmount without writing pending edits', async () => {

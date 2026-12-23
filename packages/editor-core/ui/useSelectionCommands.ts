@@ -12,6 +12,8 @@ export interface SelectionCommandsOptions {
   copiedBlock: PatternBlock | undefined;
   changed: () => void;
   notify: (text: string, action?: NotificationAction) => void;
+  /** 画面には出さず、読み上げで伝える。 */
+  announce: (text: string) => void;
   startPaste: (block: PatternBlock) => void;
   setSelection: Dispatch<SetStateAction<Rect | undefined>>;
   setMode: Dispatch<SetStateAction<CanvasMode>>;
@@ -29,7 +31,7 @@ export interface SelectionCommands {
 /** 範囲の選択・コピー・貼付・消去と、そのキーボードショートカットを扱う。 */
 export function useSelectionCommands(options: SelectionCommandsOptions): SelectionCommands {
   const {
-    analytics, board, selection, copiedBlock, changed, notify, startPaste, setSelection, setMode, setPanel,
+    analytics, board, selection, copiedBlock, changed, notify, announce, startPaste, setSelection, setMode, setPanel,
   } = options;
 
   const startSelecting = () => { setMode('select'); setPanel(undefined); };
@@ -46,7 +48,7 @@ export function useSelectionCommands(options: SelectionCommandsOptions): Selecti
     changed();
     // 同じ模様を続けて何か所にも貼れるよう、「やめる」を押すまで貼付を続ける。
     analytics.track('block_pasted');
-    notify('ブロックを貼付しました');
+    announce('ブロックを貼付しました');
   };
 
   /** 選択範囲の記号と線を消す。1回の消去で1件の履歴にする。 */

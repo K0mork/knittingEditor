@@ -30,7 +30,7 @@ for (const axis of ['column', 'row'] as const) {
       await expect(canvas).toBeVisible();
       await page.getByRole('button', { name: '盤面', exact: true }).click();
       await page.getByLabel('段数', { exact: true }).fill(axis === 'row' ? '4' : '1');
-      await page.getByLabel('列数', { exact: true }).fill(axis === 'column' ? '4' : '1');
+      await page.getByLabel('目数', { exact: true }).fill(axis === 'column' ? '4' : '1');
       await page.getByRole('button', { name: '変更', exact: true }).click();
       await page.getByRole('button', { name: '閉じる', exact: true }).click();
       await chooseStitch(page, axis === 'row' ? 'すべり目' : '右上交差');

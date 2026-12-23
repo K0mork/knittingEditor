@@ -132,8 +132,8 @@ export function validatePngSize(board: Board, cellSize: number, options: ExportA
   if (options.includeCredit) width = Math.max(width, PNG_CREDIT_MIN_WIDTH);
   const creditHeight = options.includeCredit ? pngCreditLayout(width).height : 0;
   const height = board.rows * cellSize + colLabelHeight * 2 + titleHeight + legendHeight + creditHeight;
-  if (width > PNG_MAX_SIDE || height > PNG_MAX_SIDE) return { width, height, valid: false, reason: `一辺が上限${PNG_MAX_SIDE}pxを超えます` };
-  if (width * height > PNG_MAX_PIXELS) return { width, height, valid: false, reason: '画像のメモリ使用量が上限を超えます' };
+  if (width > PNG_MAX_SIDE || height > PNG_MAX_SIDE) return { width, height, valid: false, reason: `一辺が上限${PNG_MAX_SIDE}pxを超えます。画素数を下げるか、PDFで保存してください。` };
+  if (width * height > PNG_MAX_PIXELS) return { width, height, valid: false, reason: '画像が大きすぎます。画素数を下げるか、PDFで保存してください。' };
   return { width, height, valid: true };
 }
 
@@ -155,7 +155,7 @@ export function pngGridStyles(cellSize: number, background: string = DEFAULT_BAC
 export async function renderPng(board: Board, cellSize: number, background: string = DEFAULT_BACKGROUND_COLOR, options: ExportAnnotations = {}): Promise<Blob> {
   const legend = options.includeTitleAndLegend ? exportLegend(board.cells, board.lines.length > 0) : [];
   const size = validatePngSize(board, cellSize, { ...options, legendCount: legend.length });
-  if (!size.valid) throw new Error(`${size.reason}。PDF保存を利用してください。`);
+  if (!size.valid) throw new Error(size.reason);
   const canvas = document.createElement('canvas');
   try {
     return await paintPng(canvas, size, board, cellSize, background, options, legend);

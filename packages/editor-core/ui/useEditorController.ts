@@ -23,14 +23,18 @@ export const EDITOR_PANEL_TITLES: Record<EditorPanel, string> = {
   documents: '編み図', grid: '盤面設定', blocks: 'ブロック', export: '出力',
 };
 
-export function saveErrorMessage(trigger: SaveTrigger): string {
-  if (trigger === 'background') return 'バックグラウンド移行前の自動保存に失敗しました。バックアップを保存してください。';
-  if (trigger === 'autosave') return '自動保存に失敗しました。バックアップを保存してください。';
-  return '変更を保存できませんでした。バックアップを保存してください。';
+/**
+ * 保存に失敗したときの通知。自動保存と、アプリが裏へ回るときの保存では出さない。
+ * その失敗はヘッダーの「保存失敗」と盤面の上の帯が知らせる。
+ */
+export function saveErrorMessage(trigger: SaveTrigger): string | undefined {
+  return trigger === 'manual' ? '変更を保存できませんでした。バックアップを書き出してください。' : undefined;
 }
 
 export interface ConfirmOptions {
   destructive?: boolean;
+  /** 確認ボタンの文字。Web版はブラウザ標準のダイアログなので使わない。 */
+  confirmLabel?: string;
 }
 
 export interface EditorControllerOptions {
@@ -61,7 +65,7 @@ export function useEditorController(options: EditorControllerOptions) {
   const { analytics, metric, trackerRef } = useEditorAnalytics({ sender: options.analytics });
   const recordedCellsRef = useRef<Uint32Array | undefined>(undefined);
   const tools = useEditorTools({ analytics });
-  const { message, notificationAction, notify } = useNotifier();
+  const { message, notificationAction, spokenOnly, notify, announce } = useNotifier();
   const { panel, panelRef, setPanel, togglePanel, closePanel } = useEditorPanel({ analytics });
   const [busy, setBusy] = useState<BusyTask>();
   const [initializationError, setInitializationError] = useState<string>();
@@ -89,7 +93,8 @@ export function useEditorController(options: EditorControllerOptions) {
         saveFailureTrackedRef.current = true;
         analytics.track('save_failed', { save_trigger: trigger, failure_reason: failureReason(error) });
       }
-      notify(saveErrorMessage(trigger));
+      const failure = saveErrorMessage(trigger);
+      if (failure) notify(failure);
     },
     onSaveSuccess: () => { saveFailureTrackedRef.current = false; options.onSaveSuccess?.(); },
     onSaveConflict: (saved) => notify(`別のタブで変更されたため、この編集を「${saved.name}」として保存しました。`),
@@ -115,11 +120,11 @@ export function useEditorController(options: EditorControllerOptions) {
 
   const reportFailure = createReportFailure({ analytics, notify, saveFailedRef });
   const { strokeChanged, commitStroke, changed, undo, redo } = useEditCommands({
-    analytics, metric, markChanged, commitEdit, board, recordedCellsRef, countEdit, sessionUndo, sessionRedo, notify,
+    analytics, metric, markChanged, commitEdit, board, recordedCellsRef, countEdit, sessionUndo, sessionRedo, announce,
     setSelection: tools.setSelection,
   });
   const { startSelecting, copySelection, choosePasteBlock, handlePasteComplete, eraseSelection } = useSelectionCommands({
-    analytics, board, selection: tools.selection, copiedBlock: tools.copiedBlock, changed, notify,
+    analytics, board, selection: tools.selection, copiedBlock: tools.copiedBlock, changed, notify, announce,
     startPaste: tools.startPaste, setSelection: tools.setSelection, setMode: tools.setMode, setPanel,
   });
   const { switchDocument, createNewDocument, renameChart, duplicateChart, deleteCharts, deleteChart, saveSelectionAsBlock, removeBlock } = useDocumentCommands({
@@ -168,7 +173,7 @@ export function useEditorController(options: EditorControllerOptions) {
     blocks: { saveSelectionAsBlock, removeBlock },
     exports: { runPngExport, runPdfExport },
     backups: { backup, restore, backupReminder, fileInputRef },
-    notices: { message, notificationAction, notify, busy, initializationError },
+    notices: { message, notificationAction, spokenOnly, notify, busy, initializationError },
     canvas: { boardZoomRef, zoomBoard, pointerZoomGesture: options.pointerZoomGesture },
     dialogs: { askText, askConfirm },
   };

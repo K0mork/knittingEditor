@@ -73,10 +73,8 @@ for (const target of internalLinks) {
       await act(async () => link(target.selector).click());
       expect(mocks.save).toHaveBeenCalledTimes(1);
       expect(mocks.navigate).not.toHaveBeenCalled();
-      expect(mocks.notify).toHaveBeenCalledTimes(2);
-      expect(mocks.notify).toHaveBeenNthCalledWith(1, `${target.label}を開く前に、編集を保存しています。`);
-      expect(mocks.notify).toHaveBeenLastCalledWith(outcome === 'failed'
-        ? `編集を保存できなかったため、${target.label}を開きませんでした。「出力」からバックアップを保存してください。`
+      expect(mocks.notify).toHaveBeenCalledExactlyOnceWith(outcome === 'failed'
+        ? `編集を保存できなかったため、${target.label}を開きませんでした。「出力」からバックアップを書き出してください。`
         : `保存中に新しい編集が入りました。少し待ってから、もう一度「${target.label}」を押してください。`);
     });
 
@@ -88,7 +86,7 @@ for (const target of internalLinks) {
       await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
       expect(mocks.navigate).not.toHaveBeenCalled();
       expect(mocks.notify).toHaveBeenLastCalledWith(
-        `保存の完了を2秒以内に確認できませんでした。少し待ってから、もう一度「${target.label}」を押してください。`,
+        `保存に時間がかかっています。少し待ってから、もう一度「${target.label}」を押してください。`,
       );
     });
 

@@ -6,6 +6,6 @@
  */
 export class PngCanvasError extends Error {
   constructor() {
-    super('端末のメモリが足りず、PNGを作れませんでした。1セルの画素数を下げるか、PDF保存を利用してください。');
+    super('端末のメモリが足りず、PNGを作れませんでした。1マスの画素数を下げるか、PDFで保存してください。');
   }
 }

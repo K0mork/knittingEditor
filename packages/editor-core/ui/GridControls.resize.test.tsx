@@ -153,6 +153,26 @@ it.each([
   expect(view.notify).not.toHaveBeenCalled();
 });
 
+it.each([
+  ['段を挿入', '何段めの上に段を挿入しますか？（1〜4）', [5, 4], true],
+  ['列を挿入', '何目めの左に列を挿入しますか？（1〜4）', [4, 5], true],
+  ['段を削除', '何段めを削除しますか？（1〜4）', [3, 4], false],
+  ['列を削除', '何目めの列を削除しますか？（1〜4）', [4, 3], false],
+] as const)('asks for the row or stitch number and puts the new line where the question says: %s', async (name, question, size, inserted) => {
+  // 上から2行目・左から2列目の記号は、3段め・3目めにある。
+  const board = new Board(4, 4);
+  board.place(1, 1, 'knit', '#123456');
+  const value = board.valueAt(1, 1);
+  const view = await renderControls(board);
+  view.askText.mockResolvedValue('3');
+  await act(async () => [...container.querySelectorAll('button')].find((button) => button.textContent === name)!.click());
+  expect(view.askText).toHaveBeenCalledExactlyOnceWith(question);
+  expect([board.rows, board.cols]).toEqual(size);
+  // 挿入しても、入力した番号の段・目にあった記号の番号は変わらない。
+  if (inserted) expect(board.valueAt(size[0] - 3, size[1] - 3)).toBe(value);
+  else expect(board.occupiedStitchCount).toBe(0);
+});
+
 it.each(['段を挿入', '列を挿入', '段を削除', '列を削除'])('rejects invalid positions and accepts cancellation: %s', async (name) => {
   const board = new Board(4, 4);
   board.place(1, 1, 'knit', '#123456');
@@ -180,7 +200,7 @@ it('clears the board only after confirmation and notifies once', async () => {
   const view = await renderControls(board);
   const click = async () => { await act(async () => [...container.querySelectorAll('button')].find((button) => button.textContent === '全体をクリア')!.click()); };
   await click();
-  expect(view.askConfirm).toHaveBeenCalledWith('盤面をすべて消去しますか？');
+  expect(view.askConfirm).toHaveBeenCalledWith('盤面をすべて消去しますか？', { confirmLabel: '消去' });
   expect(board.cells).toEqual(cells);
   expect(view.changed).not.toHaveBeenCalled();
   expect(view.notify).not.toHaveBeenCalled();
