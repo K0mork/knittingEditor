@@ -69,7 +69,7 @@ export type DocumentAction = 'rename' | 'duplicate' | 'delete';
 
 /** 一覧の各行に並べるボタンの表示。 */
 export const DOCUMENT_ACTION_LABELS: Readonly<Record<DocumentAction, string>> = {
-  rename: '名称',
+  rename: '名前を変更',
   duplicate: '複製',
   delete: '削除',
 };
@@ -80,7 +80,7 @@ export const DOCUMENT_ACTION_LABELS: Readonly<Record<DocumentAction, string>> = 
  */
 export function documentActionName(action: DocumentAction, name: string): string {
   switch (action) {
-    case 'rename': return `${name}の${DOCUMENT_ACTION_LABELS.rename}を変更`;
+    case 'rename': return `${name}の${DOCUMENT_ACTION_LABELS.rename}`;
     case 'duplicate': return `${name}を${DOCUMENT_ACTION_LABELS.duplicate}`;
     case 'delete': return `${name}を${DOCUMENT_ACTION_LABELS.delete}`;
   }

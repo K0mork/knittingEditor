@@ -83,6 +83,6 @@ describe('increase and float stitches', () => {
 
   it('continues rejecting backups from a newer catalog', () => {
     const fixture = gzipSync(strToU8(JSON.stringify({ format: 'knitting-editor', version: 2, stitchCatalogVersion: STITCH_CATALOG_VERSION + 1, documents: [], blocks: [] })));
-    expect(() => decodeBackup(fixture)).toThrow('新しい記号カタログ');
+    expect(() => decodeBackup(fixture)).toThrow('新しい版で作られたバックアップ');
   });
 });

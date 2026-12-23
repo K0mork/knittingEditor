@@ -45,12 +45,11 @@ test('explains how to move Web charts into the iPhone and iPad app', { tag: '@st
   }
   await expect(main.getByRole('link', { name: 'App Store', exact: true })).toHaveAttribute('href', 'https://apps.apple.com/jp/app/id6829961403');
 
-  // サポートのよくある質問からも、同じ手順とApp Storeへ案内する。
+  // サポートのよくある質問からは、使い方の手順へ案内する。
   await page.goto('/support/');
   const support = page.locator('main');
   await expect(support.getByRole('heading', { name: 'Web版で作った編み図を、iPhone・iPadアプリへ移せますか？' })).toBeVisible();
-  await expect(support).toContainText('「ファイルに保存」');
-  await expect(support).toContainText('Web版のデータは消えずに残ります');
+  await expect(support).toContainText('Web版の編み図はそのまま残ります');
   await support.getByRole('link', { name: '使い方の「iPhone・iPadアプリへ編み図を移す」' }).click();
   await expect(page).toHaveURL(/\/guide\/#transfer-to-app$/);
   await expect(page.getByRole('heading', { name: /iPhone・iPadアプリへ編み図を移す/ })).toBeInViewport();
@@ -78,7 +77,7 @@ test('follows guide steps for a second chart, reusable block and all-data restor
   await page.getByRole('button', { name: '選択範囲をブロック保存', exact: true }).click();
   await page.locator('.block-list').getByRole('button', { name: /ガイドの模様/ }).click();
   await canvas.click({ position: { x: 195, y: 195 } });
-  await expect(page.getByText('ブロックを貼付しました', { exact: true })).toBeVisible();
+  await expect(page.getByText('ブロックを貼付しました', { exact: true })).toHaveCount(1);
   await page.getByRole('button', { name: '出力', exact: true }).click();
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: '全データを書き出す', exact: true }).click();

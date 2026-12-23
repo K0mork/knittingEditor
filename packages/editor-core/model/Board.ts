@@ -105,7 +105,7 @@ export class Board {
 
   static validateSize(rows: number, cols: number): void {
     if (!Number.isInteger(rows) || !Number.isInteger(cols) || rows < 1 || cols < 1 || rows > MAX_BOARD_SIZE || cols > MAX_BOARD_SIZE) {
-      throw new Error(`段数・列数は1〜${MAX_BOARD_SIZE}で指定してください`);
+      throw new Error(`段数・目数は1〜${MAX_BOARD_SIZE}で指定してください`);
     }
   }
 

@@ -117,17 +117,17 @@ describe('AppDialog', () => {
     expect(view.container.querySelector('[role="dialog"]')).toBeNull();
   });
 
-  it.each(['キャンセル', '決定'])('keeps board clearing neutral and resolves %s', async (label) => {
+  it.each(['キャンセル', '消去'])('keeps board clearing neutral and resolves %s', async (label) => {
     const view = await renderDialog();
     const resolved = vi.fn();
-    await act(async () => { void view.api().askConfirm('盤面をすべて消去しますか？').then(resolved); });
-    expect(view.button('決定').className).toBe('primary');
+    await act(async () => { void view.api().askConfirm('盤面をすべて消去しますか？', { confirmLabel: '消去' }).then(resolved); });
+    expect(view.button('消去').className).toBe('primary');
     expect(view.container.textContent).not.toContain('元に戻せません');
-    expect(document.activeElement).toBe(view.button('決定'));
+    expect(document.activeElement).toBe(view.button('消去'));
     view.focusFrame();
-    expect(document.activeElement).toBe(view.button('決定'));
+    expect(document.activeElement).toBe(view.button('消去'));
     await act(async () => { view.button(label).click(); });
-    expect(resolved).toHaveBeenCalledWith(label === '決定');
+    expect(resolved).toHaveBeenCalledWith(label === '消去');
   });
 
   it('cancels destructive confirmation with Escape', async () => {

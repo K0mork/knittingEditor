@@ -6,14 +6,9 @@ export type PointerKind = 'touch' | 'mouse';
 
 export interface InputEnvironment {
   pointer: PointerKind;
-  /** 物理キーボードがあると見込めるか。Escapeやショートカットを案内するかを決める。 */
-  keyboard: boolean;
   /** MacとiPhone・iPad。ショートカットを⌘で表記する。 */
   apple: boolean;
 }
-
-// ソフトウェアキーボードでは押せないキー。これが押されたら物理キーボードがあるとみなす。
-const HARDWARE_ONLY_KEYS = new Set(['Escape', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown']);
 
 const matches = (query: string) => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(query).matches;
 
@@ -26,10 +21,8 @@ function isApplePlatform(): boolean {
 
 /** 最初の判定。主な入力がタッチの端末ではタッチ、そうでなければマウスとみなす。 */
 export function detectInputEnvironment(): InputEnvironment {
-  const coarse = matches('(pointer: coarse)');
   return {
-    pointer: coarse ? 'touch' : 'mouse',
-    keyboard: !coarse && matches('(hover: hover)'),
+    pointer: matches('(pointer: coarse)') ? 'touch' : 'mouse',
     apple: isApplePlatform(),
   };
 }
@@ -44,7 +37,7 @@ function update(next: Partial<InputEnvironment>) {
   listeners.forEach((listener) => listener());
 }
 
-// iPadにトラックパッドやキーボードをつないだときのように、使っている入力は途中で変わる。
+// iPadにトラックパッドをつないだときのように、使っている入力は途中で変わる。
 // 最後に使われた入力に合わせて案内を切り替える。
 const handlePointerDown = (event: PointerEvent) => {
   if (event.pointerType === 'mouse') update({ pointer: 'mouse' });
@@ -52,15 +45,11 @@ const handlePointerDown = (event: PointerEvent) => {
 };
 // タッチではwheelは起きない。トラックパッドの2本指スクロールとピンチはwheelになる。
 const handleWheel = () => update({ pointer: 'mouse' });
-const handleKeyDown = (event: KeyboardEvent) => {
-  if (HARDWARE_ONLY_KEYS.has(event.key) || event.ctrlKey || event.metaKey) update({ keyboard: true });
-};
 
 function subscribe(listener: () => void) {
   if (listeners.size === 0) {
     window.addEventListener('pointerdown', handlePointerDown, true);
     window.addEventListener('wheel', handleWheel, { capture: true, passive: true });
-    window.addEventListener('keydown', handleKeyDown, true);
   }
   listeners.add(listener);
   return () => {
@@ -68,7 +57,6 @@ function subscribe(listener: () => void) {
     if (listeners.size > 0) return;
     window.removeEventListener('pointerdown', handlePointerDown, true);
     window.removeEventListener('wheel', handleWheel, true);
-    window.removeEventListener('keydown', handleKeyDown, true);
   };
 }
 
@@ -76,14 +64,6 @@ function subscribe(listener: () => void) {
 export function getInputEnvironment(): InputEnvironment {
   current ??= detectInputEnvironment();
   return current;
-}
-
-/**
- * 物理キーボードがあるとみなす。iOSアプリでは⌘Zなどのショートカットをメニューバーが
- * 先に受け取り、ページの`keydown`へ届かないため、ネイティブ側の操作を受けたときに呼ぶ。
- */
-export function noteHardwareKeyboard(): void {
-  update({ keyboard: true });
 }
 
 /** テスト用。次に読んだときに判定し直す。 */

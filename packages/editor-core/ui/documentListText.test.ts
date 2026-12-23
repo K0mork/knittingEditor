@@ -76,7 +76,7 @@ describe('documentAccessibleName', () => {
 
 describe('documentActionName', () => {
   it('names the target chart and the action', () => {
-    expect(documentActionName('rename', 'ケーブル模様')).toBe('ケーブル模様の名称を変更');
+    expect(documentActionName('rename', 'ケーブル模様')).toBe('ケーブル模様の名前を変更');
     expect(documentActionName('duplicate', 'ケーブル模様')).toBe('ケーブル模様を複製');
     expect(documentActionName('delete', 'ケーブル模様')).toBe('ケーブル模様を削除');
   });

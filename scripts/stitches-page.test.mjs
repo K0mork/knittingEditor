@@ -97,7 +97,8 @@ describe('編み目記号の一覧ページ', () => {
   it('記号が使うマスの図を、幅と高さに合わせて作る', () => {
     for (const stitch of STITCHES) {
       const article = articleOf(stitch.key);
-      expect(article, stitch.key).toContain(`<figcaption>使うマス：${stitch.width}目×${stitch.height}段</figcaption>`);
+      expect(article, stitch.key).toContain(`<rect class="used" x="${Math.floor((Math.min(Math.max(stitch.width + 2, 4), 8) - stitch.width) / 2) * 22}" width="${stitch.width * 22}" height="${stitch.height * 22}"/>`);
+      expect(article, stitch.key).toContain('<figcaption>使うマス</figcaption>');
     }
   });
 

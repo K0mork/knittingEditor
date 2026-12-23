@@ -112,7 +112,7 @@ for (const { slug, name } of TEMPLATES.filter(({ slug }) => slug === 'cable-2x2'
     await expect(pngButton).toBeVisible();
 
     // 出力パネルに表示した寸法と、実際に保存したPNGの寸法が一致することを確かめる。
-    // PNGの寸法は既定では段数・列数と1セルの画素数だけで決まるが、記号の一覧を入れると
+    // PNGの寸法は既定では段数・列数と1マスの画素数だけで決まるが、記号の一覧を入れると
     // 使った記号の種類によって高さが変わるため、寸法の同じこと自体はここでは保証しない。
     const sizeText = await page.getByText(/^\d+×\d+px/).textContent();
     const pngDownload = page.waitForEvent('download');

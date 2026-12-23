@@ -116,8 +116,8 @@ describe('EditorView', () => {
     expect(run).toHaveBeenCalledOnce();
 
     // 次の通知は、前の通知のボタンを引き継がない。
-    await act(async () => notify('元に戻しました'));
-    expect(container.querySelector('.toast')?.textContent).toBe('元に戻しました');
+    await act(async () => notify('編み図を複製しました'));
+    expect(container.querySelector('.toast')?.textContent).toBe('編み図を複製しました');
     expect(container.querySelector('.toast-action')).toBeNull();
   });
 
@@ -373,7 +373,7 @@ describe('EditorView', () => {
         .find((item) => item.textContent?.startsWith(block.name));
       await act(async () => { blockButton!.click(); });
       const expectBandWithoutToast = () => {
-        expect(container.querySelector('.paste-actions')?.textContent).toContain('貼付中：左上にするマスをタップ');
+        expect(container.querySelector('.paste-actions')?.textContent).toContain('貼付中：左上にするマスをクリック');
         expect(container.querySelector('.toast')).toBeNull();
       };
       expectBandWithoutToast();
@@ -394,15 +394,28 @@ describe('EditorView', () => {
     const { container, click, editor } = await renderEditor();
     await act(async () => { editor().range.setSelection({ top: 0, left: 0, bottom: 0, right: 0 }); });
     await click('コピー');
-    expect(container.querySelector('.paste-actions')?.textContent).toContain('貼付中：左上にするマスをタップ');
+    expect(container.querySelector('.paste-actions')?.textContent).toContain('貼付中：左上にするマスをクリック');
     expect(container.querySelector('.toast')).toBeNull();
     await act(async () => { editor().range.handlePasteComplete(false); });
     expect(container.querySelector('.toast')?.textContent).toBe('盤面からはみ出すため貼付できません');
     expect(container.querySelector('.paste-actions')).not.toBeNull();
     await act(async () => { editor().range.handlePasteComplete(true); });
-    expect(container.querySelector('.toast')?.textContent).toBe('ブロックを貼付しました');
+    // 結果は盤面に見えているので、読み上げだけで伝える。
+    expect(container.querySelector('.toast')).toBeNull();
+    expect([...container.querySelectorAll('.visually-hidden[role="status"]')].map((item) => item.textContent)).toContain('ブロックを貼付しました');
     // 続けて貼れるよう、貼付のあとも貼付中のまま。
     expect(container.querySelector('.paste-actions')).not.toBeNull();
+  });
+
+  it('words the paste band for the input that was used last', async () => {
+    const { container, click, editor } = await renderEditor();
+    await act(async () => { editor().range.setSelection({ top: 0, left: 0, bottom: 0, right: 0 }); });
+    await click('コピー');
+    const band = () => container.querySelector('.paste-actions > span')?.textContent;
+    expect(band()).toBe('貼付中：左上にするマスをクリック');
+    await act(async () => { window.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'touch' })); });
+    expect(band()).toBe('貼付中：左上にするマスをタップ');
+    await act(async () => { window.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'mouse' })); });
   });
 
   it('marks the toolbar once a copied block can be pasted', async () => {
@@ -426,7 +439,7 @@ describe('EditorView', () => {
       });
       await click('ブロック');
       await act(async () => { container.querySelector<HTMLButtonElement>('.block-list button')!.click(); });
-      expect(container.querySelector('.paste-actions')?.textContent).toContain('貼付中：左上にするマスをタップ');
+      expect(container.querySelector('.paste-actions')?.textContent).toContain('貼付中：左上にするマスをクリック');
       expect(container.querySelector('.toast')).toBeNull();
       await act(async () => { vi.advanceTimersByTime(15_000); });
       expect(container.querySelector('.toast')).toBeNull();
@@ -534,7 +547,9 @@ describe('EditorView', () => {
     expect(boardLabel()).toContain('150段');
     expect(undo.disabled).toBe(true);
     expect(redo.disabled).toBe(false);
-    expect(container.querySelector('.toast')?.textContent).toBe('元に戻しました');
+    // 結果は盤面に見えているので、読み上げだけで伝える。
+    expect(container.querySelector('.toast')).toBeNull();
+    expect([...container.querySelectorAll('.visually-hidden[role="status"]')].map((item) => item.textContent)).toContain('元に戻しました');
 
     await act(async () => { redo.click(); });
     expect(boardLabel()).toContain('151段');
@@ -793,10 +808,10 @@ describe('EditorView knit rows', () => {
 });
 
 describe('saveErrorMessage', () => {
-  it('names the save that failed', () => {
-    expect(saveErrorMessage('autosave')).toBe('自動保存に失敗しました。バックアップを保存してください。');
-    expect(saveErrorMessage('manual')).toBe('変更を保存できませんでした。バックアップを保存してください。');
-    expect(saveErrorMessage('background')).toBe('バックグラウンド移行前の自動保存に失敗しました。バックアップを保存してください。');
+  it('notifies only when the user started the save, because the header and the band show the others', () => {
+    expect(saveErrorMessage('manual')).toBe('変更を保存できませんでした。バックアップを書き出してください。');
+    expect(saveErrorMessage('autosave')).toBeUndefined();
+    expect(saveErrorMessage('background')).toBeUndefined();
   });
 });
 

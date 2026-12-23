@@ -82,14 +82,12 @@ Apple Pencil（ダブルタップに対応する機種）のダブルタップ�
 
 - iPadの設定（設定 > Apple Pencil の「ダブルタップ」、`UIPencilInteraction.preferredTapAction`）に従う。「現在のツールと消しゴムを切り替え」と「現在のツールと最後に使用したツールを切り替え」のときだけ送り、「オフ」やカラーパレットの表示など、そのほかの設定では何もしない。このアプリの道具は描くと消すが中心で、直前の道具はほぼ必ずもう一方になるため、2つの設定を同じ扱いにする。
 - Web側は「消す」なら「描く」へ、それ以外（描く・範囲・貼付）なら「消す」へ切り替える。画面の「描く」「消す」ボタンと同じ`chooseMode`を使うので、選択範囲と貼付は解除される。
-- ほかの操作と同じく、編集画面の準備ができる前、保存画面などを出している間（`canPerform`）、出力や復元の処理中、ダイアログや記号の一覧を開いている間は切り替えない。キーボードの操作ではないので、ほかの命令と違い、キーボードがあるとはみなさない。
+- ほかの操作と同じく、編集画面の準備ができる前、保存画面などを出している間（`canPerform`）、出力や復元の処理中、ダイアログや記号の一覧を開いている間は切り替えない。
 - `UIPencilInteraction(delegate:)`と`pencilInteraction(_:didReceiveTap:)`はiOS 17.5以降にしかない。対応OSは17.0からなので、インタラクションは作ってから受け手を設定し、17.4までは`pencilInteractionDidTap(_:)`で受ける。
 
 標準の「取り消す」「やり直す」（UIKitの`undo:`・`redo:`）はWeb側の編集履歴に届かないため、`CommandGroup(replacing: .undoRedo)`で置き換える。選べる状態のメニュー項目にショートカットが合うと、UIKitがキーを受け取り、WebViewの`keydown`へは届かない。このため⌘Z・⇧⌘ZはWeb側のキー操作（`useHistoryShortcuts`）と二重には実行されない（`KeyboardCommandUITests`で、1回の⌘Zで1件だけ戻ることを確かめている）。項目を選べないとき（戻せる編集が無いときなど）は、キーはWebViewの`keydown`へ届く。
 
 置き換えたことで、入力欄の文字の取り消しに使われていた標準のキー割り当ても無くなる。項目を選べないときに入力欄で⌘Zを押すと、キーは`keydown`へ届くが、`useHistoryShortcuts`は入力欄では何もしないため、文字が戻らない。そこでWebは入力欄にフォーカスがある間、`commandState`の`canUndo`・`canRedo`を盤面の履歴にかかわらず`true`にして送る（`nativeHistoryState`・`watchTextEditing`）。入力欄での⌘Z・⇧⌘Zは常にメニューを通り、`runNativeCommand`から`execCommand`で入力中の文字を取り消す・やり直す。WKWebViewで効くことは、新しい編み図のダイアログで文字を打ち、盤面に戻せる編集が無いときとあるときの両方で`KeyboardCommandUITests`が確かめている。
-
-ページに`keydown`が届かないと、Web側は物理キーボードがあることに気付けず、記号の一覧の「Escapeで閉じます。」などの案内を出さない。Web側はネイティブの操作を受けたら`noteHardwareKeyboard()`（`packages/editor-core/ui/inputEnvironment.ts`）でキーボードがあるとみなす。メニューバーを指で開いて選んだときも同じ扱いになるが、案内が1文増えるだけである。
 
 使い方のキーは、慣習の⌘?（⇧⌘/）にするとメニューには載るものの、iPadのSimulatorで押しても項目が呼ばれなかったため、⇧⌘H（Help）にした。
 

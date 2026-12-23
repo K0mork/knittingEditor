@@ -1,6 +1,8 @@
 import type { SaveOutcome } from '../state/useEditorSession';
 
 export const GUIDE_NAVIGATION_SAVE_TIMEOUT_MS = 2_000;
+/** 保存を待っていることを知らせるまでの時間。 */
+export const GUIDE_NAVIGATION_NOTICE_DELAY_MS = 500;
 
 interface GuideNavigationOptions {
   save: () => Promise<SaveOutcome>;
@@ -19,7 +21,8 @@ export function createGuideNavigation({ save, notify, navigate }: GuideNavigatio
     if (waiting) return;
     waiting = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    notify(`${destinationLabel}を開く前に、編集を保存しています。`);
+    // 保存はふつうすぐ終わるので、待たせるときだけ理由を出す。
+    const noticeTimer = setTimeout(() => notify(`${destinationLabel}を開く前に、編集を保存しています。`), GUIDE_NAVIGATION_NOTICE_DELAY_MS);
     try {
       const outcome = await Promise.race([
         save(),
@@ -32,13 +35,14 @@ export function createGuideNavigation({ save, notify, navigate }: GuideNavigatio
       } else if (outcome === 'pending') {
         notify(`保存中に新しい編集が入りました。少し待ってから、もう一度「${destinationLabel}」を押してください。`);
       } else if (outcome === 'timeout') {
-        notify(`保存の完了を2秒以内に確認できませんでした。少し待ってから、もう一度「${destinationLabel}」を押してください。`);
+        notify(`保存に時間がかかっています。少し待ってから、もう一度「${destinationLabel}」を押してください。`);
       } else {
-        notify(`編集を保存できなかったため、${destinationLabel}を開きませんでした。「出力」からバックアップを保存してください。`);
+        notify(`編集を保存できなかったため、${destinationLabel}を開きませんでした。「出力」からバックアップを書き出してください。`);
       }
     } catch {
-      notify(`編集を保存できなかったため、${destinationLabel}を開きませんでした。「出力」からバックアップを保存してください。`);
+      notify(`編集を保存できなかったため、${destinationLabel}を開きませんでした。「出力」からバックアップを書き出してください。`);
     } finally {
+      clearTimeout(noticeTimer);
       if (timer !== undefined) clearTimeout(timer);
       waiting = false;
     }
