@@ -75,6 +75,7 @@ const dialogButton = (label: string) => {
   if (!found) throw new Error(`dialog button not found: ${label}`);
   return found;
 };
+const dialogTitle = () => dialog()?.querySelector('h2')?.textContent;
 const rowControls = () => container.querySelector('.knit-row-controls');
 const currentRow = () => container.querySelector<HTMLButtonElement>('.knit-row-current')!;
 const nextStep = () => container.querySelector<HTMLButtonElement>('.knit-row-controls button[aria-label="次の段へ"]')!;
@@ -381,12 +382,88 @@ describe('App Pro trial flow', () => {
     expect(dialogButton('Proの購入・復元').className).toBe('primary');
     await click(dialogButton('Proの購入・復元'));
     expect(dialog()?.querySelector('#pro-dialog-description')?.firstElementChild?.textContent)
-      .toBe('以前、この端末でProを確認しています。「購入を復元」をお試しください。復元できないときはサポートへご連絡ください。');
+      .toBe('以前、この端末でProを確認しています。「購入を復元」をお試しください。');
     expect([...dialog()!.querySelectorAll('.app-dialog-actions button')].map((button) => button.textContent))
       .toEqual(['購入を復元', '閉じる']);
     expect(dialogButton('購入を復元').className).toBe('primary');
-    await click(dialogButton('閉じる'));
+
+    // 復元しても見つからなければ、結果だけを示す。購入に進んで初めてProの説明と価格を出す。
+    await click(dialogButton('購入を復元'));
+    await sendStore({ state: 'restoring' });
+    await sendStore({ state: 'ready' });
+    expect(dialogTitle()).toBe('購入が見つかりませんでした');
+    expect(dialog()?.textContent).not.toContain(PRICE);
+    posted.length = 0;
+    await click(dialogButton('購入に進む'));
+    expect(dialogTitle()).toBe('棒針編み図エディタ Pro');
+    expect(dialog()?.textContent).toContain('編み進めモードで、すべての段を使えます。');
+    expect(dialog()?.textContent).toContain(`価格：${PRICE}`);
+    expect(storePosts()).toEqual(['storeStatus']);
+    await click(dialogButton('購入'));
+    await sendStore({ state: 'purchasing' });
+    expect(dialogTitle()).toBe('棒針編み図エディタ Pro');
+    await sendStore({ pro: true, state: 'ready' });
+    await waitUntil(() => rowControls() !== null);
+    expect(dialog()).toBeNull();
+    expect(toast()).toBe('Proを使えるようになりました');
+  });
+
+  it('shows a successful restore before continuing into knit mode', async () => {
+    await renderApp();
+    await sendStore();
+    await click(entry());
+    await click(dialogButton('Proの購入・復元'));
+    await click(dialogButton('購入を復元'));
+    await sendStore({ state: 'restoring' });
+    await sendStore({ pro: true, state: 'restoring' });
+    await sendStore({ pro: true, state: 'ready' });
+    expect(dialogTitle()).toBe('購入を復元しました');
     expect(rowControls()).toBeNull();
+    expect(container.querySelector('.toast')).toBeNull();
+    await click(dialogButton('続ける'));
+    await waitUntil(() => rowControls() !== null);
+    expect(dialog()).toBeNull();
+  });
+
+  it('shows the restore result over the locked row and moves there only when Pro was restored', async () => {
+    await renderApp();
+    await enterTrial();
+    await moveToTrialLimit();
+    await click(nextStep());
+    await waitUntil(() => dialog() !== null);
+    await click(dialogButton('購入を復元'));
+    await sendStore({ state: 'restoring' });
+    await sendStore({ state: 'failed', failure: 'restoreFailed' });
+    expect(dialogTitle()).toBe('購入を復元できませんでした');
+    await click(dialogButton('閉じる'));
+    expect(dialog()).toBeNull();
+    expect(announced()).toBe('10段目');
+
+    await click(nextStep());
+    await waitUntil(() => dialog() !== null);
+    // 前の失敗は、開き直した案内に残さない。
+    expect(dialog()?.querySelector('.pro-dialog-status')?.textContent).toBe('');
+    await click(dialogButton('購入を復元'));
+    await sendStore({ state: 'restoring' });
+    await sendStore({ pro: true, state: 'ready' });
+    expect(dialogTitle()).toBe('購入を復元しました');
+    await click(dialogButton('続ける'));
+    expect(dialog()).toBeNull();
+    expect(announced()).toBe('11段目');
+  });
+
+  it('does not open a result when the guidance was closed before the restore finished', async () => {
+    await renderApp();
+    await sendStore();
+    await click(entry());
+    await click(dialogButton('Proの購入・復元'));
+    await click(dialogButton('購入を復元'));
+    await sendStore({ state: 'restoring' });
+    await click(dialogButton('閉じる'));
+    await sendStore({ pro: true, state: 'ready' });
+    expect(dialog()).toBeNull();
+    expect(rowControls()).toBeNull();
+    expect(toast()).toBe('Proを使えるようになりました');
   });
 
   it('does not continue into knit mode when the chart changed while the entry dialog was open', async () => {

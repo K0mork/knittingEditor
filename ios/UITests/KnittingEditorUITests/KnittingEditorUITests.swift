@@ -428,7 +428,7 @@ final class KnittingEditorUITests: XCTestCase {
     }
 
     /// 未購入者は編み進めモードに入る前に、無料範囲・買い切り・定期料金なしの説明を見る（#543）。
-    /// 説明を閉じても購入も段送りもせず、開き直して無料体験を始めると無料体験の表示が出る。
+    /// 説明を閉じても、復元で購入が見つからなくても、開き直して無料体験を始めると無料体験の表示が出る。
     func testKnitTrialExplainsFreeRangeBeforeEntering() {
         let app = XCUIApplication()
         app.launchEnvironment["KNITTING_EDITOR_PRO_STORE"] = "notPurchased"
@@ -454,6 +454,21 @@ final class KnittingEditorUITests: XCTestCase {
         XCTAssertFalse(app.buttons["編集に戻る"].exists, "説明を閉じただけで編み進めモードに入った: \(app.debugDescription)")
         XCTAssertFalse(trialBadge(in: app).exists, "説明を閉じただけで無料体験を始めた: \(app.debugDescription)")
         XCTAssertTrue(knit.waitForExistence(timeout: Self.editorAppearanceTimeout), app.debugDescription)
+
+        // 復元しても購入が見つからなければ結果だけを示し、「購入に進む」で初めてProの説明を出す。
+        knit.tap()
+        waitForDialogTitled("編み進めモード", in: app)
+        app.buttons["Proの購入・復元"].tap()
+        let restore = app.buttons["購入を復元"]
+        XCTAssertTrue(restore.waitForExistence(timeout: Self.editorAppearanceTimeout), app.debugDescription)
+        restore.tap()
+        waitForDialogTitled("購入が見つかりませんでした", in: app)
+        XCTAssertTrue(app.links["サポートに問い合わせる"].exists, app.debugDescription)
+        add(screenshotAttachment(named: "復元の結果"))
+        app.buttons["購入に進む"].tap()
+        waitForDialogTitled("棒針編み図エディタ Pro", in: app)
+        waitForText(containing: "すべての段を使えます", in: app)
+        closeProDialog(in: app)
 
         enterKnitTrial(in: app)
         XCTAssertTrue(
@@ -506,6 +521,9 @@ final class KnittingEditorUITests: XCTestCase {
         let restore = app.buttons["購入を復元"]
         XCTAssertTrue(restore.waitForExistence(timeout: Self.editorAppearanceTimeout), app.debugDescription)
         restore.tap()
+        // 復元の結果を示し、「続ける」で編み進めに戻る。
+        waitForDialogTitled("購入を復元しました", in: app)
+        app.buttons["続ける"].tap()
         waitForKnitRow(15, on: canvas, in: app)
         XCTAssertTrue(
             waitForDisappearance(of: trialBadge(in: app), timeout: Self.editorAppearanceTimeout),

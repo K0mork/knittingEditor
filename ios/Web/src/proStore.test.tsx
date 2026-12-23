@@ -40,7 +40,7 @@ describe('useProStore', () => {
     expect(ui.current().status).toEqual({ pro: null, displayPrice: null, state: 'loading' });
     expect(ui.current().access).toBe('trial');
     expect(ui.current().seenBefore).toBe(false);
-    expect(ui.current().restoreFoundNothing).toBe(false);
+    expect(ui.current().restoreResult).toBeUndefined();
 
     const cases: Array<[unknown, 'pro' | 'trial']> = [
       [{ pro: null, displayPrice: null, state: 'loading' }, 'trial'],
@@ -140,41 +140,54 @@ describe('useProStore', () => {
     await act(async () => { send({ pro: false, displayPrice: null, state: 'ready' }); });
     act(() => ui.current().requestRestore());
     await act(async () => { send({ pro: false, displayPrice: null, state: 'restoring' }); });
-    expect(ui.current().restoreFoundNothing).toBe(false);
+    expect(ui.current().restoreResult).toBeUndefined();
     await act(async () => { send({ pro: false, displayPrice: null, state: 'ready' }); });
-    expect(ui.current().restoreFoundNothing).toBe(true);
+    expect(ui.current().restoreResult).toBe('notFound');
 
     act(() => ui.current().requestPurchase());
-    expect(ui.current().restoreFoundNothing).toBe(false);
+    expect(ui.current().restoreResult).toBeUndefined();
     act(() => ui.current().requestRestore());
     await act(async () => { send({ pro: false, displayPrice: null, state: 'restoring' }); });
     await act(async () => { send({ pro: false, displayPrice: null, state: 'ready' }); });
-    expect(ui.current().restoreFoundNothing).toBe(true);
+    expect(ui.current().restoreResult).toBe('notFound');
     act(() => ui.current().requestRestore());
-    expect(ui.current().restoreFoundNothing).toBe(false);
+    expect(ui.current().restoreResult).toBeUndefined();
     await act(async () => { send({ pro: false, displayPrice: null, state: 'restoring' }); });
     await act(async () => { send({ pro: false, displayPrice: null, state: 'ready' }); });
-    expect(ui.current().restoreFoundNothing).toBe(true);
+    expect(ui.current().restoreResult).toBe('notFound');
     act(() => ui.current().requestStatus());
-    expect(ui.current().restoreFoundNothing).toBe(false);
+    expect(ui.current().restoreResult).toBeUndefined();
   });
 
-  it('does not report a restore as finding nothing on failure, pending, a grant, or without restoring', async () => {
+  it('reports a failed and a successful restore, but not pending, a grant from a purchase, or a status without restoring', async () => {
     const ui = renderProStore();
     act(() => ui.current().requestRestore());
     await act(async () => { send({ pro: false, displayPrice: null, state: 'ready' }); });
-    expect(ui.current().restoreFoundNothing).toBe(false);
+    expect(ui.current().restoreResult).toBeUndefined();
 
     act(() => ui.current().requestRestore());
     await act(async () => { send({ pro: false, displayPrice: null, state: 'restoring' }); });
     await act(async () => { send({ pro: false, displayPrice: null, state: 'failed', failure: 'restoreFailed' }); });
-    expect(ui.current().restoreFoundNothing).toBe(false);
+    expect(ui.current().restoreResult).toBe('failed');
     await act(async () => { send({ pro: false, displayPrice: null, state: 'ready' }); });
-    expect(ui.current().restoreFoundNothing).toBe(false);
+    expect(ui.current().restoreResult).toBe('failed');
 
     act(() => ui.current().requestRestore());
+    await act(async () => { send({ pro: false, displayPrice: null, state: 'restoring' }); });
+    await act(async () => { send({ pro: false, displayPrice: null, state: 'pending' }); });
+    expect(ui.current().restoreResult).toBeUndefined();
+
+    act(() => ui.current().requestPurchase());
+    await act(async () => { send({ pro: false, displayPrice: null, state: 'purchasing' }); });
+    await act(async () => { send({ pro: true, displayPrice: null, state: 'purchasing' }); });
+    expect(ui.current().restoreResult).toBeUndefined();
+    await act(async () => { send({ pro: false, displayPrice: null, state: 'ready' }); });
+
+    act(() => ui.current().requestRestore());
+    await act(async () => { send({ pro: false, displayPrice: null, state: 'restoring' }); });
     await act(async () => { send({ pro: true, displayPrice: null, state: 'restoring' }); });
+    expect(ui.current().restoreResult).toBe('restored');
     await act(async () => { send({ pro: true, displayPrice: null, state: 'ready' }); });
-    expect(ui.current().restoreFoundNothing).toBe(false);
+    expect(ui.current().restoreResult).toBe('restored');
   });
 });

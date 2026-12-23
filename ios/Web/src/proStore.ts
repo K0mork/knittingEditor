@@ -28,14 +28,17 @@ function rememberConfirmed(): void {
   }
 }
 
+/** 復元の結果。`notFound`にはサインインを取りやめたときも含む。 */
+export type ProRestoreResult = 'restored' | 'notFound' | 'failed';
+
 export interface ProStoreState {
   status: NativeStoreStatus;
   /** `pro === true`のときだけ`pro`。null・false・未受信は`trial`の扱い。 */
   access: KnitAccess;
   /** この端末でProを確認したことがあるか。失効後も案内を変えるだけで、解放はしない。 */
   seenBefore: boolean;
-  /** この画面で最後に押した復元が、購入を確認できずに終わったか。サインインを取りやめたときも含む。 */
-  restoreFoundNothing: boolean;
+  /** 最後に押した復元の結果。次に状態・購入・復元を求めるまで残る。 */
+  restoreResult: ProRestoreResult | undefined;
   requestStatus: () => void;
   requestPurchase: () => void;
   requestRestore: () => void;
@@ -50,14 +53,15 @@ export interface ProStoreState {
 export function useProStore(): ProStoreState {
   const [status, setStatus] = useState<NativeStoreStatus>(INITIAL_STATUS);
   const [seenBefore, setSeenBefore] = useState(wasConfirmedBefore);
-  const [restoreFoundNothing, setRestoreFoundNothing] = useState(false);
-  // 復元が`restoring`を見せてから、購入なしで`ready`へ戻ったときだけ「見つからない」と扱う。
+  const [restoreResult, setRestoreResult] = useState<ProRestoreResult>();
+  // `restoring`を受け取った後の状態だけを、復元の結果として扱う。
   const restoringRef = useRef(false);
 
   useEffect(() => listenNativeStore((next) => {
     if (next.pro === true) {
+      // 復元の途中で購入が見つかると、`restoring`のまま`pro`が真になって届く。
+      if (restoringRef.current || next.state === 'restoring') setRestoreResult('restored');
       restoringRef.current = false;
-      setRestoreFoundNothing(false);
       // 状態が立て続けに届いても、失効へ変わる前に確認済みの印を残す。
       setSeenBefore(true);
       rememberConfirmed();
@@ -65,22 +69,23 @@ export function useProStore(): ProStoreState {
       restoringRef.current = true;
     } else if (restoringRef.current) {
       restoringRef.current = false;
-      // ここは`pro === true`ではないと分かっている。復元が購入を見つけずに終わった。
-      if (next.state === 'ready') setRestoreFoundNothing(true);
+      // ここは`pro === true`ではないと分かっている。承認待ちへ戻ったときは、結果として扱わない。
+      if (next.state === 'ready') setRestoreResult('notFound');
+      else if (next.state === 'failed' && next.failure === 'restoreFailed') setRestoreResult('failed');
     }
     setStatus(next);
   }), []);
 
   const requestStatus = useCallback(() => {
-    setRestoreFoundNothing(false);
+    setRestoreResult(undefined);
     requestNativeStoreStatus();
   }, []);
   const requestPurchase = useCallback(() => {
-    setRestoreFoundNothing(false);
+    setRestoreResult(undefined);
     requestNativeProPurchase();
   }, []);
   const requestRestore = useCallback(() => {
-    setRestoreFoundNothing(false);
+    setRestoreResult(undefined);
     requestNativeProRestore();
   }, []);
 
@@ -88,7 +93,7 @@ export function useProStore(): ProStoreState {
     status,
     access: status.pro === true ? 'pro' : 'trial',
     seenBefore,
-    restoreFoundNothing,
+    restoreResult,
     requestStatus,
     requestPurchase,
     requestRestore,
