@@ -155,8 +155,7 @@ struct WebViewContainer: UIViewRepresentable {
             case .success(.storeStatus):
                 model.sendStoreStatus()
                 Task { [store = model.proStore] in
-                    await store.recheckUnlessEntitled()
-                    await store.loadPrice()
+                    await store.refreshForGuide()
                 }
             case .success(.storePurchasePro):
                 Task { [store = model.proStore] in await store.purchase() }

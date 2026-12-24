@@ -176,7 +176,7 @@ window.dispatchEvent(new CustomEvent('knittingEditorNativeStoreChanged', {
 | `state` | `loading`（利用権限の確認中、または価格の取得中）・`ready`・`purchasing`・`restoring`・`pending`（承認待ちなど）・`failed` |
 | `failure` | `failed`のときだけ付ける理由。`productUnavailable`（商品を取得できない）・`purchaseFailed`・`unverified`（取引の署名を検証できない）・`restoreFailed`。利用者に見せる文面はWeb側が選ぶ |
 
-購入・サインインの取りやめは失敗として扱わず、`ready`へ戻す。復元しても購入が見つからなければ、`pro`が`false`のまま`ready`になる。
+購入・サインインの取りやめは失敗として扱わず、`ready`へ戻す。復元しても購入が見つからなければ、`pro`が`false`のまま`ready`になる。価格の取得が終わっていなければ、復元の後は`ready`ではなく`loading`になる。`pending`の間にアプリが背面に回り、その後で`storeStatus`を受けたら、利用権限を確かめ直し、Proでなければ`ready`へ戻す。
 
 ## アプリ情報（Swift → Web）
 
