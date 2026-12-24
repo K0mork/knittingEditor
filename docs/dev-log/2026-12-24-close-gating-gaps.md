@@ -13,6 +13,8 @@
 - 主なファイル: `.github/workflows/ci.yml`、`.github/workflows/ios-full.yml`、`scripts/last-pages-deployment.sh`（新規）、`playwright.config.ts`、`ios/scripts/install-xcodegen.sh`
 - 文書: `docs/ARCHITECTURE.md`、`AGENTS.md`（PRのUIテストの時間の目安を実測に合わせた）、`ios/AGENTS.md`、`ios/docs/RELEASE_RUNBOOK.md`（手元のXcodeを上げたらCIも上げる）
 - テスト: `scripts/ci-gating.test.mjs`を足した。`ci.yml`の変更範囲の判定・`ci-gate`・配信前の確認のスクリプトを取り出し、`git`と`gh`を置き換えて実際に動かす。E2Eが読むiOSのファイルが判定から漏れると失敗する。設定をわざと壊した11通りで、どれも失敗することを確かめた。文字列だけを見ていた`ios-workflow-gating.test.mjs`の判定の検査は置き換え、夜間の検査は`ios-full-workflow.test.mjs`に残した。
+  - `tests/e2e/backup-pipeline.spec.ts`の20件のバックアップのテストは、復元が速く終わると、処理中の表示を見に行く前に消えて失敗することがあった（手元の3並列で1回）。表示が出たことをページの中で記録して確かめる形にした。表示を出さないようにすると失敗することを確かめた。
 - 検証:
-  - `npm run typecheck`、`npm run lint`、`npm test`（111ファイル・1336件）、`sh ios/scripts/check-app-store-docs.sh`が成功した。
+  - `npm run typecheck`、`npm run lint`、`npm test`（111ファイル・1336件）、`sh ios/scripts/check-app-store-docs.sh`、`npm run build`、`npm run check:dist`が成功した。
+  - `CI=1 npm run test:e2e`（3並列）: 546件成功、8件skip、上のテスト1件が失敗した。直した後は、そのテストを3プロジェクトで6回ずつ実行して18回とも成功した。
 - デプロイ影響: ワークフローと`playwright.config.ts`の変更なので、マージ後の`main`のrunでPagesへの配信も走る。配信する中身は変わらない。そのrunで、`unit`・`web`・`ci-gate`・`deploy`・`smoke`が成功し、`ios`がskipされることと、`Full iOS validation`の`release_archive`がXcode 27.3で成功することを確かめる。
