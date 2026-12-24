@@ -58,7 +58,7 @@
 - `app_update`: iPhone 17で、最新のリリースのタグから作ったアプリが保存した編み図を、今のコミットのアプリへ更新したあとに読めることを確認する。端末の形に依存しないため、iPadでは繰り返さない。
 - `release_archive`: 提出用のアーカイブを作る手元のXcodeと同じ版でunsigned Release Archiveを作り、同梱資産を検査する。Simulatorを使うジョブのXcodeは、CIのイメージにあるiOS Simulatorの版に合わせる。
 
-`.github/workflows/ios-full-failure.yml`は、Full iOS validationが`main`（push・夜間・手動実行）で失敗して終わったときに動く。判断は`scripts/ios-full-failure.mjs`が行う。
+`.github/workflows/ios-full-failure.yml`は、Full iOS validationが`main`（push・夜間・手動実行）で失敗して終わったときに動く。時間の上限（`timeout-minutes`）で止まったジョブも失敗として扱い、人や新しいpushが取り消した実行では何もしない。判断は`scripts/ios-full-failure.mjs`が行う。
 
 - 1回目の失敗では、失敗したジョブを1回だけ再実行する。`main`で後から始まった実行があるときは、その実行が新しいコミットを検証するので、再実行しない。
 - 再実行でも失敗したとき、または失敗したテストが過去14日以内の`main`の別の実行でもジョブを失敗させていたとき（ジョブのログから判定する）に、`bug`・`priority:P1`・`platform:ios`付きIssueを作成する。同名の未完了Issueがある場合は、そこへコメントする。
