@@ -2,7 +2,7 @@
 // 編み図の作り方のページが、検索から来た人に必要な内容と導線を持つかを確かめる。
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { pdfPageRange } from '../packages/editor-core/export/pdf.worker.ts';
+import { pdfPageRange } from '../packages/editor-core/export/pdfDocument.ts';
 
 const root = new URL('../', import.meta.url);
 const read = (path) => readFileSync(new URL(path, root), 'utf8');

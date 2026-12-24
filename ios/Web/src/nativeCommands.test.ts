@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Board } from '@knitting-editor/editor-core/model/Board';
-import { defaultPngCellSize } from '@knitting-editor/editor-core/export/exporters';
+import { defaultPngCellSize } from '@knitting-editor/editor-core/export/pngLayout';
 import { isNativeCommand, listenNativeCommand, NATIVE_COMMANDS, notifyNativeCommandState } from './nativeBridge';
 import {
   MENU_PDF_OPTIONS, nativeCommandHandlers, nativeEraseSelectionState,

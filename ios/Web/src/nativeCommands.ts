@@ -1,5 +1,5 @@
 import { BOARD_ZOOM_FACTOR } from '@knitting-editor/editor-core/canvas/BoardCanvas';
-import { defaultPngCellSize } from '@knitting-editor/editor-core/export/exporters';
+import { defaultPngCellSize } from '@knitting-editor/editor-core/export/pngLayout';
 import type { PdfLayoutOptions } from '@knitting-editor/editor-core/export/pdfLayout';
 import { hasOpenModal, isEditableTarget } from '@knitting-editor/editor-core/ui/hooks';
 import type { EditorController } from '@knitting-editor/editor-core/ui/useEditorController';

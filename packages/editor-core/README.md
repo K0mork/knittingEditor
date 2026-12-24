@@ -11,7 +11,7 @@ Web版（ルートの`src/`）とiOS版（`ios/Web/src/`）が共有する実装
 | `stitches/` | 記号カタログと、記号の定義・SVG・PDF描画命令。`catalog.ts`と`glyphs.ts`は一体で扱う。 |
 | `drawing/` | 盤面・PNG・PDFで共有するCanvas描画（記号、罫線、点線、番号の間引き）。Reactを使わない。 |
 | `storage/` | IndexedDBと`.knit`バックアップの入出力・検証。 |
-| `export/` | PNG描画、PDF Worker、PDFの用紙分割計算。Canvas APIを使う。 |
+| `export/` | PNGの寸法と描画、PDFの文書生成・Worker・用紙分割計算、ファイルのダウンロード。Canvas APIを使う。 |
 | `canvas/` | 盤面のCanvasコンポーネント。Reactを使う。 |
 | `state/` | 編集セッション。読み込み・自動保存・即時保存・編み図切り替えを1本にまとめる。 |
 | `ui/` | 編集画面（`useEditorController.ts`が状態と操作、`EditorView.tsx`が画面）、記号ピッカー、盤面設定、出力設定と、それらが使う共通フック。 |
@@ -57,8 +57,8 @@ util → stitches → model → drawing → { export, canvas, storage } → stat
 | 盤面の編集規則 | `model/Board.ts`・`model/BoardHistory.ts` |
 | 保存形式・移行 | `storage/database.ts`・`storage/chartDocument.ts`（旧`localStorage`からの移行はWeb版の`src/storage/database.ts`） |
 | `.knit` | `storage/backupCodec.ts`・`storage/backupTask.ts`・`storage/backup.worker.ts` |
-| PNG | `export/exporters.ts`・`export/annotations.ts`・`export/credit.ts` |
-| PDF | `export/pdf.worker.ts`・`export/pdfLayout.ts` |
+| PNG | `export/pngLayout.ts`・`export/pngRenderer.ts`・`export/annotations.ts`・`export/credit.ts` |
+| PDF | `export/pdfDocument.ts`・`export/pdfRenderer.ts`・`export/pdf.worker.ts`・`export/pdfLayout.ts` |
 | 盤面の操作（ポインタ・表示位置） | `canvas/useBoardPointers.ts`・`canvas/useBoardViewport.ts`・`canvas/BoardCanvas.tsx` |
 | 編集画面の部品・操作 | `ui/useEditorController.ts`・`ui/EditorView.tsx` |
 | 計測 | `analytics.ts`・`analyticsFailure.ts`・`chartProgress.ts`（送信はWeb版の`src/analytics.ts`） |

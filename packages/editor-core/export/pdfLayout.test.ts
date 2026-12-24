@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Board } from '../model/Board';
 import { STITCHES } from '../stitches/catalog';
-import { buildPdf } from './pdf.worker';
+import { buildPdf } from './pdfDocument';
 import { PDF_CREDIT_FOOTER, PDF_LEGEND_CELL_SIZE, PDF_LEGEND_ROW_PADDING, pdfLegendRows, pdfPageCount, pdfPageLayout, type PdfLayoutOptions } from './pdfLayout';
 
 function pagesInPdf(rows: number, cols: number, options: PdfLayoutOptions, cells: ArrayBuffer = new Uint32Array(rows * cols).buffer): number {
@@ -144,4 +144,3 @@ describe('PDF page layout', () => {
     }
   });
 });
-
