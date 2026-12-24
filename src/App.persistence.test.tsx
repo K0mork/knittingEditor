@@ -1,6 +1,6 @@
 import { act } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createTestRoot, type TestRoot } from '@knitting-editor/editor-core/util/reactRoot.test-helper';
 import App from './App';
 
 // 永続化の要求はWeb版だけの処理なので、iOS版に同じ仕組みが入っていないことも含めて確かめる対象は
@@ -28,18 +28,16 @@ vi.mock('@knitting-editor/editor-core/ui/guideNavigation', async (importOriginal
 vi.mock('./ShareFileDialog', () => ({ useShareOffer: () => ({ offerShare: vi.fn(), dialog: null }) }));
 vi.mock('./persistentStorage', () => ({ requestPersistentStorageOnce: mocks.persist }));
 
-globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-let root: Root;
-let container: HTMLDivElement;
+let view: TestRoot;
 beforeEach(async () => {
   mocks.save.mockReset();
   mocks.notify.mockReset();
   mocks.navigate.mockReset();
   mocks.persist.mockReset();
-  container = document.createElement('div'); document.body.append(container);
-  await act(async () => { root = createRoot(container); root.render(<App />); });
+  view = createTestRoot();
+  await view.render(<App />);
 });
-afterEach(async () => { await act(async () => root.unmount()); container.remove(); });
+afterEach(async () => { await view.unmount(); });
 
 describe('persistent storage request wiring', () => {
   it('asks for persistent storage when a chart save succeeds', async () => {

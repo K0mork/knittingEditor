@@ -1,8 +1,8 @@
 import { act } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Board } from '../model/Board';
 import type { ChartDocument } from '../storage/database';
+import { createTestRoot } from '../util/reactRoot.test-helper';
 import {
   mergeSavedDocument, useEditorSession, type EditorSession, type EditorSessionOptions, type SaveTrigger,
 } from './useEditorSession';
@@ -24,11 +24,6 @@ vi.mock('../storage/database', async () => {
   };
 });
 
-declare global {
-  var IS_REACT_ACT_ENVIRONMENT: boolean | undefined;
-}
-globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-
 function chart(id: string, updatedAt: number, name = id): ChartDocument {
   return { id, name, rows: 4, cols: 4, cells: new Uint32Array(16).buffer, createdAt: 0, updatedAt };
 }
@@ -42,23 +37,18 @@ async function renderSession(overrides: Partial<EditorSessionOptions> = {}) {
     onSaveError: (_error, trigger) => saveErrors.push(trigger),
     ...overrides,
   };
-  const container = document.createElement('div');
-  document.body.append(container);
-  let root!: Root;
+  const { render, unmount } = createTestRoot();
   let session!: EditorSession;
   function Probe() {
     session = useEditorSession(options);
     return null;
   }
-  await act(async () => {
-    root = createRoot(container);
-    root.render(<Probe />);
-  });
+  await render(<Probe />);
   return {
     get session() { return session; },
     saveErrors,
     async flush(millis = 0) { await act(async () => { await new Promise((resolve) => setTimeout(resolve, millis)); }); },
-    async unmount() { await act(async () => root.unmount()); container.remove(); },
+    unmount,
   };
 }
 

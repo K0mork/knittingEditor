@@ -64,3 +64,10 @@ IndexedDBのDB名`knitting-editor-v2`、`.knit`の`format`・`version`・`stitch
 共通コードのテストはこのパッケージ内に置き、ルートの`npm test`で実行する
 （`vite.config.ts`の`test.include`が`packages/**/*.test.{ts,tsx}`を拾う）。
 Web固有・iOS固有の検証だけを各ビルドの`src/`へ置く。
+
+テストの準備は次を使い、各ファイルに同じ処理を書かない。`src/`と`ios/Web/src/`のテストからも使う。
+
+- `vitest.setup.ts`：すべてのテストの前に、Reactの`act`の設定と`ResizeObserver`の代わりを用意する。
+- `util/reactRoot.test-helper.ts`：画面の立ち上げと片付け（`createTestRoot`）、条件が満たされるまでの待ち（`waitUntil`）。
+- `util/canvas.test-helper.ts`：Canvasの描画と大きさ、`requestAnimationFrame`の代わり。
+- `storage/database.test-helper.ts`：IndexedDBの全ストアの消去（`clearStorage`）。

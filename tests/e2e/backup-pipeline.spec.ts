@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { gunzipSync } from 'node:zlib';
 import { delayAutosave, expectAutosaveDelayed, expectAutosaved, releaseAutosave } from './board-helpers';
 import { downloadInsteadOfShare, expect, stubShareSheet, test, type Page } from './fixtures';
+import { putCharts, replaceStoredCharts, storedCharts as readStoredCharts } from './storage-helpers';
 
 test.beforeEach(async ({ page }) => {
   await downloadInsteadOfShare(page);
@@ -42,14 +43,8 @@ test('exports and restores the latest cells while storage keeps failing', async 
   await page.evaluate(() => (window as unknown as { restorePut: () => void }).restorePut());
   await page.locator('input[type=file]').setInputFiles(path);
   await expect(page.getByText('1件の編み図を復元しました', { exact: true })).toBeVisible();
-  const cells = await page.evaluate(async () => {
-    const request = indexedDB.open('knitting-editor-v2');
-    const db = await new Promise<IDBDatabase>((resolve) => { request.onsuccess = () => resolve(request.result); });
-    const get = db.transaction('documents').objectStore('documents').getAll();
-    const docs = await new Promise<Array<{ name: string; cells: ArrayBuffer }>>((resolve) => { get.onsuccess = () => resolve(get.result); });
-    db.close();
-    return Array.from(new Uint8Array(docs.find((item) => item.name.endsWith('（復元）'))!.cells));
-  });
+  const charts = await readStoredCharts(page);
+  const cells = Array.from(new Uint8Array(new Uint32Array(charts.find((item) => item.name.endsWith('（復元）'))!.cells).buffer));
   expect(cells).toEqual(Array.from(bytes));
 });
 
@@ -77,19 +72,11 @@ test('keeps the exported generation unrecorded when undo runs during file handof
 
 test('updates the busy indicator and handles events during a twenty-chart backup', async ({ page }) => {
   test.setTimeout(90_000);
-  await page.evaluate(async () => {
-    const request = indexedDB.open('knitting-editor-v2');
-    const db = await new Promise<IDBDatabase>((resolve) => { request.onsuccess = () => resolve(request.result); });
-    const transaction = db.transaction('documents', 'readwrite');
-    const cells = new Uint32Array(1_000_000);
-    cells.fill(1); // 旧形式の表目。既存バックアップとの互換も検証する。
-    for (let i = 0; i < 20; i++) transaction.objectStore('documents').put({
-      id: `large-${i}`, name: `大きな編み図${i}`, rows: 1000, cols: 1000,
-      cells: cells.buffer, createdAt: Date.now(), updatedAt: Date.now(),
-    });
-    await new Promise<void>((resolve, reject) => { transaction.oncomplete = () => resolve(); transaction.onabort = () => reject(transaction.error); });
-    db.close();
-  });
+  await putCharts(page, Array.from({ length: 20 }, (_, index) => ({
+    id: `large-${index}`, name: `大きな編み図${index}`, rows: 1000, cols: 1000,
+    fill: 1, // 旧形式の表目。既存バックアップとの互換も検証する。
+    createdAt: Date.now(), updatedAt: Date.now(),
+  })));
   await page.evaluate(() => {
     const state = { ticks: 0, busyTicks: 0, maxGap: 0, last: performance.now() };
     Object.assign(window, { backupTicks: state });
@@ -148,32 +135,15 @@ interface StoredChart { id: string; name: string; updatedAt: number }
  * 渡さなければ、何も保存していない別の端末と同じ状態から始まる。
  */
 async function replaceStorage(page: Page, charts: StoredChart[] = [], activeId?: string) {
-  await page.evaluate(async ([items, active]) => {
-    const request = indexedDB.open('knitting-editor-v2');
-    const db = await new Promise<IDBDatabase>((resolve) => { request.onsuccess = () => resolve(request.result); });
-    const transaction = db.transaction(['documents', 'settings'], 'readwrite');
-    transaction.objectStore('documents').clear();
-    transaction.objectStore('settings').clear();
-    for (const item of items) transaction.objectStore('documents').put({
-      ...item, rows: 20, cols: 20, cells: new Uint32Array(400).buffer, createdAt: item.updatedAt,
-    });
-    if (active) transaction.objectStore('settings').put({ key: 'activeDocumentId', value: active });
-    await new Promise<void>((resolve, reject) => { transaction.oncomplete = () => resolve(); transaction.onabort = () => reject(transaction.error); });
-    db.close();
-  }, [charts, activeId] as const);
+  await replaceStoredCharts(page, charts.map((item) => ({
+    ...item, rows: 20, cols: 20, createdAt: item.updatedAt,
+  })), activeId);
   await page.reload();
   await expect(page.getByLabel('編み図編集盤面')).toBeVisible();
 }
 
 async function storedCharts(page: Page) {
-  return page.evaluate(async () => {
-    const request = indexedDB.open('knitting-editor-v2');
-    const db = await new Promise<IDBDatabase>((resolve) => { request.onsuccess = () => resolve(request.result); });
-    const get = db.transaction('documents').objectStore('documents').getAll();
-    const documents = await new Promise<StoredChart[]>((resolve) => { get.onsuccess = () => resolve(get.result); });
-    db.close();
-    return documents.map(({ name, updatedAt }) => ({ name, updatedAt }));
-  });
+  return (await readStoredCharts(page)).map(({ name, updatedAt }) => ({ name, updatedAt }));
 }
 
 /** 10日前に更新した「前の編み図」と9日前に更新した「後の編み図」だけを入れ、古い「前の編み図」を開く。 */

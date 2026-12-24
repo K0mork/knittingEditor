@@ -1,17 +1,14 @@
 import 'fake-indexeddb/auto';
 import { act } from 'react';
-import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import * as database from '../storage/database';
 import { useEditorController, type EditorController } from '../ui/useEditorController';
-
-globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+import { createTestRoot } from '../util/reactRoot.test-helper';
 
 async function renderEditor() {
   const source = await database.createDocument('元の編み図', 4, 4);
   const other = await database.createDocument('別の編み図', 4, 4);
-  const container = document.createElement('div');
-  const root = createRoot(container);
+  const { render, unmount: removeRoot } = createTestRoot();
   let editor!: EditorController;
   function Probe() {
     editor = useEditorController({
@@ -23,9 +20,9 @@ async function renderEditor() {
     });
     return null;
   }
-  await act(async () => root.render(<Probe />));
+  await render(<Probe />);
   return { source, other, get editor() { return editor; },
-    async unmount() { await act(async () => root.unmount()); vi.restoreAllMocks(); } };
+    async unmount() { await removeRoot(); vi.restoreAllMocks(); } };
 }
 
 it.each(['session', 'controller'] as const)('keeps edits and history during the active setting write through %s', async (entry) => {

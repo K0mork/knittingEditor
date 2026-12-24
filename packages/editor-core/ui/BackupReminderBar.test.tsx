@@ -1,6 +1,5 @@
 import 'fake-indexeddb/auto';
 import { act, useState } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Board } from '../model/Board';
 import { SAVE_RESULT_UNKNOWN, type EditorPlatform } from '../platform';
@@ -9,29 +8,18 @@ import * as storage from '../storage/database';
 import {
   createDocument, getLastBackupAt, getSetting, initializeStorage, listBlocks, saveDocument, setSetting,
 } from '../storage/database';
+import { disableCanvas } from '../util/canvas.test-helper';
+import { createTestRoot, waitUntil } from '../util/reactRoot.test-helper';
 import { AUTOSAVE_DELAY_MS } from '../state/useEditorSession';
 import { BACKUP_REMINDER_IDLE_MS } from '../state/useBackupReminder';
 import { EditorView } from './EditorView';
 import { useEditorController } from './useEditorController';
 
-declare global {
-  var IS_REACT_ACT_ENVIRONMENT: boolean | undefined;
-}
-globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-
 const DAY = 24 * 60 * 60 * 1000;
 
 beforeAll(() => {
-  globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
-  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+  disableCanvas();
 });
-
-async function waitUntil(condition: () => boolean) {
-  for (let attempt = 0; attempt < 100 && !condition(); attempt++) {
-    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 10)); });
-  }
-  expect(condition()).toBe(true);
-}
 
 let cleanup: (() => Promise<void>) | undefined;
 afterEach(async () => {
@@ -74,15 +62,11 @@ async function renderEditor(saved: boolean | undefined = undefined, withHostNoti
     </section> : undefined;
     return <EditorView editor={editor} renderTitle={(status) => <h1>{status}</h1>} backupNote="案内" notice={notice} />;
   }
-  const container = document.createElement('div');
-  document.body.append(container);
-  let root!: Root;
-  await act(async () => {
-    root = createRoot(container);
-    root.render(<Host />);
-  });
+  const view = createTestRoot();
+  const { container } = view;
+  await view.render(<Host />);
   await waitUntil(() => container.querySelector('.app-shell') !== null);
-  cleanup = async () => { await act(async () => root.unmount()); container.remove(); };
+  cleanup = view.unmount;
   const click = async (label: string, scope: ParentNode = container) => {
     const found = Array.from(scope.querySelectorAll('button')).find((item) => item.textContent === label);
     if (!found) throw new Error(`button not found: ${label}`);

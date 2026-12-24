@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { gunzipSync } from 'node:zlib';
 import { resizeBoard, storedBoards } from './board-helpers';
 import { downloadInsteadOfShare, expect, test, type Page } from './fixtures';
+import { seedStoredCharts } from './storage-helpers';
 
 /**
  * #157の修正前の段・列の削除で保存され得た、記号の起点が重なった編み図を固定する。
@@ -30,36 +31,7 @@ const intact = {
   createdAt: 1_760_000_010_000, updatedAt: 1_760_000_020_000,
 };
 
-/** アプリを含まない同一originで、保存済みの編み図とブロックを持つDBを作る。`activeDocumentId`の編み図を開く。 */
-async function seedStoredCharts(page: Page, activeDocumentId: string) {
-  const response = await page.goto('/robots.txt');
-  expect(response?.headers()['content-type']).toContain('text/plain');
-  await page.evaluate(async ({ documents, blocks, activeDocumentId }) => {
-    const request = indexedDB.open('knitting-editor-v2', 1);
-    request.onupgradeneeded = () => {
-      const db = request.result;
-      db.createObjectStore('documents', { keyPath: 'id' }).createIndex('updatedAt', 'updatedAt');
-      db.createObjectStore('blocks', { keyPath: 'id' }).createIndex('createdAt', 'createdAt');
-      db.createObjectStore('settings', { keyPath: 'key' });
-    };
-    const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
-    });
-    try {
-      const transaction = db.transaction(['documents', 'blocks', 'settings'], 'readwrite');
-      for (const document of documents) {
-        transaction.objectStore('documents').add({ ...document, cells: new Uint32Array(document.cells).buffer });
-      }
-      for (const block of blocks) transaction.objectStore('blocks').add(block);
-      transaction.objectStore('settings').add({ key: 'activeDocumentId', value: activeDocumentId });
-      await new Promise<void>((resolve, reject) => {
-        transaction.oncomplete = () => resolve();
-        transaction.onabort = () => reject(transaction.error);
-      });
-    } finally { db.close(); }
-  }, { documents: [overlapping, intact], blocks: [overlappingBlock], activeDocumentId });
-}
+const storedRecords = { documents: [overlapping, intact], blocks: [overlappingBlock] };
 
 /** アプリの読み出し処理を通さず、名前ごとの保存済みセル配列を読む。 */
 async function storedCells(page: Page): Promise<Record<string, number[]>> {
@@ -104,7 +76,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('記号が重なった保存済みの編み図を開き、先の記号を残し、編集するまで原本を書き換えない', async ({ page }) => {
-  await seedStoredCharts(page, overlapping.id);
+  await seedStoredCharts(page, { ...storedRecords, activeDocumentId: overlapping.id });
   await page.goto('/');
   const canvas = page.getByLabel('編み図編集盤面');
   await expect(canvas).toHaveAttribute('aria-label', /3段、4目。記号2個。/);
@@ -115,7 +87,7 @@ test('記号が重なった保存済みの編み図を開き、先の記号を�
 
 test('記号が重なった編み図を含む全データバックアップを書き出し、すべての編み図を復元する', async ({ page }) => {
   // 書き出しは開いている編み図を先に保存するので、重なった編み図は開かずに原本のまま書き出す。
-  await seedStoredCharts(page, intact.id);
+  await seedStoredCharts(page, { ...storedRecords, activeDocumentId: intact.id });
   await page.goto('/');
   await expect(page.getByLabel('編み図編集盤面')).toHaveAttribute('aria-label', /2段、3目。記号4個。/);
   await page.getByRole('button', { name: '出力', exact: true }).click();
@@ -143,7 +115,7 @@ test('記号が重なった編み図を含む全データバックアップを�
 });
 
 test('記号が重なった保存済みのブロックを貼り付けると、先の記号を残す', async ({ page }) => {
-  await seedStoredCharts(page, intact.id);
+  await seedStoredCharts(page, { ...storedRecords, activeDocumentId: intact.id });
   await page.goto('/');
   const canvas = page.getByLabel('編み図編集盤面');
   await expect(canvas).toHaveAttribute('aria-label', /2段、3目。記号4個。/);
@@ -167,7 +139,7 @@ test('記号が重なった保存済みのブロックを貼り付けると、�
 });
 
 test('記号が重なった編み図を編集すると修復した盤面を保存し、再読み込みしても変わらない', async ({ page }) => {
-  await seedStoredCharts(page, overlapping.id);
+  await seedStoredCharts(page, { ...storedRecords, activeDocumentId: overlapping.id });
   await page.goto('/');
   const canvas = page.getByLabel('編み図編集盤面');
   await expect(canvas).toHaveAttribute('aria-label', /3段、4目。記号2個。/);

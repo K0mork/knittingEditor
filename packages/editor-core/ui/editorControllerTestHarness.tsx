@@ -1,13 +1,12 @@
 import 'fake-indexeddb/auto';
 import { act } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
+import type { Root } from 'react-dom/client';
 import { afterEach, beforeEach, vi } from 'vitest';
 import { Board } from '../model/Board';
 import * as database from '../storage/database';
+import { clearStorage } from '../storage/database.test-helper';
+import { createTestRoot } from '../util/reactRoot.test-helper';
 import { useEditorController, type EditorController } from './useEditorController';
-
-declare global { var IS_REACT_ACT_ENVIRONMENT: boolean | undefined; }
-globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 export let root: Root;
 export let container: HTMLDivElement;
@@ -19,6 +18,7 @@ export const saveFile = vi.fn(async () => ({ saved: Promise.resolve(undefined) }
 export const askConfirm = vi.fn(async () => confirmResult);
 export let savedBlock: ReturnType<Board['createBlock']>;
 export const quota = new DOMException('test quota', 'QuotaExceededError');
+let cleanup: (() => Promise<void>) | undefined;
 
 export function setConfirmResult(value: boolean): void {
   confirmResult = value;
@@ -36,15 +36,16 @@ export function setUpEditorControllerTest(): void {
     saveFile.mockResolvedValue({ saved: Promise.resolve(undefined) });
     confirmResult = true;
     askConfirm.mockClear();
-    for (const document of await database.listDocuments()) await database.deleteDocument(document.id);
-    for (const block of await database.listBlocks()) await database.deleteBlock(block.id);
+    await clearStorage();
     source = await database.createDocument('元の編み図', 4, 4);
     const other = await database.createDocument('別の編み図', 4, 4);
     await database.setSetting('activeDocumentId', source.id);
     savedBlock = database.boardFromDocument(source).createBlock({ top: 0, left: 0, bottom: 0, right: 0 }, '保存したブロック');
     await database.saveBlock(savedBlock);
-    container = document.createElement('div');
-    document.body.append(container);
+    const view = createTestRoot();
+    root = view.root;
+    container = view.container;
+    cleanup = view.unmount;
     function Probe() {
       editor = useEditorController({
         autosaveDelayMs: 60_000,
@@ -56,12 +57,12 @@ export function setUpEditorControllerTest(): void {
       });
       return null;
     }
-    await act(async () => { root = createRoot(container); root.render(<Probe />); });
+    await view.render(<Probe />);
   });
 
   afterEach(async () => {
-    await act(async () => { root.unmount(); });
-    container.remove();
+    await cleanup?.();
+    cleanup = undefined;
     vi.restoreAllMocks();
   });
 }

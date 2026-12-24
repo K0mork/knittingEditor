@@ -1,4 +1,5 @@
 import { expect, test, type Page } from './fixtures';
+import { seedStoredCharts } from './storage-helpers';
 
 /**
  * 既定サイズ変更前のv2/version 1の保存形式を固定する。アプリの生成・保存・packCellは使わない。
@@ -48,50 +49,6 @@ const storedBlocks = [{
 
 type StoredDocument = Omit<typeof storedDocuments[number], 'cells'> & { cells: ArrayBuffer };
 type StoredBlock = typeof storedBlocks[number];
-
-/** アプリを含まない同一originでDBを新規作成し、全レコードのコミットまで待つ。 */
-async function seedStoredCharts(page: Page) {
-  const response = await page.goto('/robots.txt');
-  expect(response?.ok()).toBe(true);
-  // SPAへのフォールバックで先にアプリが起動してしまう構成になったら、ここで失敗させる。
-  expect(response?.headers()['content-type']).toContain('text/plain');
-  expect(await page.locator('script').count()).toBe(0);
-  await page.evaluate(async ({ documents, blocks }) => {
-    const request = indexedDB.open('knitting-editor-v2', 1);
-    let created = false;
-    request.onupgradeneeded = () => {
-      created = true;
-      const db = request.result;
-      const documents = db.createObjectStore('documents', { keyPath: 'id' });
-      documents.createIndex('updatedAt', 'updatedAt');
-      const blocks = db.createObjectStore('blocks', { keyPath: 'id' });
-      blocks.createIndex('createdAt', 'createdAt');
-      db.createObjectStore('settings', { keyPath: 'key' });
-    };
-    const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
-      request.onblocked = () => reject(new Error('保存済みDBの作成がブロックされました'));
-    });
-    try {
-      // fixtureが将来DBを先に作るようになっても、既存DBを消して隠さずに失敗させる。
-      if (!created) throw new Error('アプリ起動前に新規DBを作成できませんでした');
-      const transaction = db.transaction(['documents', 'blocks', 'settings'], 'readwrite');
-      const completed = new Promise<void>((resolve, reject) => {
-        transaction.oncomplete = () => resolve();
-        transaction.onabort = () => reject(transaction.error ?? new Error('固定レコードの保存が中止されました'));
-        transaction.onerror = () => reject(transaction.error);
-      });
-      for (const document of documents) {
-        transaction.objectStore('documents').add({ ...document, cells: new Uint32Array(document.cells).buffer });
-      }
-      for (const block of blocks) transaction.objectStore('blocks').add(block);
-      transaction.objectStore('settings').add({ key: 'activeDocumentId', value: 'stored-chart-wide' });
-      // バックアップ日時の設定は入れず、IndexedDBにしか原本がない利用者の状態を再現する。
-      await completed;
-    } finally { db.close(); }
-  }, { documents: storedDocuments, blocks: storedBlocks });
-}
 
 /** アプリの読み出し処理も通さず、documents/blocks全件と選択中IDを読み取る。 */
 async function readStoredCharts(page: Page) {
@@ -162,7 +119,7 @@ async function expectDocumentList(page: Page, activeName: string) {
 
 test('ストレージにだけある編み図とブロックを起動・切り替え・2回の再読み込みで変えない', async ({ page }) => {
   // fixtures.tsはCSP監視のみ。初回の「/」へ移る前に、同じoriginで固定レコードを書き切る。
-  await seedStoredCharts(page);
+  await seedStoredCharts(page, { documents: storedDocuments, blocks: storedBlocks, activeDocumentId: 'stored-chart-wide' });
   expect(await readStoredCharts(page)).toStrictEqual({ ...expectedRecords, activeDocumentId: 'stored-chart-wide' });
   await page.goto('/');
   const board = page.getByLabel('編み図編集盤面');
@@ -189,7 +146,7 @@ test('ストレージにだけある編み図とブロックを起動・切り�
 
 test('範囲の消去は開いている編み図だけを変え、ストレージにだけあるほかの編み図とブロックを変えない', async ({ page }) => {
   await page.setViewportSize({ width: 1200, height: 900 });
-  await seedStoredCharts(page);
+  await seedStoredCharts(page, { documents: storedDocuments, blocks: storedBlocks, activeDocumentId: 'stored-chart-wide' });
   await page.goto('/');
   const board = page.getByLabel('編み図編集盤面');
   await expect(board).toHaveAttribute('aria-label', /^編み図編集盤面。8段、120目。記号4個。/);

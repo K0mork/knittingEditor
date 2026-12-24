@@ -1,4 +1,5 @@
 import { expect, type Page } from './fixtures';
+import { storedCharts } from './storage-helpers';
 
 /** 固定座標で操作するテストの盤面を、設定パネルから指定の大きさにそろえる。 */
 export async function resizeBoard(page: Page, rows: number, cols: number) {
@@ -15,21 +16,13 @@ export async function resizeBoard(page: Page, rows: number, cols: number) {
  * アプリの読み出し処理は通さず、保存の完了を外から確かめるために使う。
  */
 export async function storedBoards(page: Page) {
-  return page.evaluate(async () => {
-    const request = indexedDB.open('knitting-editor-v2');
-    const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
-    });
-    try {
-      const get = db.transaction('documents').objectStore('documents').getAll();
-      const documents = await new Promise<Array<{ rows: number; cols: number; cells: ArrayBuffer }>>((resolve, reject) => {
-        get.onsuccess = () => resolve(get.result);
-        get.onerror = () => reject(get.error);
-      });
-      return documents.map(({ rows, cols, cells }) => ({ rows, cols, stitches: new Uint32Array(cells).filter((value) => value !== 0).length }));
-    } finally { db.close(); }
-  });
+  const charts = await storedCharts(page);
+  return charts.map(({ rows, cols, cells }) => ({ rows, cols, stitches: cells.filter((value) => value !== 0).length }));
+}
+
+/** 端末内（IndexedDB）に保存された編み図のガイド線を読む。 */
+export async function savedLines(page: Page) {
+  return (await storedCharts(page)).flatMap((document) => document.guideLines ?? []);
 }
 
 /**
