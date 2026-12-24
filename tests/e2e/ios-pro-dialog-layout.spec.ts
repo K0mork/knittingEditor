@@ -8,6 +8,9 @@ import { expect, test } from './fixtures';
 const IOS_CSS = ['../../packages/editor-core/styles/base.css', '../../ios/Web/src/styles.css']
   .map((path) => readFileSync(new URL(path, import.meta.url), 'utf8')).join('\n');
 
+/** 44px。LinuxのWebKitは、44pxの要素を43.99999pxと返すことがある。 */
+const TAP_SIZE = 43.99;
+
 const dialog = (body: string, actions: string) => `<!doctype html><html lang="ja"><head><style>${IOS_CSS}
   :root { font-size: 17px !important; }</style></head><body><div class="app-dialog-backdrop"><section class="app-dialog pro-dialog">
   <h2>購入が見つかりませんでした</h2><div class="pro-dialog-body">${body}</div><div class="app-dialog-actions">${actions}</div>
@@ -24,7 +27,7 @@ test('復元の結果の3つのボタンを、標準の幅のiPhoneで一列に�
     }));
     expect(new Set(boxes.map((box) => box.top)).size, `幅${width}pxで折り返した`).toBe(1);
     for (const box of boxes) {
-      expect(box.height).toBeGreaterThanOrEqual(44);
+      expect(box.height).toBeGreaterThanOrEqual(TAP_SIZE);
       expect(box.clipped, `幅${width}pxで文字が欠けた`).toBe(false);
     }
   }
@@ -34,8 +37,8 @@ test('購入の案内の「サポート」は44px四方以上を押せて、行�
   await page.setViewportSize({ width: 390, height: 800 });
   await page.setContent(dialog('<p class="pro-dialog-note"><a href="#">サポート</a></p>', '<button type="button">閉じる</button>'));
   const link = (await page.locator('.pro-dialog-note a').boundingBox())!;
-  expect(link.width).toBeGreaterThanOrEqual(44);
-  expect(link.height).toBeGreaterThanOrEqual(44);
+  expect(link.width).toBeGreaterThanOrEqual(TAP_SIZE);
+  expect(link.height).toBeGreaterThanOrEqual(TAP_SIZE);
   const note = (await page.locator('.pro-dialog-note').boundingBox())!;
   expect(note.height).toBeLessThan(30);
 });
