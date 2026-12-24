@@ -34,6 +34,7 @@ struct KnittingEditorApp: App {
                 }
                 .onChange(of: scenePhase) { _, phase in
                     webViewModel.scenePhaseDidChange(isActive: phase == .active)
+                    if phase == .background { webViewModel.proStore.didEnterBackground() }
                     guard phase == .background || phase == .inactive else { return }
                     webViewModel.flushPendingSave()
                 }

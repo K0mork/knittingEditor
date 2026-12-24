@@ -117,11 +117,11 @@ final class ProStoreTests: XCTestCase {
         try await buyBeforeLaunch()
         let (store, _) = try await startedStore(pro: true)
         try await simulate(.generic(.networkError(URLError(.notConnectedToInternet))), forAPI: .loadProducts)
-        try await finish("価格の取得") { await store.loadPrice() }
+        try await finish("価格の取得") { await store.refreshForGuide() }
         XCTAssertEqual(store.status, ProStoreStatus(pro: true, displayPrice: nil, state: .failed, failure: .productUnavailable))
 
         try await simulate(nil, forAPI: .loadProducts)
-        try await finish("価格の取得") { await store.loadPrice() }
+        try await finish("価格の取得") { await store.refreshForGuide() }
         let product = try await Product.products(for: [ProStore.productID]).first
         XCTAssertEqual(store.status, ProStoreStatus(pro: true, displayPrice: try XCTUnwrap(product).displayPrice, state: .ready))
     }
@@ -196,6 +196,7 @@ final class ProStoreTests: XCTestCase {
     func testRefundRevokesTheEntitlement() async throws {
         let transaction = try await buyBeforeLaunch()
         let (store, _) = try await startedStore(pro: true)
+        try await waitUntil("購入の取引を完了させる") { await self.unfinishedProductIDs().isEmpty }
         try session.refundTransaction(identifier: UInt(transaction.id))
         try await waitUntil("返金を反映する") { store.status.pro == false }
         XCTAssertEqual(store.status.state, .ready)
@@ -320,32 +321,134 @@ final class ProStoreTests: XCTestCase {
         XCTAssertEqual(store.status.pro, true)
     }
 
-    /// 価格の取得が長引いていても復元と購入を始められ、後から届いた取得の失敗で状態を変えない。
-    func testSlowPriceDoesNotBlockRestoreOrPurchase() async throws {
-        let (store, recorder) = try await startedStore()
+    /// App Storeの国が変わったら、前の国の価格を出さずに取得し直す。利用権限と承認待ちは変えない。
+    func testStorefrontChangeReloadsThePrice() async throws {
+        let (store, _) = try await startedStore()
+        store.confirmPurchase = { _ in .pending }
+        try await finish("購入") { await store.purchase() }
+        let firstPrice = try XCTUnwrap(store.status.displayPrice)
+        XCTAssertEqual(store.status.state, .pending)
+
         let fetch = store.fetchProduct
-        for purchasing in [false, true] {
-            var finishFetch: CheckedContinuation<Product?, Never>?
-            store.fetchProduct = { await withCheckedContinuation { finishFetch = $0 } }
-            let loading = Task { await store.loadPrice() }
-            try await waitUntil("価格の取得が始まる") { finishFetch != nil }
-            XCTAssertEqual(store.status.state, .loading)
-
-            if purchasing {
-                store.fetchProduct = fetch
-                try await finish("購入") { await store.purchase() }
-            } else {
-                try await finish("復元") { await store.restore() }
-                XCTAssertTrue(recorder.statuses.contains { $0.state == .restoring })
-            }
-            let settled = store.status
-            XCTAssertEqual(settled.pro, purchasing)
-            XCTAssertEqual(settled.state, .ready)
-
-            finishFetch?.resume(returning: nil)
-            await loading.value
-            XCTAssertEqual(store.status, settled)
+        var releaseFetch: CheckedContinuation<Void, Never>?
+        store.fetchProduct = {
+            await withCheckedContinuation { releaseFetch = $0 }
+            return await fetch()
         }
+        session.storefront = "USA"
+        session.locale = Locale(identifier: "en_US")
+        try await waitUntil("新しい国で価格の取得が始まる") { releaseFetch != nil }
+        XCTAssertEqual(store.status, ProStoreStatus(pro: false, displayPrice: nil, state: .pending))
+
+        store.fetchProduct = fetch
+        releaseFetch?.resume()
+        try await waitUntil("新しい価格を表示する") { store.status.displayPrice != nil }
+        XCTAssertNotEqual(store.status.displayPrice, firstPrice)
+        XCTAssertEqual(store.status.pro, false)
+        XCTAssertEqual(store.status.state, .pending, "価格が届いても承認待ちを隠さない")
+    }
+
+    /// 取得の途中で国が変わったら、後から届いた前の国の商品を使わない。
+    func testProductOfThePreviousStorefrontIsDropped() async throws {
+        let (store, recorder) = try await startedStore()
+        let found = await store.fetchProduct()
+        let product = try XCTUnwrap(found)
+        var fetches: [CheckedContinuation<Product?, Never>] = []
+        store.fetchProduct = { await withCheckedContinuation { fetches.append($0) } }
+        let loading = Task { await store.refreshForGuide() }
+        try await waitUntil("価格の取得が始まる") { fetches.count == 1 }
+        store.storefrontDidChange()
+        try await waitUntil("新しい国で取得し直す") { fetches.count == 2 }
+
+        fetches[0].resume(returning: product)
+        await Task.yield()
+        XCTAssertNil(store.status.displayPrice)
+        XCTAssertEqual(store.status.state, .loading)
+        fetches[1].resume(returning: product)
+        await loading.value
+        XCTAssertEqual(store.status, ProStoreStatus(pro: false, displayPrice: product.displayPrice, state: .ready))
+        XCTAssertEqual(fetches.count, 2)
+        XCTAssertFalse(recorder.statuses.contains { $0.failure != nil })
+    }
+
+    /// 価格の取得が遅い間に復元し、案内を開き直しても、取得は1つだけにする。価格が届けば購入でき、失敗と伝えない。
+    func testOverlappingRequestsShareOnePriceFetch() async throws {
+        let (store, recorder) = try await startedStore()
+        let found = await store.fetchProduct()
+        let product = try XCTUnwrap(found)
+        var fetches: [CheckedContinuation<Product?, Never>] = []
+        store.fetchProduct = { await withCheckedContinuation { fetches.append($0) } }
+
+        let first = Task { await store.refreshForGuide() }
+        try await waitUntil("価格の取得が始まる") { fetches.count == 1 }
+        try await finish("復元") { await store.restore() }
+        let checked = store.checkEntitlement
+        var checks = 0
+        store.checkEntitlement = { checks += 1; return await checked() }
+        let second = Task { await store.refreshForGuide() }
+        try await waitUntil("開き直した案内が確かめ直す") { checks == 1 }
+
+        fetches[0].resume(returning: product)
+        await first.value
+        await second.value
+        XCTAssertEqual(fetches.count, 1)
+        XCTAssertEqual(store.status, ProStoreStatus(pro: false, displayPrice: product.displayPrice, state: .ready))
+        XCTAssertFalse(recorder.statuses.contains { $0.failure != nil })
+    }
+
+    /// 価格が届いても、復元の失敗などほかの失敗を隠さない。
+    func testPriceArrivingDoesNotHideRestoreFailure() async throws {
+        let (store, _) = try await startedStore()
+        let offline = StoreKitError.networkError(URLError(.notConnectedToInternet))
+        try await simulate(.generic(offline), forAPI: .appStoreSync)
+        try await finish("復元") { await store.restore() }
+        XCTAssertEqual(store.status, ProStoreStatus(pro: false, displayPrice: nil, state: .failed, failure: .restoreFailed))
+
+        try await simulate(nil, forAPI: .appStoreSync)
+        try await finish("価格の取得") { await store.refreshForGuide() }
+        let product = try await Product.products(for: [ProStore.productID]).first
+        XCTAssertEqual(
+            store.status,
+            ProStoreStatus(pro: false, displayPrice: try XCTUnwrap(product).displayPrice, state: .failed, failure: .restoreFailed),
+            "価格が届いても復元の失敗を隠さない"
+        )
+    }
+
+    /// 承認されなかったことは届かない。背面に回った後で案内を開き直したら、待つのをやめる。
+    /// 支払いの確認で別のアプリから戻っただけのときと、背面に回らずに開き直したときは、待ったままにする。
+    func testDeclinedPurchaseStopsWaitingWhenTheGuideIsOpenedLater() async throws {
+        let (store, _) = try await startedStore()
+        store.confirmPurchase = { _ in .pending }
+        try await finish("購入") { await store.purchase() }
+        XCTAssertEqual(store.status.state, .pending)
+        try await finish("案内の開き直し") { await store.refreshForGuide() }
+        XCTAssertEqual(store.status.state, .pending)
+
+        store.didEnterBackground()
+        try await finish("前面に戻ったときの確認") { await store.recheckUnlessEntitled() }
+        XCTAssertEqual(store.status.state, .pending)
+        try await finish("案内の開き直し") { await store.refreshForGuide() }
+        XCTAssertEqual(store.status.pro, false)
+        XCTAssertEqual(store.status.state, .ready)
+    }
+
+    /// 価格の取得が長引いていても復元と購入を始められ、後から届いた取得の失敗で状態を変えない。
+    func testSlowPriceDoesNotBlockRestore() async throws {
+        let (store, recorder) = try await startedStore()
+        var finishFetch: CheckedContinuation<Product?, Never>?
+        store.fetchProduct = { await withCheckedContinuation { finishFetch = $0 } }
+        let loading = Task { await store.refreshForGuide() }
+        try await waitUntil("価格の取得が始まる") { finishFetch != nil }
+        XCTAssertEqual(store.status.state, .loading)
+
+        try await finish("復元") { await store.restore() }
+        XCTAssertTrue(recorder.statuses.contains { $0.state == .restoring })
+        XCTAssertEqual(store.status, ProStoreStatus(pro: false, state: .loading), "まだ価格を取得している")
+
+        // 取得に失敗したら、押せない「購入」だけを残さず、再試行できるように伝える。
+        finishFetch?.resume(returning: nil)
+        await loading.value
+        XCTAssertEqual(store.status, ProStoreStatus(pro: false, state: .failed, failure: .productUnavailable))
     }
 
     private final class Message: WKScriptMessage {
