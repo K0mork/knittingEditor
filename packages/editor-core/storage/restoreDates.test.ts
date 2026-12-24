@@ -5,8 +5,9 @@ import { Board } from '../model/Board';
 import { BACKUP_REMINDER_STALE_MS, backupReminderKind } from '../state/backupReminder';
 import { MAX_DATE_TIME } from '../util/dateTime';
 import {
-  createDocument, getLastBackupAt, importBackup, listDocuments, renameDocument, saveDocument, type ChartDocument,
+  createDocument, getLastBackupAt, importBackup, listDocuments, renameDocument, saveDocument,
 } from './database';
+import type { ChartDocument } from './chartDocument';
 import { compareDocuments } from './documentOrder';
 
 function backup(documents: unknown[]) {

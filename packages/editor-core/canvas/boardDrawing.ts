@@ -1,11 +1,11 @@
 import type { Board, PatternBlock, Point, Rect } from '../model/Board';
 import { boardSurface, DEFAULT_BACKGROUND_COLOR } from '../model/boardColors';
 import { STITCHES } from '../stitches/catalog';
-import { drawCell } from '../stitches/drawCell';
-import { labelStride, showsLabel } from '../export/labels';
+import { drawCell } from '../drawing/drawCell';
+import { labelStride, showsLabel } from '../drawing/labels';
 import type { CanvasMode } from './BoardCanvas';
-import { drawGuideLine } from './guideLines';
-import { strokeGrid, type GridLineStyle } from './strokeGrid';
+import { drawGuideLine } from '../drawing/guideLines';
+import { strokeGrid, type GridLineStyle } from '../drawing/strokeGrid';
 import { LABEL_SIZE, type Viewport } from './viewportGeometry';
 
 /**

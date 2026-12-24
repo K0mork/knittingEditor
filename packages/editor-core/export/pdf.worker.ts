@@ -1,5 +1,5 @@
 import { normalizeGuideLines, type GuideLine } from '../model/guideLines';
-import { GUIDE_LINE_SHAPE, guideLineColor } from '../canvas/guideLines';
+import { GUIDE_LINE_SHAPE, guideLineColor } from '../drawing/guideLines';
 /// <reference lib="webworker" />
 import { exportLegend } from './annotations';
 import { CREDIT_NAME, CREDIT_URL, creditQr } from './credit';
@@ -11,7 +11,7 @@ import { boardSurface, DEFAULT_BACKGROUND_COLOR } from '../model/boardColors';
 import { PDF_CREDIT_QR, PDF_LEGEND_CELL_SIZE, PDF_LEGEND_ROW_PADDING, pdfLegendColumns, pdfLegendRows, type PdfLegendRow, PDF_LABEL_FONT_SIZE, PDF_LABEL_GAP, pdfLabelWidth, pdfPageLayout, type PdfLayoutOptions, type PdfTile } from './pdfLayout';
 import { errorMessage } from '../util/errors';
 import type { WorkerReadyMessage } from '../util/workerStarter';
-import { labelStride, showsLabel } from './labels';
+import { labelStride, showsLabel } from '../drawing/labels';
 import { majorGridLines } from '../model/gridLines';
 
 export interface PdfRequest extends PdfLayoutOptions {

@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { packCell } from '../model/Board';
 import { STITCH_BY_KEY } from '../stitches/catalog';
 import { runBackupTask, type BackupResponse } from './backupTask';
-import type { ChartDocument } from './database';
+import type { ChartDocument } from './chartDocument';
 afterEach(() => vi.unstubAllGlobals());
 it.each(['event', 'response', 'throw'])('reports a meaningful backup failure: %s', async (mode) => {
   vi.stubGlobal('Worker', class {
@@ -34,7 +34,7 @@ it.each(['encode', 'decode'] as const)('transfers the original buffers after rea
   });
   const cells = new ArrayBuffer(16);
   const task = operation === 'encode'
-    ? { operation, documents: [{ cells } as import('./database').ChartDocument], blocks: [] }
+    ? { operation, documents: [{ cells } as import('./chartDocument').ChartDocument], blocks: [] }
     : { operation, data: new Uint8Array(cells) };
   const pending = task.operation === 'encode' ? runBackupTask(task) : runBackupTask(task);
   expect(postMessage).not.toHaveBeenCalled();

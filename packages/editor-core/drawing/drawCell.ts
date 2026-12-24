@@ -1,6 +1,6 @@
 import { cellColor, cellStitchId, colorHex } from '../model/Board';
-import { STITCH_BY_ID } from './catalog';
-import { drawGlyph } from './glyphs';
+import { STITCH_BY_ID } from '../stitches/catalog';
+import { drawGlyph } from './drawGlyph';
 
 /**
  * packed値1セル分の記号を描く。画面の盤面とPNG出力で共有する。

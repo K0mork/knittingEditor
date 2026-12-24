@@ -1,0 +1,17 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2022", "WebWorker"],
+    "types": []
+  },
+  "include": [
+    "packages/editor-core/model/**/*.ts",
+    "packages/editor-core/stitches/**/*.ts"
+  ],
+  "exclude": [
+    "packages/editor-core/model/**/*.test.ts",
+    "packages/editor-core/model/**/*.test-helper.ts",
+    "packages/editor-core/stitches/**/*.test.ts",
+    "packages/editor-core/stitches/**/*.test-helper.ts"
+  ]
+}
