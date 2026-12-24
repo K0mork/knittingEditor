@@ -22,6 +22,7 @@ export interface ProDialogsProps {
 }
 
 const PURCHASE_FEATURES = '編み進めモードで、すべての段を使えます。買い切りで、追加の定期料金はありません。';
+const RESTORE_ONLY_TEXT = '以前、この端末でProを確認しています。「購入を復元」をお試しください。';
 const SUPPORT_URL = 'https://knittingeditor.com/support/';
 const RESTORE_MISSING_TEXT = 'Proの購入が見つかりません。「Proの購入・復元」から復元できます。';
 
@@ -38,8 +39,11 @@ function restoreStatusText(status: NativeStoreStatus): string {
   return purchaseStatusText(status);
 }
 
-/** 以前Proを確認した端末の開始前案内に出す、実際の状態の文。 */
-function startRestoreStatusText(status: NativeStoreStatus): string {
+/** 開始前の案内に出す、購入の状態の文。はじめての人には、完了待ちだけを伝える。 */
+function startStateText(status: NativeStoreStatus, seenBefore: boolean): string {
+  if (status.pro === null) return '購入の状態を確認しています。';
+  if (status.state === 'pending') return purchaseStatusText(status);
+  if (status.pro || !seenBefore) return '';
   if (status.state === 'ready' || (status.state === 'failed' && status.failure === 'restoreFailed')) return RESTORE_MISSING_TEXT;
   return purchaseStatusText(status);
 }
@@ -102,14 +106,13 @@ export function ProDialogs({
   // 確認が終わるまでの間も、以前Proを確認した端末では、価格と「購入」を一度も見せない。
   const restoreOnly = kind === 'restore' || (kind === 'purchase' && !purchaseChosen && seenBefore && status.pro !== true);
   const startPriceText = status.displayPrice !== null ? `価格：${status.displayPrice}` : '';
-  const startStatusText = status.pro === null
-    ? '購入の状態を確認しています。'
-    : restoreFirst ? startRestoreStatusText(status) : '';
+  const startStatusText = kind === 'start' ? startStateText(status, seenBefore) : '';
   const purchasePriceText = kind !== 'start' && kind !== 'restoreResult' && status.pro !== true && !restoreOnly && status.displayPrice !== null
     ? `価格：${status.displayPrice}` : '';
   const announcement = useChangedAnnouncement(
     kind === 'start' ? startPriceText : purchasePriceText,
-    kind === 'start' ? startStatusText : '',
+    // 開いている間にProを失うと、案内が復元だけに替わる。
+    kind === 'purchase' && restoreOnly ? RESTORE_ONLY_TEXT : startStatusText,
   );
   // 開いたときの主なボタンは、開いたときの状態で決める。状態が変わってもフォーカスを動かし直さない。
   const initialSelectorRef = useRef(kind === 'start' && restoreFirst
@@ -133,11 +136,9 @@ export function ProDialogs({
   let actions;
   if (kind === 'start') {
     title = '編み進めモード';
-    const startStateText = status.pro !== null && restoreFirst ? startRestoreStatusText(status) : '';
     description = <>
       <p>{startBody(status)}</p>
-      {status.pro === null && <p>購入の状態を確認しています。</p>}
-      {startStateText !== '' && <p>{startStateText}</p>}
+      {startStatusText !== '' && <p>{startStatusText}</p>}
     </>;
     actions = <>
       <button type="button" className={restoreFirst ? undefined : 'primary'} onClick={onStartTrial}>無料で試す</button>
@@ -156,9 +157,11 @@ export function ProDialogs({
       </>;
   } else {
     title = '棒針編み図エディタ Pro';
+    // 開いている間にProを失っても「閉じる」のフォーカスを保つため、どちらの並びでも同じ`key`にする。
+    const close = <button key="close" type="button" className={status.pro === true ? 'primary' : undefined} onClick={onClose}>閉じる</button>;
     if (status.pro === true) {
       description = <p>Proを使えます。</p>;
-      actions = <button type="button" className="primary" onClick={onClose}>閉じる</button>;
+      actions = [close];
     } else {
       const purchaseDisabled = status.displayPrice === null
         || status.state === 'purchasing' || status.state === 'restoring'
@@ -167,7 +170,7 @@ export function ProDialogs({
       const productUnavailable = !restoreOnly && status.state === 'failed' && status.failure === 'productUnavailable';
       const statusText = restoreOnly ? restoreStatusText(status) : purchaseStatusText(status);
       description = <>
-        <p>{restoreOnly ? '以前、この端末でProを確認しています。「購入を復元」をお試しください。' : PURCHASE_FEATURES}</p>
+        <p>{restoreOnly ? RESTORE_ONLY_TEXT : PURCHASE_FEATURES}</p>
         {!restoreOnly && status.displayPrice !== null && <p className="pro-dialog-price">価格：{status.displayPrice}</p>}
         <div className="pro-dialog-status-row">
           <p className="pro-dialog-status" role="status" aria-live="polite" aria-atomic="true">{statusText}</p>
@@ -175,11 +178,11 @@ export function ProDialogs({
         </div>
         {!restoreOnly && <p className="pro-dialog-note"><a href={SUPPORT_URL} rel="noreferrer">サポート</a></p>}
       </>;
-      actions = <>
-        {!restoreOnly && <button type="button" className="primary" aria-disabled={purchaseDisabled || undefined} onClick={() => { if (!purchaseDisabled) onPurchase(); }}>購入</button>}
-        <button type="button" className={restoreOnly ? 'primary' : undefined} aria-disabled={restoreDisabled || undefined} onClick={() => { if (!restoreDisabled) onRestore(); }}>購入を復元</button>
-        <button type="button" onClick={onClose}>閉じる</button>
-      </>;
+      actions = [
+        !restoreOnly && <button key="purchase" type="button" className="primary" aria-disabled={purchaseDisabled || undefined} onClick={() => { if (!purchaseDisabled) onPurchase(); }}>購入</button>,
+        <button key="restore" type="button" className={restoreOnly ? 'primary' : undefined} aria-disabled={restoreDisabled || undefined} onClick={() => { if (!restoreDisabled) onRestore(); }}>購入を復元</button>,
+        close,
+      ];
     }
   }
 

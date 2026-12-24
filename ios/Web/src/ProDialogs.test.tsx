@@ -141,6 +141,13 @@ describe('ProDialogs start dialog', () => {
     }
   });
 
+  it('tells a first-time buyer that the purchase is still waiting, and nothing else about the state', async () => {
+    const dialog = await renderProDialogs({ status: statusOf({ displayPrice: PRICE, state: 'pending' }) });
+    expect(dialog.container.textContent).toContain('購入手続きの完了待ちです。');
+    await dialog.update({ status: statusOf({ displayPrice: PRICE, state: 'failed', failure: 'purchaseFailed' }) });
+    expect(dialog.container.querySelectorAll('.pro-dialog-body p')).toHaveLength(1);
+  });
+
   it('focuses Pro（購入・復元） first when it is the primary button of the start dialog', async () => {
     const view = await renderProDialogs({ status: statusOf({ pro: false }), seenBefore: true });
     view.focusFrame();
@@ -301,6 +308,18 @@ describe('ProDialogs purchase dialog', () => {
     expect(view.container.querySelector('.pro-dialog-status')).toBeNull();
     expect(view.container.querySelector('a')).toBeNull();
     expect(view.props.onRequestStatus).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the focus and reads the new guidance when Pro is lost while the dialog is open', async () => {
+    const dialog = await renderProDialogs({ kind: 'purchase', status: statusOf({ pro: true }), seenBefore: true });
+    const live = () => dialog.container.querySelector('.visually-hidden[role="status"]')?.textContent;
+    const close = dialog.button('閉じる');
+    close.focus();
+    expect(live()).toBe('');
+    await dialog.update({ status: statusOf({ pro: false }) });
+    expect(dialog.labels()).toEqual(['購入を復元', '閉じる']);
+    expect(document.activeElement).toBe(close);
+    expect(live()).toBe('以前、この端末でProを確認しています。「購入を復元」をお試しください。');
   });
 
   it('announces a price change in the purchase dialog without reading the opening price twice', async () => {

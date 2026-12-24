@@ -617,6 +617,30 @@ describe('App Pro trial flow', () => {
     expect(document.activeElement).toBe(entry());
   });
 
+  it.each([['購入の案内', ['Proの購入・復元']], ['復元の結果', ['Proの購入・復元', '購入を復元']]] as const)(
+    'returns focus to the entry button after moving on to %s and closing it', async (_name, path) => {
+      await renderApp();
+      await sendStore({ pro: false, displayPrice: PRICE, state: 'ready' });
+      await click(entry());
+      // 案内の中へフォーカスが移るのは、次の画面の更新のとき。
+      const frame = async () => {
+        await act(async () => { await new Promise((resolve) => requestAnimationFrame(resolve)); });
+        expect(dialog()!.contains(document.activeElement)).toBe(true);
+      };
+      await frame();
+      for (const label of path) { await click(dialogButton(label)); await frame(); }
+      if (path.length === 2) {
+        await sendStore({ state: 'restoring' });
+        await sendStore({ state: 'ready' });
+        expect(dialogTitle()).toBe('購入が見つかりませんでした');
+        await frame();
+      }
+      await click(dialogButton('閉じる'));
+      expect(dialog()).toBeNull();
+      expect(document.activeElement).toBe(entry());
+    },
+  );
+
   it('returns focus to the documents button after closing the Pro dialog', async () => {
     await renderApp();
     await sendStore({ pro: false, displayPrice: PRICE, state: 'ready' });

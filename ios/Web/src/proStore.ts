@@ -74,8 +74,9 @@ export function useProStore(): ProStoreState {
       restoringRef.current = false;
       restoreRequestedRef.current = false;
       // ここは`pro === true`ではないと分かっている。承認待ちへ戻ったときは、結果として扱わない。
-      if (next.state === 'ready') setRestoreResult('notFound');
-      else if (next.state === 'failed' && next.failure === 'restoreFailed') setRestoreResult('failed');
+      if (next.state === 'failed' && next.failure === 'restoreFailed') setRestoreResult('failed');
+      // 復元の後も価格を取得していれば`loading`、取得に失敗していれば`failed`で届く。
+      else if (next.state !== 'pending') setRestoreResult('notFound');
     }
     setStatus(next);
   }), []);
