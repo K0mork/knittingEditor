@@ -2,6 +2,8 @@ import { NO_ANALYTICS } from '../analytics';
 import { act } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import * as database from '../storage/database';
+import { encodeBackup } from '../storage/backupCodec';
+import { createGuideNavigation } from './guideNavigation';
 import { useEditorController } from './useEditorController';
 import {
   askConfirm, edit, editor, quota, root, setEditor, setUpEditorControllerTest, source, track,
@@ -82,6 +84,43 @@ describe('save failure analytics', () => {
     expect(editor.session.saveFailed).toBe(true);
     expect(editor.session.dirty).toBe(true);
     expect(editor.notices.message).toContain('保存');
+  });
+});
+
+describe('user operations waiting for a failed autosave', () => {
+  const generic = '変更を保存できませんでした。バックアップを書き出してください。';
+  const openGuide = () => createGuideNavigation({
+    save: () => editor.session.saveNow(), notify: editor.notices.notify, navigate: vi.fn(),
+  })('/guide/', '使い方');
+
+  // 理由だけを知らせる操作は共通の文言、自分の文言を持つ操作はその文言が最後に残る。
+  it.each([
+    ['restore', () => editor.backups.restore(new File([encodeBackup([source], [])], 'restore.knit')), generic],
+    ['create', () => editor.charts.createNewDocument(), '編み図を作成できませんでした。変更を保存してから、もう一度お試しください。'],
+    ['rename', () => editor.charts.renameChart(source), '編み図の名前を変更できませんでした。変更を保存してから、もう一度お試しください。'],
+    ['delete', () => editor.charts.deleteChart(source), '編み図を削除できませんでした。変更を保存してから、もう一度お試しください。'],
+    ['guide', openGuide, '編集を保存できなかったため、使い方を開きませんでした。「出力」からバックアップを書き出してください。'],
+  ] as const)('leaves the right notice after %s and tracks the failure once', async (_name, operation, message) => {
+    const before = await database.listDocuments();
+    let fail!: () => void;
+    vi.spyOn(database, 'saveDocument').mockImplementationOnce(() => new Promise((_resolve, reject) => { fail = () => reject(quota); }));
+    await edit();
+    const board = editor.session.board!;
+    const cells = [...board.cells];
+    let running!: Promise<unknown>;
+    await act(async () => { running = Promise.all([editor.session.saveNow('autosave'), operation()]); });
+    await act(async () => { fail(); await running; });
+    expect(editor.notices.message).toBe(message);
+    expect(editor.notices.busy).toBeUndefined();
+    expect(track.mock.calls.filter(([name]) => name === 'save_failed')).toEqual([
+      ['save_failed', { save_trigger: 'autosave', failure_reason: 'storage_quota' }],
+    ]);
+    expect(await database.listDocuments()).toEqual(before);
+    expect(editor.session.activeDocument?.id).toBe(source.id);
+    expect(editor.session.board).toBe(board);
+    expect([...board.cells]).toEqual(cells);
+    expect(editor.session.canUndo).toBe(true);
+    expect(editor.session.dirty).toBe(true);
   });
 });
 

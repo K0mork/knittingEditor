@@ -286,6 +286,59 @@ describe('useEditorSession', () => {
     await view.unmount();
   });
 
+  it.each([
+    ['autosave', ['autosave', 'manual']],
+    ['background', ['background', 'manual']],
+    // 利用者の操作が始めた保存の失敗は、その操作の分として知らせてある。
+    ['manual', ['manual']],
+  ] as const)('reports a failed %s once to the user operations waiting for it', async (trigger, reported) => {
+    let fail!: () => void;
+    mocks.saveDocument.mockImplementationOnce(() => new Promise((_resolve, reject) => { fail = () => reject(new Error('書き込みに失敗')); }));
+    const view = await renderSession();
+    await act(async () => { view.session.changed(); });
+    let outcomes!: Promise<string[]>;
+    await act(async () => {
+      outcomes = Promise.all([
+        view.session.saveNow(trigger), view.session.switchDocument(chart('b', 20)), view.session.saveNow(), view.session.saveNow('background'),
+      ]);
+    });
+    await act(async () => { fail(); expect(await outcomes).toEqual(['failed', 'failed', 'failed', 'failed']); });
+    expect(mocks.saveDocument).toHaveBeenCalledTimes(1);
+    expect(view.saveErrors).toEqual(reported);
+    expect(view.session.dirty).toBe(true);
+    await view.unmount();
+  });
+
+  it('stays silent when only an automatic save waits for a failed autosave', async () => {
+    let fail!: () => void;
+    mocks.saveDocument.mockImplementationOnce(() => new Promise((_resolve, reject) => { fail = () => reject(new Error('書き込みに失敗')); }));
+    const view = await renderSession();
+    await act(async () => { view.session.changed(); });
+    let outcomes!: Promise<string[]>;
+    await act(async () => { outcomes = Promise.all([view.session.saveNow('autosave'), view.session.saveNow('background')]); });
+    await act(async () => { fail(); expect(await outcomes).toEqual(['failed', 'failed']); });
+    expect(view.saveErrors).toEqual(['autosave']);
+    await view.unmount();
+  });
+
+  it('reports to the user operation when the next save started by another waiter fails', async () => {
+    let release!: () => void;
+    mocks.saveDocument.mockImplementationOnce((document: ChartDocument) => new Promise((resolve) => { release = () => resolve({ ...document, updatedAt: 50 }); }));
+    const view = await renderSession();
+    await act(async () => { view.session.changed(); });
+    let outcomes!: Promise<string[]>;
+    await act(async () => {
+      outcomes = Promise.all([view.session.saveNow('autosave'), view.session.saveNow('background'), view.session.saveNow()]);
+    });
+    // 書き込み中に入った編集は、先に待っていた`background`が続けて書き込み、手動の保存はそれに合流する。
+    await act(async () => { view.session.changed(); });
+    mocks.saveDocument.mockRejectedValueOnce(new Error('書き込みに失敗'));
+    await act(async () => { release(); expect(await outcomes).toEqual(['pending', 'failed', 'failed']); });
+    expect(mocks.saveDocument).toHaveBeenCalledTimes(2);
+    expect(view.saveErrors).toEqual(['background', 'manual']);
+    await view.unmount();
+  });
+
   it('writes pending edits before switching to another chart', async () => {
     const view = await renderSession();
     await act(async () => { view.session.changed(); });
