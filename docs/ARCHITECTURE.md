@@ -43,19 +43,20 @@
 
 `.github/workflows/ci.yml`は変更範囲を判定し、必要なジョブだけを実行する。
 
-- `changes`: 変更範囲を判定する。判定できないときはWeb・iOS Web・Simulatorのすべてをtrueにして通す。Simulatorの要否は`ios_native`で分ける。
-- `web`: `npm run typecheck`、`npm run lint`、`npm test`、`npm run build`、`npm run check:dist`、`npm run test:e2e`を実行する。`npm test`は`packages/**`、`src/**`、`scripts/**`のテストを対象とし、Playwrightは`chromium-mobile`・`webkit-mobile`・`chromium-desktop`で実行する。
-- `ios_web`: `ios/Web`の型検査とVitest、ルートからの`npm run lint`を実行する。共通コード、iOS、ワークフローの変更で走る。
-- `ios`: `ios/`または`.github/workflows/`の変更があるときだけ、iPhone 17で、`ios/project.yml`から得たすべての`bundle.unit-test`ターゲット、`ios/UITests/pr-smoke-ui-tests.txt`のUIスモークテスト、Debugオフラインbundle検査を実行する。共通コードだけの変更は、マージ後のFull iOS validationで確かめる。
+- `changes`: 変更範囲を判定する。判定できないときは、Webの配信・E2E・iOS Web・Simulatorのすべてを必要とみなす。E2Eの要否は`e2e`、Simulatorの要否は`ios_native`で分ける。
+- `unit`: 変更範囲によらず常に`npm run typecheck`、`npm run lint`、`npm test`とワークフローの構文検査を実行する。`npm test`は`packages/**`、`src/**`、`scripts/**`のテストを対象とし、文書やiOSのファイルを読むテストも含む。
+- `web`: `npm run build`、`npm run check:dist`、`npm run test:e2e`を実行し、配信する成果物を作る。Playwrightは`chromium-mobile`・`webkit-mobile`・`chromium-desktop`で実行する。Web・共通コード・ワークフローの変更と、E2Eが読むiOSのファイル（`ios/Web/`、`ios/test-fixtures/`）の変更で走る。
+- `ios_web`: `ios/Web`の型検査とVitestを実行する。共通コード、iOS、ワークフローの変更で走る。
+- `ios`: `ios/`または`.github/workflows/`の変更があるときだけ、iPhone 17で、`ios/project.yml`から得たすべての`bundle.unit-test`ターゲット、`ios/UITests/pr-smoke-ui-tests.txt`のUIスモークテスト、Debugオフラインbundle検査を実行する。コミットした`ios/knittingEditor.xcodeproj`が`ios/project.yml`と揃っていることも確かめる。共通コードだけの変更は、マージ後のFull iOS validationで確かめる。`main`へのpushでは走らせず、配信を待たせない。
 - `app_store_docs`: 変更範囲によらず常に実行し、App Store提出文書とPR UIスモーク一覧を検査する。
-- `ci-gate`: `changes`、`app_store_docs`、変更範囲に応じた`web`・`ios_web`・`ios`の結果を検査する。`ios_web`は共通コード・iOS・ワークフローの変更、`ios`は`ios/`またはワークフローの変更のときに必須とする。必要なジョブのskip・失敗・キャンセルも失敗として扱う。
-- `main`へのpushでWebまたは共通コードの変更を含むときは、`ci-gate`成功後にPages artifactをデプロイし、`deploy`の後に`smoke`で本番を確認する。iOS専用更新では再公開しない。
+- `ci-gate`: `changes`、`unit`、`app_store_docs`、変更範囲に応じた`web`・`ios_web`・`ios`の結果を検査する。`ios_web`は共通コード・iOS・ワークフローの変更、`ios`はPRでの`ios/`またはワークフローの変更のときに必須とする。必要なジョブのskip・失敗・キャンセルも失敗として扱う。
+- `main`へのpushでWebまたは共通コードの変更を含むときは、`ci-gate`成功後にPages artifactをデプロイし、`deploy`の後に`smoke`で本番を確認する。iOS専用更新では再公開しない。やり直したrunの`deploy`は、より新しい版が配信されていれば失敗する。本番を配信し直すときは、`main`で`ci.yml`を手動実行する。
 
 `.github/workflows/ios-full.yml`は、関連する`main`へのマージ後、毎晩（18:23 UTC）、手動実行時に、Pagesのゲートとは別に実行する。夜間は、同じコミットの成功した実行があれば走らせない。
 
 - `ios_full`: iPhone 17・iPad (A16)の全単体／UIテストとDebug bundle検査、iPhone SE (3rd generation)での`ios/UITests/device-ui-tests.txt`の一覧のUIテスト。iPadのUI除外一覧は使わない。
 - `app_update`: iPhone 17で、最新のリリースのタグから作ったアプリが保存した編み図を、今のコミットのアプリへ更新したあとに読めることを確認する。端末の形に依存しないため、iPadでは繰り返さない。
-- `release_archive`: unsigned Release Archiveを作り、同梱資産を検査する。
+- `release_archive`: 提出用のアーカイブを作る手元のXcodeと同じ版でunsigned Release Archiveを作り、同梱資産を検査する。Simulatorを使うジョブのXcodeは、CIのイメージにあるiOS Simulatorの版に合わせる。
 
 `.github/workflows/ios-full-failure.yml`は、Full iOS validationが`main`（push・夜間・手動実行）で失敗して終わったときに動く。判断は`scripts/ios-full-failure.mjs`が行う。
 

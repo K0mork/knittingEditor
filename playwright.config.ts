@@ -18,6 +18,8 @@ const baseURL = `http://127.0.0.1:${port}`;
 export default defineConfig({
   testDir: './tests/e2e',
   fullyParallel: true,
+  // 既定はCPUの半分で、CIのランナー（4コア）では2になる。E2Eの時間がPRの待ち時間の大半を占めるので、CIだけ増やす。
+  workers: process.env.CI ? 3 : undefined,
   timeout: 45_000,
   reporter: 'list',
   use: { baseURL, trace: 'retain-on-failure' },
