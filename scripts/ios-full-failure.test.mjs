@@ -296,6 +296,17 @@ describe('handleFailure', () => {
     expect(output.join('\n')).toContain(`\`${iphoneJob}\`、\`${ipadJob}\``);
   });
 
+  it.each(['failure', 'cancelled'])('reruns the whole run when one job failed and another hit the time limit (%s)', async (conclusion) => {
+    const { github, posts } = fakeGitHub({
+      conclusion,
+      jobs: { '10/1': [failedJob(1), cancelledJob(2, ipadJob)] },
+      annotations: { 2: [timeoutAnnotation] },
+      logs: { 1: seedProbeLog, 2: '' },
+    });
+    expect(await handleFailure({ github, runId: '10', attempt: 1, log: () => {} })).toMatchObject({ rerun: true, report: null });
+    expect(posts.map(({ path }) => path)).toEqual(['/actions/runs/10/rerun']);
+  });
+
   it('opens an issue naming the job when the second attempt hits the time limit', async () => {
     const { github, posts } = fakeGitHub({
       attempt: 2,

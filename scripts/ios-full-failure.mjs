@@ -141,15 +141,14 @@ async function failedJobsOfAttempt(github, runId, attempt) {
   return failed;
 }
 
-// 実行全体の結論がfailureなら失敗したジョブだけを再実行する。時間切れで止まった実行はcancelledになり、
-// rerun-failed-jobsが取り消されたジョブを含むか文書化されていないので、1ジョブならそのジョブ、そうでなければ実行全体を再実行する。
-function rerunTarget(run, runId, timedOutJobs) {
-  if (run.conclusion === 'failure') {
+// 時間切れのジョブは`cancelled`になり、rerun-failed-jobsがそれを含むとは文書に書かれていない。時間切れが
+// あるときは、止まったのが1ジョブだけならそのジョブを、ほかにも失敗したジョブがあれば実行全体を再実行する。
+function rerunTarget(runId, jobs) {
+  if (!jobs.some((job) => job.timedOut)) {
     return { path: `/actions/runs/${runId}/rerun-failed-jobs`, label: '失敗したジョブ' };
   }
-  if (timedOutJobs.length === 1) {
-    const [{ id, name }] = timedOutJobs;
-    return { path: `/actions/jobs/${id}/rerun`, label: `実行時間の上限を超えたジョブ\`${name}\`` };
+  if (jobs.length === 1) {
+    return { path: `/actions/jobs/${jobs[0].id}/rerun`, label: `実行時間の上限を超えたジョブ\`${jobs[0].name}\`` };
   }
   return { path: `/actions/runs/${runId}/rerun`, label: '実行全体' };
 }
@@ -246,7 +245,7 @@ export async function handleFailure({ github, runId, attempt, dryRun = false, lo
     summary.push('Issue: 作らない');
   }
   if (action.rerun) {
-    const target = rerunTarget(run, runId, timedOutJobs);
+    const target = rerunTarget(runId, jobs);
     if (!dryRun) await github.request(target.path, { method: 'POST' });
     summary.push(`再実行: ${target.label}を再実行${dryRun ? 'する（dry run）' : 'しました'}`);
   } else {
