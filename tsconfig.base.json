@@ -17,6 +17,8 @@
     "moduleResolution": "Bundler",
     "resolveJsonModule": true,
     "isolatedModules": true,
+    "verbatimModuleSyntax": true,
+    "noImplicitOverride": true,
     "noEmit": true,
     "jsx": "react-jsx"
   }

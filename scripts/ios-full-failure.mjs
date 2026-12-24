@@ -76,7 +76,9 @@ export function issueBody({ report, commit, runUrl, tests, recurring, rerun }) {
 
 export function createGitHub({ token, repository, fetchImpl = fetch }) {
   const base = `https://api.github.com/repos/${repository}`;
-  async function request(path, { method = 'GET', body, text = false } = {}) {
+  /** @param {{ method?: string, body?: unknown, text?: boolean }} [options] */
+  async function request(path, options = {}) {
+    const { method = 'GET', body, text = false } = options;
     const response = await fetchImpl(`${base}${path}`, {
       method,
       headers: {

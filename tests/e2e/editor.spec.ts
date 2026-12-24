@@ -489,7 +489,7 @@ async function drawRealContent(page: Page) {
     const target = cellCenter(origin, 1, col);
     await page.mouse.click(target.x, target.y);
   }
-  const expected = new Array<number>(400).fill(0);
+  const expected = Array.from({ length: 400 }, () => 0);
   for (const [key, color, col] of [['knit', 0xc83264, 1], ['right_up_two_one', 0x2468ac, 2], ['erase', 0xabcdef, 4]] as const) {
     expected[20 + col] = packCell(STITCH_BY_KEY.get(key)!.id, color) >>> 0;
   }

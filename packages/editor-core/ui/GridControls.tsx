@@ -48,8 +48,13 @@ export function GridControls({ board, backgroundColor, onBackgroundColorChange, 
     if (!Number.isInteger(displayed) || displayed < 1 || displayed > maximum) { notify(`1〜${maximum}の整数を入力してください`); return; }
     const index = maximum - displayed;
     mutateStructure(() => {
-      if (kind === 'row') action === 'insert' ? board.insertRow(index) : board.removeRow(index);
-      else action === 'insert' ? board.insertColumn(index) : board.removeColumn(index);
+      if (kind === 'row') {
+        if (action === 'insert') board.insertRow(index);
+        else board.removeRow(index);
+      } else {
+        if (action === 'insert') board.insertColumn(index);
+        else board.removeColumn(index);
+      }
     });
   };
 

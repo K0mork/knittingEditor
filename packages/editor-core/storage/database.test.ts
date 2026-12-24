@@ -469,7 +469,7 @@ it('文書とブロックの不正な線は読み込みを失敗させず捨て�
   const lines = [valid, { ...valid, top: 2 }, { ...valid, bottom: 1 }, { ...valid, top: 4 }, { ...valid, bottom: 9 }, { ...valid, col: '1' }];
   const result = await importBackup(backupBlob({
     format: 'knitting-editor', version: 2, stitchCatalogVersion: 4,
-    documents: [{ name: '不正な線', rows: 8, cols: 4, cells: packedCells(new Array(32).fill(0)), guideLines: lines }],
+    documents: [{ name: '不正な線', rows: 8, cols: 4, cells: packedCells(Array.from({ length: 32 }, () => 0)), guideLines: lines }],
     blocks: [{ name: '不正な線', rows: 8, cols: 4, anchors: [], lines }],
   }));
   expect(result.documents[0].guideLines).toEqual([valid]);
