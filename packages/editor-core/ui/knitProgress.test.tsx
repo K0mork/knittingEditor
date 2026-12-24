@@ -261,6 +261,33 @@ describe('resuming the last knitted row', () => {
     expect(await database.getKnitRows(first.id)).toEqual({ pro: 2 });
   });
 
+  it('stores the followed row right after a save that could not read it', async () => {
+    await database.saveKnitRows(first.id, { pro: 12 });
+    await quit();
+    const load = vi.spyOn(database, 'getKnitRows').mockRejectedValueOnce(new Error('unreadable'));
+    const originalGet = IDBObjectStore.prototype.get;
+    let failures = 0;
+    const read = vi.spyOn(IDBObjectStore.prototype, 'get').mockImplementation(function (this: IDBObjectStore, key) {
+      if (this.name !== 'settings' || key !== `knitProgress:${first.id}` || failures > 0) return originalGet.call(this, key);
+      failures += 1;
+      const request = { onerror: undefined as ((event: Event) => void) | undefined };
+      void Promise.resolve().then(() => request.onerror?.(new Event('error', { cancelable: true })));
+      return request as unknown as IDBRequest;
+    });
+    try {
+      await launch();
+      await insertRow(1);
+      await save();
+      expect(failures).toBe(1);
+      await vi.waitFor(async () => { expect(await database.getKnitRows(first.id)).toEqual({ pro: 13 }); });
+    } finally { read.mockRestore(); load.mockRestore(); }
+    // 開き直しても、段を足した後の同じ段から始まる。
+    await quit();
+    await launch();
+    await act(async () => { expect(await editor.session.knitProgress!.load()).toBe(true); });
+    expect(editor.session.knitProgress!.progress.rows()).toEqual({ pro: 13 });
+  });
+
   it('saves the chart even when the stored row cannot be read, and follows the row once it can', async () => {
     await database.saveKnitRows(first.id, { pro: 12 });
     await quit();

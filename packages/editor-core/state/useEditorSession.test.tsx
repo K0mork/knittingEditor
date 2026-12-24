@@ -422,7 +422,27 @@ describe('useEditorSession', () => {
       await act(async () => { expect(await view.session.knitProgress!.flush()).toBe(false); });
       await act(async () => { expect(await view.session.switchDocument(chart('b', 20))).toBe('switched'); });
       expect(view.session.activeDocument?.id).toBe('b');
-      expect(write).toHaveBeenCalledTimes(2);
+      expect(write).toHaveBeenCalledTimes(3);
+    } finally { await view.unmount(); }
+  });
+
+  it('writes the row again when the write that was running at the switch fails', async () => {
+    let fail!: (error: Error) => void;
+    const write = vi.fn(async (_id: string, _rows: KnitRows): Promise<void> => undefined);
+    write.mockImplementationOnce(() => new Promise((_resolve, reject) => { fail = reject; }));
+    const storage = { read: vi.fn(async (_id: string): Promise<KnitRows> => ({})), write };
+    const view = await renderSession({ knitProgressStorage: storage });
+    try {
+      await act(async () => { await view.session.knitProgress!.load(); });
+      view.session.knitProgress!.progress.moveTo('pro', 3);
+      const writing = view.session.knitProgress!.flush();
+      await act(async () => {
+        const switching = view.session.switchDocument(chart('b', 20));
+        fail(new Error('quota'));
+        expect(await writing).toBe(false);
+        expect(await switching).toBe('switched');
+      });
+      expect(write.mock.calls.filter(([id]) => id === 'a')).toEqual([['a', { pro: 3 }], ['a', { pro: 3 }]]);
     } finally { await view.unmount(); }
   });
 });

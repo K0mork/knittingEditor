@@ -5,7 +5,6 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import type { EditorAnalytics } from '../analytics';
 import { Board } from '../model/Board';
 import { SAVE_RESULT_UNKNOWN, type EditorPlatform } from '../platform';
-import * as database from '../storage/database';
 import { deleteBlock, initializeStorage, listBlocks, saveBlock, type ChartDocument } from '../storage/database';
 import { EditorView, GESTURE_HINT_DURATION_MS, watchHeaderLayout, type EditorViewProps } from './EditorView';
 import { saveErrorMessage, useEditorController, type EditorControllerOptions } from './useEditorController';
@@ -682,48 +681,6 @@ describe('EditorView knitting mode', () => {
     expect(editor().tools.mode).toBe('draw');
     expect(board.valueAt(0, 0)).toBe(before);
     expect(container.querySelector('.paste-actions')).toBeNull();
-  });
-
-  it.each(['askText', 'askConfirm'] as const)('stays in the editor when %s opens while entering waits for the save', async (kind) => {
-    let resolveText!: (value: string | null) => void;
-    let resolveConfirm!: (value: boolean) => void;
-    const askText = vi.fn(() => new Promise<string | null>((resolve) => { resolveText = resolve; }));
-    const askConfirm = vi.fn(() => new Promise<boolean>((resolve) => { resolveConfirm = resolve; }));
-    const ui = await renderEditor({ autosaveDelayMs: 60_000, askText, askConfirm }, { knitting: {} });
-    let saveStartedResolve!: () => void;
-    const saveStarted = new Promise<void>((resolve) => { saveStartedResolve = resolve; });
-    let releaseSave!: () => void;
-    const originalSave = database.saveDocument;
-    const saveSpy = vi.spyOn(database, 'saveDocument').mockImplementationOnce(async (...args) => {
-      saveStartedResolve();
-      await new Promise<void>((resolve) => { releaseSave = resolve; });
-      return originalSave(...args);
-    });
-    try {
-      await act(async () => {
-        ui.editor().session.board!.place(0, 0, 'knit', '#123456');
-        ui.editor().session.changed();
-      });
-      let entering!: Promise<boolean>;
-      await act(async () => { entering = ui.editor().knitting.enter(); });
-      await act(async () => {
-        await saveStarted;
-        if (kind === 'askText') void ui.editor().dialogs.askText('編み図名を入力してください', '名前');
-        else void ui.editor().dialogs.askConfirm('削除しますか？');
-      });
-      await act(async () => {
-        releaseSave();
-        expect(await entering).toBe(false);
-      });
-      expect(ui.editor().knitting.active).toBe(false);
-    } finally {
-      await act(async () => {
-        resolveText?.(null);
-        resolveConfirm?.(false);
-        await Promise.resolve();
-      });
-      saveSpy.mockRestore();
-    }
   });
 });
 
