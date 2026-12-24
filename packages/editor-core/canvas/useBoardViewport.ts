@@ -52,9 +52,19 @@ function readSafeInsets(): string {
   return ['--safe-left', '--safe-right', '--safe-bottom'].map((name) => style.getPropertyValue(name)).join(' ');
 }
 
+/** `layoutWidth`はページの幅。画面が回るとき、WKWebViewの`innerWidth`は、ページと盤面より少し遅れて変わることがある。 */
+type MeasuredLayout = CanvasLayout & { layoutWidth: number };
+
+function measureLayout(width: number, height: number): MeasuredLayout {
+  return {
+    width, height, windowWidth: window.innerWidth, windowHeight: window.innerHeight,
+    layoutWidth: document.documentElement.clientWidth,
+  };
+}
+
 /** キャンバスの表示位置と倍率の状態を持ち、初期配置・大きさの追従・ホイール操作を担当する。 */
 export function useBoardViewport({ props, propsRef, canvasRef, requestDraw }: BoardViewportOptions): BoardViewport {
-  const canvasSizeRef = useRef<CanvasLayout | undefined>(undefined);
+  const canvasSizeRef = useRef<MeasuredLayout | undefined>(undefined);
   const keyboardResizeRef = useRef(false);
   // キーボードで盤面が縮んでいる間に、編んでいる段が変わったか。元の大きさに戻ったときに見せ直す。
   const revealAfterKeyboardRef = useRef(false);
@@ -80,7 +90,7 @@ export function useBoardViewport({ props, propsRef, canvasRef, requestDraw }: Bo
     viewportRef.current = initialViewport(viewportRef.current.cell, board, { width, height }, band);
     initializedBoardRef.current = board;
     placedInsetsRef.current = readSafeInsets();
-    canvasSizeRef.current = { width, height, windowWidth: window.innerWidth, windowHeight: window.innerHeight };
+    canvasSizeRef.current = measureLayout(width, height);
   }, [propsRef]);
 
   const syncViewport = useCallback((width: number, height: number, band: number, board: Board): Viewport => {
@@ -88,7 +98,7 @@ export function useBoardViewport({ props, propsRef, canvasRef, requestDraw }: Bo
     // 画面の大きさ（回転・可変ウィンドウ）や段数・列数、編み図が変わると、
     // 今の位置が範囲の外になることがあるので、描くたびに範囲へ戻す。
     placeInitialViewport(width, height, band);
-    const next = { width, height, windowWidth: window.innerWidth, windowHeight: window.innerHeight };
+    const next = measureLayout(width, height);
     const previous = canvasSizeRef.current;
     const editing = document.activeElement?.matches('input, textarea, [contenteditable="true"]') ?? false;
     // WKWebViewのキーボードはinnerHeightも縮める。閉じる途中のblur後も元の高さまで待ち、
@@ -109,7 +119,8 @@ export function useBoardViewport({ props, propsRef, canvasRef, requestDraw }: Bo
             placedInsetsRef.current = readSafeInsets();
             viewportRef.current = initialViewport(viewportRef.current.cell, board, { width, height }, band);
           } else {
-            viewportRef.current = resizeViewport(viewportRef.current, previous, next, board, band, rowIndex !== undefined);
+            const follow = rowIndex !== undefined || previous.layoutWidth !== next.layoutWidth;
+            viewportRef.current = resizeViewport(viewportRef.current, previous, next, board, band, follow);
           }
           // 回転と全画面の出入りで大きさが変わっても、編んでいる段を見失わず、前の大きさで空けた余白を残さない。
           const resized = previous.width !== width || previous.height !== height;

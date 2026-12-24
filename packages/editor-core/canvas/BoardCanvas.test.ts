@@ -236,6 +236,25 @@ describe('initial view resizing', () => {
     }
   };
 
+  it('keeps the cast-on corner when window.innerWidth follows the turned page late', () => withCanvas(402, ({ size, resize, expectStart }) => {
+    const page = { width: 402 };
+    Object.defineProperty(document.documentElement, 'clientWidth', { configurable: true, get: () => page.width });
+    try {
+      resize();
+      for (const [width, height, windowHeight] of [[760, 260, 402], [402, 540, 874], [760, 260, 402], [402, 540, 874]] as const) {
+        page.width = width;
+        Object.assign(size, { width, height });
+        resize();
+        vi.stubGlobal('innerWidth', width);
+        vi.stubGlobal('innerHeight', windowHeight);
+        resize();
+      }
+      expectStart();
+    } finally {
+      delete (document.documentElement as unknown as Record<string, unknown>).clientWidth;
+    }
+  }));
+
   it.each([402, 1000].flatMap((width) => recoveryOrders.map((order) => ({ width, order }))))(
     'places board B at the recovered bottom-right at $width px with $order', ({ width, order }) => {
       withCanvas(width, ({ size, labels, input, render, resize, expectStart }) => {
