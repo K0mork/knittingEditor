@@ -78,8 +78,13 @@ test('updates the busy indicator and handles events during a twenty-chart backup
     createdAt: Date.now(), updatedAt: Date.now(),
   })));
   await page.evaluate(() => {
-    const state = { ticks: 0, busyTicks: 0, maxGap: 0, last: performance.now() };
+    const state = { ticks: 0, busyTicks: 0, maxGap: 0, last: performance.now(), busyTexts: [] as string[] };
     Object.assign(window, { backupTicks: state });
+    // 処理が速いと、Playwrightが見に行く前に表示が消える。出たことをページの中で記録する。
+    new MutationObserver(() => {
+      const text = document.querySelector('.busy')?.textContent;
+      if (text) state.busyTexts.push(text);
+    }).observe(document.body, { childList: true, subtree: true, characterData: true });
     setInterval(() => {
       const now = performance.now();
       if (document.querySelector('.busy')) {
@@ -93,15 +98,18 @@ test('updates the busy indicator and handles events during a twenty-chart backup
   await page.getByRole('button', { name: '出力', exact: true }).click();
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: '全データを書き出す', exact: true }).click();
-  await expect(page.locator('.busy')).toHaveText('バックアップを処理中');
   const file = await download;
-  const ticks = await page.evaluate(() => (window as unknown as { backupTicks: { busyTicks: number; maxGap: number } }).backupTicks);
+  const readTicks = () => page.evaluate(() => (window as unknown as { backupTicks: { busyTicks: number; maxGap: number; busyTexts: string[] } }).backupTicks);
+  const ticks = await readTicks();
+  expect(new Set(ticks.busyTexts)).toEqual(new Set(['バックアップを処理中']));
   expect(ticks.busyTicks).toBeGreaterThan(5);
   // 変更前は圧縮の間ずっと止まり、最大間隔が2秒を超えていた。
   expect(ticks.maxGap).toBeLessThan(1_000);
+  await expect(page.locator('.busy')).toHaveCount(0);
+  await page.evaluate(() => { (window as unknown as { backupTicks: { busyTexts: string[] } }).backupTicks.busyTexts = []; });
   await page.locator('input[type=file]').setInputFiles((await file.path())!);
-  await expect(page.locator('.busy')).toHaveText('バックアップを処理中');
   await expect(page.getByText('21件の編み図を復元しました', { exact: true })).toBeVisible({ timeout: 60_000 });
+  expect(new Set((await readTicks()).busyTexts)).toEqual(new Set(['バックアップを処理中']));
 });
 
 test('keeps the board unchanged while the iPhone share dialog is open, then records the shared backup', async ({ page }, testInfo) => {

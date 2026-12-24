@@ -19,76 +19,92 @@ concurrency:
 jobs:
   changes:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
       deployments: read
     outputs:
       web: ${{ steps.detect.outputs.web }}
+      e2e: ${{ steps.detect.outputs.e2e }}
       ios: ${{ steps.detect.outputs.ios }}
       ios_native: ${{ steps.detect.outputs.ios_native }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
+      # `web`は配信、`e2e`は`web`ジョブ、`ios`は`ios_web`ジョブ、`ios_native`は`ios`ジョブの要否を表す。
+      # 型検査・lint・単体テストは`unit`が常に実行するので、ここでは判定しない。
       - id: detect
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
-          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
-            echo "web=true" >> "$GITHUB_OUTPUT"
-            echo "ios=true" >> "$GITHUB_OUTPUT"
-            echo "ios_native=true" >> "$GITHUB_OUTPUT"
+          on_main_push=false
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/main ]]; then on_main_push=true; fi
+          publish() {
+            # `main`へのpushでは、`ios/`の変更で起動するFull iOS validationがSimulatorの全テストを受け持つ。
+            # ここでも走らせると、同じテストが終わるまで（または一時的に落ちている間）配信が待たされる。
+            if [[ "$on_main_push" == true ]]; then ios_native=false; fi
+            printf '%s\n' "web=$web" "e2e=$e2e" "ios=$ios" "ios_native=$ios_native" | tee -a "$GITHUB_OUTPUT"
+          }
+          validate_all() {
+            echo "$1; validating everything" >&2
+            web=true
+            e2e=true
+            ios=true
+            ios_native=true
+            publish
             exit 0
-          fi
-          base='${{ github.event.pull_request.base.sha }}'
-          if [[ -z "$base" ]]; then base='${{ github.event.before }}'; fi
+          }
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then validate_all 'manual run'; fi
           # 比較対象を決められないとき（新規ブランチの初回pushなど）は範囲を絞らず全部検証する。
           # ここで推測すると、検証を取りこぼしたままci-gateだけ緑になる。
-          if [[ -z "$base" ]] || [[ "$base" =~ ^0+$ ]] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
-            echo "base commit is unavailable; validating web, ios, and ios_native"
-            echo "web=true" >> "$GITHUB_OUTPUT"
-            echo "ios=true" >> "$GITHUB_OUTPUT"
-            echo "ios_native=true" >> "$GITHUB_OUTPUT"
-            exit 0
+          if [[ -z "$BASE_SHA" ]] || [[ "$BASE_SHA" =~ ^0+$ ]] || ! git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
+            validate_all 'base commit is unavailable'
           fi
-          if ! changed="$(git diff --name-only "$base" "$GITHUB_SHA")"; then
-            echo "could not diff $base..$GITHUB_SHA; validating web, ios, and ios_native" >&2
-            echo "web=true" >> "$GITHUB_OUTPUT"
-            echo "ios=true" >> "$GITHUB_OUTPUT"
-            echo "ios_native=true" >> "$GITHUB_OUTPUT"
-            exit 0
+          if ! changed="$(git -c core.quotePath=false diff --name-only "$BASE_SHA" "$GITHUB_SHA")"; then
+            validate_all "could not diff $BASE_SHA..$GITHUB_SHA"
           fi
-          # `ios_native`はSimulatorを使う`ios`ジョブの要否を表す。iOSアプリは手動リリースで、
-          # 共通コードの変更がiOSだけを壊しても、マージ後のFull iOS validationが確かめてから
-          # リリースするので、PRではSimulatorを走らせない。`ios/`とワークフローの変更は
+          # iOSアプリは手動リリースで、共通コードの変更がiOSだけを壊しても、マージ後のFull iOS validationが
+          # 確かめてからリリースするので、PRではSimulatorを走らせない。`ios/`とワークフローの変更は
           # Simulatorジョブ自体に影響するため、PRでも走らせる。
           classify() {
             web=false
+            e2e=false
             ios=false
             ios_native=false
             while IFS= read -r path; do
               [[ -n "$path" ]] || continue
               case "$path" in
-                # Markdownはどちらのビルド入力でもない。App Store文書の検査は
-                # 常に走る`app_store_docs`が受け持つので、ここでは何も立てない。
-                *.md|docs/*)
+                # どのビルドの入力でもない。文書の中身は、常に走る`unit`と`app_store_docs`が確かめる。
+                *.md|docs/*|ios/docs/*|ios/design/*|LICENSE|.gitignore|.claude/*|.github/dependabot.yml|.github/release.yml)
+                  ;;
+                # E2EがiOS版のCSS・画面の配置・使い方のページと、互換性を確かめる`.knit`を読む。
+                ios/Web/*|ios/test-fixtures/*)
+                  e2e=true
+                  ios=true
+                  ios_native=true
                   ;;
                 ios/*)
                   ios=true
                   ios_native=true
                   ;;
-                .github/workflows/*)
+                # `"`で始まるのは、gitが引用符などを含む名前を書き換えたもの。元のパスで判定できない。
+                .github/workflows/*|\"*)
                   web=true
+                  e2e=true
                   ios=true
                   ios_native=true
                   ;;
                 packages/*|.node-version|.oxlintrc.json|package.json|package-lock.json|vite.config.ts|vite.shared.ts|scripts/third-party-notices.mjs|tsconfig*.json|playwright.config.ts)
                   web=true
+                  e2e=true
                   ios=true
                   ;;
                 *)
                   web=true
+                  e2e=true
                   ;;
               esac
             done <<< "$1"
@@ -97,39 +113,51 @@ jobs:
           # `main`への配信は、直前のコミットではなく最後にPagesへ配信できたコミットとの差分で決める。
           # 打ち切られたり置き換えられたりしたrunのWebの変更も、次のrunで配信されるようにするため。
           # 配信元を確かめられなければ、配信を取りこぼさないよう`web=true`にする。
-          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/main ]]; then
-            ios_from_before="$ios"
-            ios_native_from_before="$ios_native"
-            deployed=''
-            ids="$(gh api "repos/$GITHUB_REPOSITORY/deployments?environment=github-pages&per_page=30" --jq '.[].id')" || ids=''
-            for id in $ids; do
-              state="$(gh api "repos/$GITHUB_REPOSITORY/deployments/$id/statuses?per_page=1" --jq '.[0].state')" || state=''
-              if [[ "$state" == success ]]; then
-                deployed="$(gh api "repos/$GITHUB_REPOSITORY/deployments/$id" --jq '.sha')" || deployed=''
-                break
-              fi
-            done
-            if [[ -n "$deployed" ]] && git cat-file -e "$deployed^{commit}" 2>/dev/null \
+          if [[ "$on_main_push" == true ]]; then
+            from_push=("$e2e" "$ios")
+            if deployed="$(scripts/last-pages-deployment.sh)" \
               && git merge-base --is-ancestor "$deployed" "$GITHUB_SHA" \
-              && since_deploy="$(git diff --name-only "$deployed" "$GITHUB_SHA")"; then
+              && since_deploy="$(git -c core.quotePath=false diff --name-only "$deployed" "$GITHUB_SHA")"; then
               classify "$since_deploy"
               echo "last Pages deployment: $deployed"
             else
               echo "last Pages deployment is unavailable; deploying web" >&2
               web=true
             fi
-            ios="$ios_from_before"
-            ios_native="$ios_native_from_before"
+            # 配信以外は、このpushの変更だけで決める。配信するときは`web`ジョブの成功が要る。
+            e2e="${from_push[0]}"
+            ios="${from_push[1]}"
+            if [[ "$web" == true ]]; then e2e=true; fi
           fi
-          echo "web=$web" >> "$GITHUB_OUTPUT"
-          echo "ios=$ios" >> "$GITHUB_OUTPUT"
-          echo "ios_native=$ios_native" >> "$GITHUB_OUTPUT"
-          echo "web=$web ios=$ios ios_native=$ios_native"
+          publish
 
+  # 型検査・lint・単体テスト。文書やiOSのファイルを読むテスト（記号の数、プライバシーポリシーのイベント一覧、
+  # 使い方のページ、アイコン、スクリプトなど）があるので、変更範囲によらず常に実行する。
+  unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - name: Install workspace dependencies
+        run: npm ci --ignore-scripts
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      # 壊れたワークフローは起動せず、`main`でしか走らないものはマージするまで気づけない。
+      - name: Check the syntax of the GitHub configuration
+        run: ruby -ryaml -e 'ARGV.each { |path| YAML.load_file(path) }' .github/workflows/*.yml .github/*.yml
+
+  # ビルドとE2E。配信する成果物もここで作る。
   web:
     needs: changes
-    if: needs.changes.outputs.web == 'true'
+    if: needs.changes.outputs.e2e == 'true'
     runs-on: ubuntu-latest
+    # ブラウザの取得に11分かかったことがある。上限が無いと、止まったときに6時間、次の配信も止まる。
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
@@ -140,9 +168,6 @@ jobs:
         run: npm ci --ignore-scripts
       - name: Install Playwright browsers
         run: npx playwright install --with-deps chromium webkit
-      - run: npm run typecheck
-      - run: npm run lint
-      - run: npm test
       - run: npm run build
       - run: npm run check:dist
       - run: npm run test:e2e
@@ -161,12 +186,12 @@ jobs:
         run: node scripts/retain-previous-assets.mjs --commit "$GITHUB_SHA"
       - name: Check dist with the previous assets
         run: npm run check:dist
-      # 配信の準備は`main`のrunだけで行う（`deploy`と同じ条件）。
+      # 配信の準備は、配信するrunだけで行う（`deploy`と同じ条件）。
       - name: Configure Pages
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' && needs.changes.outputs.web == 'true'
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6
       - name: Upload Pages artifact
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' && needs.changes.outputs.web == 'true'
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5
         with:
           path: dist
@@ -186,12 +211,13 @@ jobs:
       - name: Check the App Store documents
         run: ios/scripts/check-app-store-docs.sh
 
-  # 中身は型検査とlintとVitestだけで、XcodeもSimulatorも使わない。macOSランナーは同時に
+  # 中身は型検査とVitestだけで、XcodeもSimulatorも使わない。macOSランナーは同時に
   # 動かせる数が少ないので、ここで1つ使うとSimulatorを使うジョブが空きを待つ。
   ios_web:
     needs: changes
     if: needs.changes.outputs.ios == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
@@ -203,21 +229,19 @@ jobs:
       - name: Typecheck iOS Web bundle
         working-directory: ios/Web
         run: ../../node_modules/.bin/tsc -p tsconfig.app.json --noEmit
-      - name: Lint iOS Web bundle
-        run: npm run lint
       - name: Test iOS Web bundle
         working-directory: ios/Web
         run: ../../node_modules/.bin/vitest run --config vite.config.ts
 
   # 共通コードだけの変更は`ios_web`までをマージ前に確かめる。iOSアプリは手動リリースなので、
-  # Simulatorはマージ後のFull iOS validationが確かめる。
+  # Simulatorはマージ後のFull iOS validationが確かめる。`main`へのpushでは走らせない（`changes`を参照）。
   ios:
     needs: changes
     if: needs.changes.outputs.ios_native == 'true'
     runs-on: xcode-27
-    # 提出用のアーカイブを作る手元のXcodeと同じ27.2に固定する。イメージにはiOS 27.2のSimulatorの
-    # ランタイムがあり、版が揃う。イメージの既定Xcode（27.1）が替わってもビルドとテストのXcodeが
-    # 変わらないよう、明示的に選ぶ。
+    # イメージにあるSimulatorのうち最新のiOS 27.2と揃うXcode 27.2に固定する。イメージの既定Xcode（27.1）が
+    # 替わってもビルドとテストのXcodeが変わらないよう、明示的に選ぶ。提出用のアーカイブと同じ版での
+    # ビルドは、ios-full.ymlの`release_archive`が確かめる。
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     # 再試行やSimulatorの起動遅延に備え、既存の上限を維持する。
@@ -246,6 +270,10 @@ jobs:
         run: ios/scripts/install-xcodegen.sh "$RUNNER_TEMP/xcodegen"
       - name: Generate Xcode project
         run: xcodegen generate --spec ios/project.yml
+      # CIは毎回作り直すので、コミットした方が古くても気づけない。提出用のアーカイブと実機のテストは
+      # コミットした方を使う。
+      - name: Check that the committed Xcode project is up to date
+        run: git add --intent-to-add ios/knittingEditor.xcodeproj && git diff --exit-code -- ios/knittingEditor.xcodeproj
       - name: Wait for simulator boot
         run: xcrun simctl bootstatus '${{ steps.simulator.outputs.udid }}' -b
       - name: Run iOS unit tests and PR UI smoke tests
@@ -280,15 +308,17 @@ jobs:
 
   ci-gate:
     if: always()
-    needs: [changes, web, ios_web, ios, app_store_docs]
+    needs: [changes, unit, web, ios_web, ios, app_store_docs]
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - name: Require the checks relevant to this change
         env:
           CHANGES_RESULT: ${{ needs.changes.result }}
-          WEB_NEEDED: ${{ needs.changes.outputs.web }}
+          E2E_NEEDED: ${{ needs.changes.outputs.e2e }}
           IOS_NEEDED: ${{ needs.changes.outputs.ios }}
           IOS_NATIVE_NEEDED: ${{ needs.changes.outputs.ios_native }}
+          UNIT_RESULT: ${{ needs.unit.result }}
           WEB_RESULT: ${{ needs.web.result }}
           IOS_WEB_RESULT: ${{ needs.ios_web.result }}
           IOS_RESULT: ${{ needs.ios.result }}
@@ -300,16 +330,20 @@ jobs:
             echo "App Store document result: $DOCS_RESULT" >&2
             exit 1
           fi
+          if [[ "$UNIT_RESULT" != success ]]; then
+            echo "typecheck, lint, and unit test result: $UNIT_RESULT" >&2
+            exit 1
+          fi
           # 変更範囲を判定できていなければ、必要なジョブが全部skipされていても検証済みとは言えない。
           if [[ "$CHANGES_RESULT" != success ]]; then
             echo "change detection result: $CHANGES_RESULT" >&2
             exit 1
           fi
-          if [[ "$WEB_NEEDED" != true && "$WEB_NEEDED" != false ]] || [[ "$IOS_NEEDED" != true && "$IOS_NEEDED" != false ]] || [[ "$IOS_NATIVE_NEEDED" != true && "$IOS_NATIVE_NEEDED" != false ]]; then
-            echo "change detection produced no decision: web=$WEB_NEEDED ios=$IOS_NEEDED ios_native=$IOS_NATIVE_NEEDED" >&2
+          if [[ "$E2E_NEEDED" != true && "$E2E_NEEDED" != false ]] || [[ "$IOS_NEEDED" != true && "$IOS_NEEDED" != false ]] || [[ "$IOS_NATIVE_NEEDED" != true && "$IOS_NATIVE_NEEDED" != false ]]; then
+            echo "change detection produced no decision: e2e=$E2E_NEEDED ios=$IOS_NEEDED ios_native=$IOS_NATIVE_NEEDED" >&2
             exit 1
           fi
-          if [[ "$WEB_NEEDED" == true && "$WEB_RESULT" != success ]]; then
+          if [[ "$E2E_NEEDED" == true && "$WEB_RESULT" != success ]]; then
             echo "Web validation result: $WEB_RESULT" >&2
             exit 1
           fi
@@ -331,13 +365,35 @@ jobs:
     if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.changes.outputs.web == 'true' && needs.ci-gate.result == 'success' && needs.web.result == 'success' }}
     needs: [changes, ci-gate, web]
     runs-on: ubuntu-latest
+    # `deploy-pages`は、Pages側の処理を最長10分待つ。
+    timeout-minutes: 15
     permissions:
+      contents: read
+      deployments: read
       pages: write
       id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      # 失敗したrunは30日後までやり直せる。その間に新しい版を配信していると、古い成果物で本番が前の版に戻り、
+      # `smoke`もその成果物と比べるので成功してしまう。やり直しのときだけ、配信中の版が新しくないことを確かめる。
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        if: github.run_attempt > 1
+        with:
+          sparse-checkout: scripts
+      - name: Refuse to replace a newer deployment
+        if: github.run_attempt > 1
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          deployed="$(scripts/last-pages-deployment.sh)"
+          relation="$(gh api "repos/$GITHUB_REPOSITORY/compare/$GITHUB_SHA...$deployed" --jq '.status')"
+          if [[ "$relation" != identical && "$relation" != behind ]]; then
+            echo "::error::A newer version ($deployed) is already deployed. Run this workflow on main instead of rerunning an old run."
+            exit 1
+          fi
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5

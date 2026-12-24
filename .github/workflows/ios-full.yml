@@ -6,18 +6,16 @@ on:
     paths:
       - 'ios/**'
       - '!ios/**/*.md'
+      - '!ios/design/**'
       - 'packages/**'
       - '!packages/**/*.md'
       - '.node-version'
       - 'package.json'
       - 'package-lock.json'
-      - 'vite.config.ts'
       - 'vite.shared.ts'
       - 'scripts/third-party-notices.mjs'
-      - 'tsconfig*.json'
-      - 'playwright.config.ts'
-      - '.github/workflows/**'
-      - '!.github/workflows/**/*.md'
+      - 'tsconfig.base.json'
+      - '.github/workflows/ios-full.yml'
   schedule:
     - cron: '23 18 * * *'
   workflow_dispatch:
@@ -82,7 +80,7 @@ jobs:
           - device: 'iPhone SE (3rd generation)'
             ui_list: ios/UITests/device-ui-tests.txt
     runs-on: xcode-27
-    # ci.ymlの`ios`ジョブと同じく、提出用のアーカイブを作る手元のXcodeと同じ27.2に固定する。
+    # ci.ymlの`ios`ジョブと同じく、イメージにある最新のSimulator（iOS 27.2）と揃うXcode 27.2に固定する。
     # イメージにiPhone SE (3rd generation)の端末は無いが、boot-simulator.shがiOS 27.2のランタイムから作る。
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
@@ -262,9 +260,10 @@ jobs:
     needs: decide
     if: needs.decide.outputs.run == 'true'
     runs-on: xcode-27
-    # `ios`ジョブと同じXcodeに固定する。
+    timeout-minutes: 20
+    # 提出用のアーカイブを作る手元のXcodeと同じ版にする。手元の版を上げたら、ここも上げる。
     env:
-      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       # `ios_full`ジョブと同じ理由で、`.node-version`の版のNodeを使う。
@@ -280,6 +279,9 @@ jobs:
         run: ios/scripts/install-xcodegen.sh "$RUNNER_TEMP/xcodegen"
       - name: Generate Xcode project
         run: xcodegen generate --spec ios/project.yml
+      # 個別には揃っている2つのPRを合わせた結果もここで確かめる（ci.ymlの`ios`ジョブを参照）。
+      - name: Check that the committed Xcode project is up to date
+        run: git add --intent-to-add ios/knittingEditor.xcodeproj && git diff --exit-code -- ios/knittingEditor.xcodeproj
       - name: Create unsigned Release archive
         run: >-
           xcodebuild archive
