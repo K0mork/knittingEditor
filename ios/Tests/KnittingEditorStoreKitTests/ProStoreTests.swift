@@ -196,7 +196,8 @@ final class ProStoreTests: XCTestCase {
     func testRefundRevokesTheEntitlement() async throws {
         let transaction = try await buyBeforeLaunch()
         let (store, _) = try await startedStore(pro: true)
-        try await waitUntil("購入の取引を完了させる") { await self.unfinishedProductIDs().isEmpty }
+        // 起動前の購入は取引の更新として届くとは限らないので、アプリを待たずに完了させてから返金する。
+        await transaction.finish()
         try session.refundTransaction(identifier: UInt(transaction.id))
         try await waitUntil("返金を反映する") { store.status.pro == false }
         XCTAssertEqual(store.status.state, .ready)
