@@ -47,9 +47,9 @@
 - `unit`: 変更範囲によらず常に`npm run typecheck`、`npm run lint`、`npm test`とワークフローの構文検査を実行する。`npm test`は`packages/**`、`src/**`、`scripts/**`のテストを対象とし、文書やiOSのファイルを読むテストも含む。
 - `web`: `npm run build`、`npm run check:dist`、`npm run test:e2e`を実行し、配信する成果物を作る。Playwrightは`chromium-mobile`・`webkit-mobile`・`chromium-desktop`で実行する。Web・共通コード・ワークフローの変更と、E2Eが読むiOSのファイル（`ios/Web/`、`ios/test-fixtures/`）の変更で走る。
 - `ios_web`: `ios/Web`の型検査とVitestを実行する。共通コード、iOS、ワークフローの変更で走る。
-- `ios`: `ios/`または`.github/workflows/`の変更があるときだけ、iPhone 17で、`ios/project.yml`から得たすべての`bundle.unit-test`ターゲット、`ios/UITests/pr-smoke-ui-tests.txt`のUIスモークテスト、Debugオフラインbundle検査を実行する。コミットした`ios/knittingEditor.xcodeproj`が`ios/project.yml`と揃っていることも確かめる。共通コードだけの変更は、マージ後のFull iOS validationで確かめる。`main`へのpushでは走らせず、配信を待たせない。
+- `ios`: PRで`ios/`（文書と画像の`ios/docs/`・`ios/design/`を除く）または`.github/workflows/`の変更があるときと、手動実行のときだけ、iPhone 17で、`ios/project.yml`から得たすべての`bundle.unit-test`ターゲット、`ios/UITests/pr-smoke-ui-tests.txt`のUIスモークテスト、Debugオフラインbundle検査を実行する。コミットした`ios/knittingEditor.xcodeproj`が`ios/project.yml`と揃っていることも確かめる。共通コードだけの変更は、マージ後のFull iOS validationで確かめる。`main`へのpushでは走らせず、配信を待たせない。
 - `app_store_docs`: 変更範囲によらず常に実行し、App Store提出文書とPR UIスモーク一覧を検査する。
-- `ci-gate`: `changes`、`unit`、`app_store_docs`、変更範囲に応じた`web`・`ios_web`・`ios`の結果を検査する。`ios_web`は共通コード・iOS・ワークフローの変更、`ios`はPRでの`ios/`またはワークフローの変更のときに必須とする。必要なジョブのskip・失敗・キャンセルも失敗として扱う。
+- `ci-gate`: `changes`、`unit`、`app_store_docs`、変更範囲に応じた`web`・`ios_web`・`ios`の結果を検査する。`ios_web`と`ios`は、それぞれ走る条件に当たるときに必須とする。必要なジョブのskip・失敗・キャンセルも失敗として扱う。
 - `main`へのpushでWebまたは共通コードの変更を含むときは、`ci-gate`成功後にPages artifactをデプロイし、`deploy`の後に`smoke`で本番を確認する。iOS専用更新では再公開しない。やり直したrunの`deploy`は、より新しい版が配信されていれば失敗する。本番を配信し直すときは、`main`で`ci.yml`を手動実行する。
 
 `.github/workflows/ios-full.yml`は、関連する`main`へのマージ後、毎晩（18:23 UTC）、手動実行時に、Pagesのゲートとは別に実行する。夜間は、同じコミットの成功した実行があれば走らせない。

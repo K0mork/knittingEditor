@@ -36,12 +36,12 @@ function stub(name, cases) {
   chmodSync(file, 0o755);
 }
 
-function runStep(script, env) {
+function runStep(script, env, cwd = repoRoot) {
   const output = join(dir, 'output');
   writeFileSync(output, '');
   // Actionsの`shell: bash`と同じ呼び出し方にする。
   const result = spawnSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', script], {
-    cwd: repoRoot,
+    cwd,
     encoding: 'utf8',
     env: { PATH: `${join(dir, 'bin')}:${process.env.PATH}`, GITHUB_OUTPUT: output, GITHUB_REPOSITORY: 'owner/repo', ...env },
   });
@@ -65,8 +65,8 @@ describe('ci.yml change detection', () => {
     stub('git', `
       "cat-file -e base^{commit}") ;;
       "cat-file -e "*) exit 1 ;;
-      "diff --name-only base head") cat <<'PATHS'\n${paths.join('\n')}\nPATHS\n;;
-      "diff --name-only deployed head") cat <<'PATHS'\n${sinceDeploy.join('\n')}\nPATHS\n;;
+      "-c core.quotePath=false diff --name-only base head") cat <<'PATHS'\n${paths.join('\n')}\nPATHS\n;;
+      "-c core.quotePath=false diff --name-only deployed head") cat <<'PATHS'\n${sinceDeploy.join('\n')}\nPATHS\n;;
       "merge-base --is-ancestor deployed head") ;;`);
     stub('gh', deployments(deployed));
     const result = runStep(script, { GITHUB_EVENT_NAME: event, GITHUB_REF: ref, GITHUB_SHA: 'head', BASE_SHA: base });
@@ -97,6 +97,34 @@ describe('ci.yml change detection', () => {
     const files = new Set(lines.split('\n').filter((path) => path && !path.includes('$')));
     expect(files.size).toBeGreaterThan(0);
     for (const file of files) expect(detect([file]), file).toContain('e2e');
+  });
+
+  // gitは既定で、日本語や引用符を含むパスを引用符で囲んで書き換える。
+  it('classifies the names that git would quote', () => {
+    const repo = join(dir, 'repo');
+    const git = (...args) => execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
+    execFileSync('git', ['init', '-q', repo]);
+    git('commit', '-q', '--allow-empty', '-m', 'base');
+    const change = (path) => {
+      mkdirSync(join(repo, path, '..'), { recursive: true });
+      writeFileSync(join(repo, path), '');
+      git('add', '-A');
+      git('commit', '-q', '-m', path);
+      const env = { GITHUB_EVENT_NAME: 'pull_request', GITHUB_REF: 'refs/pull/1/merge', GITHUB_SHA: git('rev-parse', 'HEAD'), BASE_SHA: git('rev-parse', 'HEAD~1') };
+      const { outputs } = runStep(script, env, repo);
+      return Object.keys(outputs).filter((name) => outputs[name] === 'true');
+    };
+    expect(change('ios/App/編み図.swift')).toEqual(['ios', 'ios_native']);
+    expect(change('ios/docs/screenshots/編み図 1.png')).toEqual([]);
+    expect(change('ios/App/a"b.swift')).toEqual(everything);
+  });
+
+  it('starts each job from its own output', () => {
+    const body = job('changes');
+    for (const name of everything) expect(body).toContain(`      ${name}: \${{ steps.detect.outputs.${name} }}\n`);
+    for (const [name, output] of [['web', 'e2e'], ['ios_web', 'ios'], ['ios', 'ios_native']]) {
+      expect(job(name)).toMatch(new RegExp(`^ {4}needs: changes\\n {4}if: needs\\.changes\\.outputs\\.${output} == 'true'$`, 'm'));
+    }
   });
 
   it('validates everything when the changed files are unknown', () => {
@@ -157,7 +185,14 @@ describe('ci.yml gate', () => {
       expect(body).toMatch(new RegExp(`needs: \\[[^\\]]*\\b${name}\\b`));
       expect(body).toContain(`needs.${name}.result }}`);
     }
-    for (const name of Object.keys(passed)) expect(body).toContain(`${name}: \${{ needs.`);
+    for (const [name, output] of [['E2E_NEEDED', 'e2e'], ['IOS_NEEDED', 'ios'], ['IOS_NATIVE_NEEDED', 'ios_native']]) {
+      expect(body).toContain(`          ${name}: \${{ needs.changes.outputs.${output} }}\n`);
+    }
+    for (const [name, needed] of [['CHANGES', 'changes'], ['DOCS', 'app_store_docs'], ['UNIT', 'unit'], ['WEB', 'web'], ['IOS_WEB', 'ios_web'], ['IOS', 'ios']]) {
+      expect(body).toContain(`          ${name}_RESULT: \${{ needs.${needed}.result }}\n`);
+    }
+    // 必要なジョブが失敗してもこのジョブを走らせ、skipを成功と取り違えないようにする。
+    expect(body).toMatch(/^ {4}if: always\(\)$/m);
   });
 
   it('runs the unit tests and the document checks for every change', () => {
@@ -177,9 +212,12 @@ describe('ci.yml deployment', () => {
   }
 
   it('publishes only Web changes on main after the gate', () => {
-    for (const condition of ["github.ref == 'refs/heads/main'", "needs.changes.outputs.web == 'true'", "needs.ci-gate.result == 'success'", "needs.web.result == 'success'"]) {
+    for (const condition of ['!cancelled()', "github.ref == 'refs/heads/main'", "needs.changes.outputs.web == 'true'", "needs.ci-gate.result == 'success'", "needs.web.result == 'success'"]) {
       expect(deploy.match(/^ {4}if: (.*)$/m)?.[1]).toContain(condition);
     }
+    expect(deploy).toMatch(/^ {4}needs: \[changes, ci-gate, web\]$/m);
+    // 配信するときだけ、`web`ジョブが成果物を用意する。
+    expect(job('web').split("if: github.ref == 'refs/heads/main' && needs.changes.outputs.web == 'true'")).toHaveLength(3);
   });
 
   it('refuses to replace a newer version when an old run is rerun', () => {

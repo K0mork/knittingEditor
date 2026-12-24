@@ -63,7 +63,7 @@ jobs:
           if [[ -z "$BASE_SHA" ]] || [[ "$BASE_SHA" =~ ^0+$ ]] || ! git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
             validate_all 'base commit is unavailable'
           fi
-          if ! changed="$(git diff --name-only "$BASE_SHA" "$GITHUB_SHA")"; then
+          if ! changed="$(git -c core.quotePath=false diff --name-only "$BASE_SHA" "$GITHUB_SHA")"; then
             validate_all "could not diff $BASE_SHA..$GITHUB_SHA"
           fi
           # iOSアプリは手動リリースで、共通コードの変更がiOSだけを壊しても、マージ後のFull iOS validationが
@@ -77,7 +77,7 @@ jobs:
             while IFS= read -r path; do
               [[ -n "$path" ]] || continue
               case "$path" in
-                # どのビルドの入力でもない。Markdownと画像の中身は、常に走る`unit`と`app_store_docs`が確かめる。
+                # どのビルドの入力でもない。文書の中身は、常に走る`unit`と`app_store_docs`が確かめる。
                 *.md|docs/*|ios/docs/*|ios/design/*|LICENSE|.gitignore|.claude/*|.github/dependabot.yml|.github/release.yml)
                   ;;
                 # E2EがiOS版のCSS・画面の配置・使い方のページと、互換性を確かめる`.knit`を読む。
@@ -90,7 +90,8 @@ jobs:
                   ios=true
                   ios_native=true
                   ;;
-                .github/workflows/*)
+                # `"`で始まるのは、gitが引用符などを含む名前を書き換えたもの。元のパスで判定できない。
+                .github/workflows/*|\"*)
                   web=true
                   e2e=true
                   ios=true
@@ -116,7 +117,7 @@ jobs:
             from_push=("$e2e" "$ios")
             if deployed="$(scripts/last-pages-deployment.sh)" \
               && git merge-base --is-ancestor "$deployed" "$GITHUB_SHA" \
-              && since_deploy="$(git diff --name-only "$deployed" "$GITHUB_SHA")"; then
+              && since_deploy="$(git -c core.quotePath=false diff --name-only "$deployed" "$GITHUB_SHA")"; then
               classify "$since_deploy"
               echo "last Pages deployment: $deployed"
             else
