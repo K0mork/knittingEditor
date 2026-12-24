@@ -1,9 +1,26 @@
+import { useRef } from 'react';
+import { TAP_MAX_DURATION_MS, TAP_SLOP } from '../canvas/useBoardPointers';
+
 export interface KnitFullScreenControlsProps {
   /** 今編んでいる段（下から数えた段番号）。 */
   row: number;
   onNext: () => void;
   onPrevious: () => void;
   onExit: () => void;
+}
+
+/**
+ * 横向きのiPhoneで、盤面の左右に空くセーフエリア。持っている親指がここに来るので、近い側の盤面と同じくタップで段を送る。
+ * 同じ操作のボタンが別にあるので、読み上げの対象にはしない。
+ */
+function TapMargin({ side, onTap }: { side: 'previous' | 'next'; onTap: () => void }) {
+  const downRef = useRef({ x: 0, y: 0, time: 0 });
+  return <div className={`knit-full-screen-margin ${side}`} aria-hidden="true"
+    onPointerDown={(event) => { downRef.current = { x: event.clientX, y: event.clientY, time: event.timeStamp }; }}
+    onClick={(event) => {
+      const { x, y, time } = downRef.current;
+      if (event.timeStamp - time <= TAP_MAX_DURATION_MS && Math.hypot(event.clientX - x, event.clientY - y) <= TAP_SLOP) onTap();
+    }} />;
 }
 
 /**
@@ -21,6 +38,8 @@ export function KnitFullScreenControls({ row, onNext, onPrevious, onExit }: Knit
     </button>
     <button type="button" className="knit-full-screen-side previous" aria-label="前の段へ" tabIndex={-1} onClick={onPrevious} />
     <button type="button" className="knit-full-screen-side next" aria-label="次の段へ" tabIndex={-1} onClick={onNext} />
+    <TapMargin side="previous" onTap={onPrevious} />
+    <TapMargin side="next" onTap={onNext} />
     <p className="visually-hidden" role="status" aria-live="polite" aria-atomic="true">{row}段目</p>
   </>;
 }

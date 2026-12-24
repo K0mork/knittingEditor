@@ -166,6 +166,45 @@ describe('knit row drawing', () => {
     }
   });
 
+  it('keeps the current row tag inside the band when the row is visible near the top or bottom edge', () => {
+    const labelHeight = 19;
+    for (const [y, expectedTop, expectedCenter, visibleNeighbour] of [
+      // 12段目の中心は帯のすぐ下（33px）。札の上端が帯の内側へ収まるよう下げる。
+      [-222, LABEL_SIZE, LABEL_SIZE + labelHeight / 2, '11'],
+      // 中心は画面の下端のすぐ上（597px）。札の下端を画面の内側へ収める。
+      [342, 600 - labelHeight, 600 - labelHeight / 2, '13'],
+    ] as const) {
+      const { context, calls } = recordingContext();
+      drawBoard(context, drawingInput(new Board(20, 5), { x: 40, y, cell: 30 }, { knitRow: 12 }));
+      expect(texts(calls)).toContainEqual({ text: '12', font: 'bold 11px system-ui' });
+      const boldText = calls.find((call) => call.name === 'fillText' && call.font === 'bold 11px system-ui');
+      expect(boldText?.args[2]).toBeCloseTo(expectedCenter, 6);
+      const badge = calls.find((call) => call.name === 'fillRect' && call.fillStyle === LIGHT_CANVAS_CHROME.label);
+      expect(badge?.args).toEqual([2, expectedTop, LABEL_SIZE - 4, labelHeight]);
+      // 帯のすぐ隣に見えている段番号は残す。
+      expect(texts(calls)).toContainEqual({ text: visibleNeighbour, font: '11px system-ui' });
+    }
+  });
+
+  it('drops a neighbouring number only when it overlaps the highlighted tag', () => {
+    // 8pxのマスでは偶数の段番号を描く。10段目の札は11段目の高さ19px。16px離れた8・12段目の
+    // 文字（11px）は札と重ならないので残し、8px離れた札と同じ段の番号だけを省く。
+    const { context, calls } = recordingContext();
+    drawBoard(context, drawingInput(new Board(40, 5), { x: 40, y: 40, cell: 8 }, { knitRow: 10 }));
+    const rowNumbers = texts(calls).filter((text) => text.font === '11px system-ui' && Number(text.text) > 5).map((text) => text.text);
+    expect(rowNumbers).toContain('8');
+    expect(rowNumbers).toContain('12');
+    expect(rowNumbers).not.toContain('10');
+    expect(texts(calls)).toContainEqual({ text: '10', font: 'bold 11px system-ui' });
+
+    // 上端に寄った札の内側へ入る隣の番号（16px）は、札と重なるので省く。
+    const bottom = recordingContext();
+    drawBoard(bottom.context, drawingInput(new Board(40, 5), { x: 40, y: 352, cell: 8 }, { knitRow: 10 }));
+    const bottomNumbers = texts(bottom.calls).filter((text) => text.font === '11px system-ui' && Number(text.text) > 5).map((text) => text.text);
+    expect(bottomNumbers).not.toContain('12');
+    expect(bottomNumbers).toContain('14');
+  });
+
   it('draws nothing extra outside knit mode or for a row outside the board', () => {
     for (const knitRow of [undefined, 0, 21, 2.5]) {
       const { context, calls } = recordingContext();

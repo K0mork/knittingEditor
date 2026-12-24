@@ -143,6 +143,17 @@ export function knitRowLabelHeight(fontSize: number): number {
 }
 
 /**
+ * 今の段の札を置く縦位置。行の中心が見えている（行の半分以上が表示領域にある）間は、
+ * 札の上下が帯と画面の端からはみ出さないよう内側へ寄せる。行の中心が画面の外なら描かない。
+ */
+export function knitRowLabelPosition(position: number, height: number, band: number, fontSize: number): number | undefined {
+  if (position < band || position > height) return undefined;
+  const half = knitRowLabelHeight(fontSize) / 2;
+  if (height - band < half * 2) return undefined;
+  return Math.min(Math.max(position, band + half), height - half);
+}
+
+/**
  * 段番号の帯に、今編んでいる段の番号を間引きに関係なく強調して描く。帯の外（画面外）なら描かない。
  * 番号の文字色と帯の色を入れ替えた札にし、明るい外観でも暗い外観でも色味を足さずに目立たせる。
  */
@@ -228,10 +239,13 @@ export function drawBoard(context: CanvasRenderingContext2D, input: BoardDrawing
   for (const label of canvasLabels(board.cols, firstCol, lastCol, view.x, view.cell, colExtent, band, width)) {
     context.fillText(String(label.number), label.position, band / 2);
   }
-  const knitLabelPosition = knitIndex === undefined ? undefined : view.y + (knitIndex + 0.5) * view.cell;
+  const knitLabelPosition = knitIndex === undefined
+    ? undefined
+    : knitRowLabelPosition(view.y + (knitIndex + 0.5) * view.cell, height, band, fontSize);
+  const tagHalf = knitRowLabelHeight(fontSize) / 2;
   for (const label of canvasLabels(board.rows, firstRow, lastRow, view.y, view.cell, fontSize, band, height)) {
-    // 強調する番号と重なる番号は描かない。
-    if (knitLabelPosition !== undefined && Math.abs(label.position - knitLabelPosition) < knitRowLabelHeight(fontSize)) continue;
+    // 強調する番号の札と文字が重なる番号だけを描かない。
+    if (knitLabelPosition !== undefined && Math.abs(label.position - knitLabelPosition) < tagHalf + fontSize / 2) continue;
     context.fillText(String(label.number), band / 2, label.position);
   }
   if (knitRow !== undefined && knitLabelPosition !== undefined) drawKnitRowLabel(context, knitRow, knitLabelPosition, band, fontSize, height, chrome);

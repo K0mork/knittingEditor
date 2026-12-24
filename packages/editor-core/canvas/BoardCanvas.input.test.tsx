@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Board, type Rect } from '../model/Board';
 import { BoardCanvas, type BoardZoom, type CanvasMode } from './BoardCanvas';
+import { LABEL_SIZE } from './viewportGeometry';
 
 afterEach(() => { vi.unstubAllGlobals(); document.body.innerHTML = ''; });
 
@@ -605,10 +606,10 @@ describe('full-screen taps', () => {
     Object.defineProperty(ui.canvas, 'clientWidth', { configurable: true, value: 400 });
     ui.board.place(1, 1, 'knit', '#000000');
     const before = ui.board.cells.slice();
-    const touch = (type: string, id: number, x: number, y: number, time: number, button = 0) => act(() => {
+    const touch = (type: string, id: number, x: number, y: number, time: number, button = 0, pointerType = 'touch') => act(() => {
       const event = new Event(type, { bubbles: true });
       Object.defineProperty(event, 'timeStamp', { value: time });
-      Object.assign(event, { pointerId: id, clientX: x, clientY: y, pointerType: 'touch', button });
+      Object.assign(event, { pointerId: id, clientX: x, clientY: y, pointerType, button });
       ui.canvas.dispatchEvent(event);
     });
     const finish = () => {
@@ -649,6 +650,168 @@ describe('full-screen taps', () => {
     touch('pointerdown', 3, 300, 200, 500); touch('pointerup', 3, 300, 200, 560);
     expect(onTapSide.mock.calls).toEqual([['right']]);
     finish();
+  });
+
+  it('accepts exactly 10px and 500ms and rejects 11px or 501ms', () => {
+    const { onTapSide, touch, finish } = setupTaps();
+    touch('pointerdown', 1, 300, 200, 0);
+    touch('pointermove', 1, 310, 200, 100);
+    touch('pointerup', 1, 310, 200, 500);
+    touch('pointerdown', 2, 300, 200, 1000);
+    touch('pointermove', 2, 311, 200, 1100);
+    touch('pointerup', 2, 311, 200, 1200);
+    touch('pointerdown', 3, 300, 200, 2000);
+    touch('pointerup', 3, 300, 200, 2501);
+    expect(onTapSide.mock.calls).toEqual([['right']]);
+    finish();
+  });
+
+  it('uses the side of the released point when the tap crosses the centre within the allowed movement', () => {
+    const { onTapSide, touch, finish } = setupTaps();
+    touch('pointerdown', 1, 198, 200, 0);
+    touch('pointerup', 1, 202, 200, 100);
+    touch('pointerdown', 2, 202, 200, 200);
+    touch('pointerup', 2, 198, 200, 300);
+    expect(onTapSide.mock.calls).toEqual([['right'], ['left']]);
+    finish();
+  });
+
+  it('ignores a pinch with two fingers', () => {
+    const { onTapSide, touch, finish } = setupTaps();
+    touch('pointerdown', 1, 200, 200, 0);
+    touch('pointerdown', 2, 300, 200, 0);
+    touch('pointermove', 1, 190, 200, 50);
+    touch('pointermove', 2, 310, 200, 50);
+    touch('pointerup', 2, 310, 200, 100);
+    touch('pointerup', 1, 190, 200, 100);
+    expect(onTapSide).not.toHaveBeenCalled();
+    finish();
+  });
+
+  it('moves the row for an Apple Pencil tap and a mouse click as well', () => {
+    const { onTapSide, touch, finish } = setupTaps();
+    touch('pointerdown', 1, 300, 200, 0, 0, 'pen');
+    touch('pointerup', 1, 300, 200, 80, 0, 'pen');
+    touch('pointerdown', 2, 100, 200, 200, 0, 'mouse');
+    touch('pointerup', 2, 100, 200, 280, 0, 'mouse');
+    expect(onTapSide.mock.calls).toEqual([['right'], ['left']]);
+    finish();
+  });
+});
+
+describe('knit row after keyboard', () => {
+  const cases = [
+    { name: 'portrait iPhone', width: 390, windowWidth: 390, fullHeight: 600, fullWindow: 844, smallHeight: 240, smallWindow: 574 },
+    { name: 'landscape iPhone', width: 756, windowWidth: 874, fullHeight: 402, fullWindow: 402, smallHeight: 120, smallWindow: 160 },
+    { name: 'iPad', width: 1000, windowWidth: 1000, fullHeight: 800, fullWindow: 844, smallHeight: 160, smallWindow: 250 },
+  ] as const;
+
+  function mountKnit(options: typeof cases[number]) {
+    const { width, windowWidth, fullHeight, fullWindow } = options;
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) => frames.push(frame));
+    vi.stubGlobal('cancelAnimationFrame', () => {});
+    vi.stubGlobal('innerWidth', windowWidth);
+    vi.stubGlobal('innerHeight', fullWindow);
+    let lifted: number[] | undefined;
+    const state: Record<string | symbol, unknown> = {};
+    const context = new Proxy(state, {
+      get: (target, key) => {
+        if (key in target) return target[key];
+        if (key === 'measureText') return () => ({ width: 10 });
+        if (key === 'fillRect') return (...args: number[]) => {
+          if (target.fillStyle === 'rgba(255, 255, 255, .2)') lifted = args;
+        };
+        return () => {};
+      },
+      set: (target, key, value) => { target[key] = value; return true; },
+    });
+    const spy = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => context as unknown as CanvasRenderingContext2D);
+    const size: { width: number; height: number } = { width, height: fullHeight };
+    Object.defineProperty(HTMLCanvasElement.prototype, 'clientWidth', { configurable: true, get: () => size.width });
+    Object.defineProperty(HTMLCanvasElement.prototype, 'clientHeight', { configurable: true, get: () => size.height });
+    const board = new Board(150, 60);
+    const host = document.createElement('div');
+    const input = document.createElement('input');
+    document.body.append(host, input);
+    const root = createRoot(host);
+    const render = (row: number) => act(() => root.render(<BoardCanvas board={board} revision={0} mode="knit" stitchKey="knit" color="#000000"
+      knitRow={row} onChange={() => {}} onSelectionChange={() => {}} onPasteComplete={() => {}} />));
+    const flush = () => act(() => { while (frames.length) frames.shift()!(0); });
+    render(1);
+    flush();
+    const canvas = host.querySelector('canvas')!;
+    canvas.setPointerCapture = () => {};
+    const close = () => {
+      act(() => root.unmount());
+      host.remove();
+      input.remove();
+      spy.mockRestore();
+      delete (HTMLCanvasElement.prototype as unknown as Record<string, unknown>).clientWidth;
+      delete (HTMLCanvasElement.prototype as unknown as Record<string, unknown>).clientHeight;
+    };
+    const resize = (height: number, windowHeight: number) => {
+      vi.stubGlobal('innerHeight', windowHeight);
+      size.height = height;
+      act(() => window.dispatchEvent(new Event('resize')));
+      flush();
+    };
+    const rowCenter = () => lifted![1] + lifted![3] / 2;
+    return { canvas, input, render, flush, resize, rowCenter, lifted: () => lifted!, close };
+  }
+
+  it.each(cases)('reveals the changed row again when the full height returns on $name', (options) => {
+    const ui = mountKnit(options);
+    try {
+      ui.input.focus();
+      ui.resize(options.smallHeight, options.smallWindow);
+      ui.render(80);
+      ui.flush();
+      const smallCenter = LABEL_SIZE + (options.smallHeight - LABEL_SIZE) / 2;
+      expect(ui.rowCenter()).toBeCloseTo(smallCenter, 6);
+      ui.input.blur();
+      ui.resize(options.fullHeight, options.fullWindow);
+      const fullCenter = LABEL_SIZE + (options.fullHeight - LABEL_SIZE) / 2;
+      expect(ui.rowCenter()).toBeCloseTo(fullCenter, 6);
+    } finally {
+      ui.close();
+    }
+  });
+
+  it('keeps the user position when they moved the board while the keyboard was open', () => {
+    const options = cases[0];
+    const ui = mountKnit(options);
+    try {
+      ui.input.focus();
+      ui.resize(options.smallHeight, options.smallWindow);
+      ui.render(80);
+      ui.flush();
+      act(() => ui.canvas.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaX: 0, deltaY: -100 })));
+      ui.flush();
+      const movedCenter = ui.rowCenter();
+      ui.input.blur();
+      ui.resize(options.fullHeight, options.fullWindow);
+      expect(ui.rowCenter()).toBeCloseTo(movedCenter, 6);
+    } finally {
+      ui.close();
+    }
+  });
+
+  it('leaves the position exactly unchanged when no row changed while the keyboard was open', () => {
+    const options = cases[1];
+    const ui = mountKnit(options);
+    try {
+      const before = ui.lifted().slice();
+      ui.input.focus();
+      ui.resize(options.smallHeight, options.smallWindow);
+      ui.input.blur();
+      ui.resize(options.fullHeight, options.fullWindow);
+      expect(ui.lifted()).toEqual(before);
+    } finally {
+      ui.close();
+    }
   });
 });
 

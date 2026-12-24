@@ -56,6 +56,8 @@ function readSafeInsets(): string {
 export function useBoardViewport({ props, propsRef, canvasRef, requestDraw }: BoardViewportOptions): BoardViewport {
   const canvasSizeRef = useRef<CanvasLayout | undefined>(undefined);
   const keyboardResizeRef = useRef(false);
+  // キーボードで盤面が縮んでいる間に、編んでいる段が変わったか。元の大きさに戻ったときに見せ直す。
+  const revealAfterKeyboardRef = useRef(false);
   const viewportRef = useRef<Viewport>({ x: LABEL_SIZE + 8, y: LABEL_SIZE + 8, cell: 30 });
   const initializedBoardRef = useRef<Board | undefined>(undefined);
   const initialViewportRecoveryRef = useRef<{ width: number; height: number } | undefined>(undefined);
@@ -110,12 +112,14 @@ export function useBoardViewport({ props, propsRef, canvasRef, requestDraw }: Bo
             viewportRef.current = resizeViewport(viewportRef.current, previous, next, board, band, rowIndex !== undefined);
           }
           // 回転と全画面の出入りで大きさが変わっても、編んでいる段を見失わず、前の大きさで空けた余白を残さない。
-          if (rowIndex !== undefined && (previous.width !== width || previous.height !== height)) {
+          const resized = previous.width !== width || previous.height !== height;
+          if (rowIndex !== undefined && (resized || revealAfterKeyboardRef.current)) {
             const margin = canvasRef.current ? revealBottomMargin(canvasRef.current) : EDGE_MARGIN;
             const revealed = revealRow(viewportRef.current, rowIndex, board, { width, height }, band, margin);
             viewportRef.current = fillBoard(revealed, board, { width, height }, band, margin);
           }
         }
+        revealAfterKeyboardRef.current = false;
         canvasSizeRef.current = next;
       }
       viewportRef.current = clampViewport(viewportRef.current, board, { width, height }, band);
@@ -128,6 +132,7 @@ export function useBoardViewport({ props, propsRef, canvasRef, requestDraw }: Bo
     const canvas = canvasRef.current;
     initialViewportRecoveryRef.current = undefined;
     placedInsetsRef.current = undefined;
+    revealAfterKeyboardRef.current = false;
     viewportRef.current = canvas
       ? clampViewport(next, propsRef.current.board, { width: canvas.clientWidth, height: canvas.clientHeight }, bandRef.current)
       : next;
@@ -162,6 +167,7 @@ export function useBoardViewport({ props, propsRef, canvasRef, requestDraw }: Bo
     syncViewport(size.width, size.height, bandRef.current, board);
     const next = revealRow(viewportRef.current, rowIndex, board, size, bandRef.current, revealBottomMargin(canvas));
     if (next !== viewportRef.current) setViewport(next);
+    revealAfterKeyboardRef.current = keyboardResizeRef.current;
   }, [knitRow, canvasRef, propsRef, setViewport, syncViewport]);
 
   // 操作を始めた後は、セーフエリアが変わっても、見ている場所を動かさない。

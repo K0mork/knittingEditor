@@ -1014,6 +1014,37 @@ describe('EditorView knit full screen', () => {
     expect(window.localStorage.getItem('knitting-editor:knit-controls-side')).toBeNull();
   });
 
+  it('steps rows from the side margins without adding VoiceOver elements, and ignores drags and long presses there', async () => {
+    const { container, click, editor } = await renderEditor({}, { knitting: {} });
+    await click('編む');
+    await waitUntil(() => container.querySelector('.knit-row-controls') !== null);
+    await click('全画面');
+    const previousZone = container.querySelector<HTMLElement>('.knit-full-screen-margin.previous')!;
+    const nextZone = container.querySelector<HTMLElement>('.knit-full-screen-margin.next')!;
+    expect(previousZone.getAttribute('aria-hidden')).toBe('true');
+    expect(nextZone.getAttribute('aria-hidden')).toBe('true');
+    expect(container.querySelectorAll('[aria-label="前の段へ"]')).toHaveLength(1);
+    expect(container.querySelectorAll('[aria-label="次の段へ"]')).toHaveLength(1);
+    const press = (target: HTMLElement, { moved = 0, held = 100 } = {}) => act(async () => {
+      for (const [type, x, time] of [['pointerdown', 10, 0], ['click', 10 + moved, held]] as const) {
+        const event = new MouseEvent(type, { bubbles: true, clientX: x, clientY: 200 });
+        Object.defineProperty(event, 'timeStamp', { value: 1000 + time });
+        target.dispatchEvent(event);
+      }
+    });
+    await press(nextZone);
+    await press(nextZone);
+    expect(editor().knitting.row).toBe(3);
+    await press(previousZone);
+    expect(editor().knitting.row).toBe(2);
+    // なぞったときと長く押したときは、盤面と同じく段を変えない。
+    await press(nextZone, { moved: 11 });
+    await press(nextZone, { held: 501 });
+    expect(editor().knitting.row).toBe(2);
+    await act(async () => container.querySelector<HTMLButtonElement>('.knit-full-screen-exit')!.click());
+    expect(container.querySelector('.app-shell')?.classList.contains('knit-full-screen')).toBe(false);
+  });
+
   it('does not step rows by tapping outside the full screen', async () => {
     const { container, click, editor } = await renderEditor({}, { knitting: {} });
     await click('編む');

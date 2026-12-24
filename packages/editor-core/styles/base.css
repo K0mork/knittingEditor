@@ -246,6 +246,10 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .knit-full-screen-side { position: absolute; top: 48px; bottom: 0; z-index: 1; width: 50%; padding: 0; border: 0; border-radius: 0; background: none; pointer-events: none; }
 .knit-full-screen-side.previous { left: 0; }
 .knit-full-screen-side.next { right: 0; }
+/* 横向きのiPhoneで盤面の左右に空くセーフエリア。盤面・番号の帯・×の位置は変えずに、タップだけを受ける。 */
+.knit-full-screen-margin { position: fixed; top: 0; bottom: 0; width: var(--safe-left); touch-action: manipulation; }
+.knit-full-screen-margin.next { right: 0; width: var(--safe-right); }
+.knit-full-screen-margin.previous { left: 0; }
 /* 選択操作は操作メニューの直前の独立した行に置き、折り返したメニューにも重ねない。 */
 .selection-actions { grid-row: 4; justify-self: center; z-index: 3; display: flex; flex-wrap: wrap; justify-content: center; gap: 7px; max-width: calc(100% - 20px); margin: 7px 0; padding: 7px; border: 1px solid var(--border); border-radius: 14px; background: var(--paper); box-shadow: var(--shadow); }
 /* Dynamic Typeに追従させる。既定の大きさでは最小高さが支配するので見た目は変わらない。 */
