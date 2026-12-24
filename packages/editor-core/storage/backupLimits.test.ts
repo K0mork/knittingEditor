@@ -3,8 +3,7 @@ import { gunzipSync } from 'fflate';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Board } from '../model/Board';
 import { BACKUP_EXPORT_LIMIT_MESSAGE, BACKUP_LIMITS, encodeBackup } from './backupCodec';
-import { createDocument, deleteDocument, exportBackup, getLastBackupAt, importBackup, listDocuments, recordBackup } from './database';
-import type { ChartDocument } from './chartDocument';
+import { createDocument, deleteDocument, exportBackup, getLastBackupAt, importBackup, listDocuments, recordBackup, type ChartDocument } from './database';
 
 const originalLimits = { ...BACKUP_LIMITS };
 afterEach(() => { Object.assign(BACKUP_LIMITS, originalLimits); vi.restoreAllMocks(); });
