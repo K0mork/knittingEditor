@@ -1,4 +1,5 @@
 import UIKit
+import StoreKitTest
 import XCTest
 
 @MainActor
@@ -545,6 +546,74 @@ final class KnittingEditorUITests: XCTestCase {
         XCTAssertTrue(canvas.waitForExistence(timeout: Self.editorAppearanceTimeout), app.debugDescription)
         enterKnitting(in: app)
         waitForKnitRow(15, on: canvas, in: app)
+    }
+
+    /// 購入画面で買うと11段目へ進み、返金されると試用の範囲に戻る。返金の後もPro用の段番号は残り、買い直すと続きから編める。
+    /// 購入状態を差し替えず、StoreKitTestの商品（`Tests/StoreKit/Pro.storekit`）でアプリの購入処理を通す。
+    func testPurchaseContinuesKnittingAndRefundReturnsToTheTrial() throws {
+        // 作成と2回の起動を1本で行うため、遅いランナーでも上限に掛からないよう広げる。
+        executionTimeAllowance = 420
+        continueAfterFailure = false
+        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "Pro", withExtension: "storekit"))
+        let session = try SKTestSession(contentsOf: url)
+        session.resetToDefaultState()
+        session.clearTransactions()
+        session.disableDialogs = true
+        addTeardownBlock {
+            session.clearTransactions()
+            session.resetToDefaultState()
+        }
+
+        let app = XCUIApplication()
+        app.launch()
+        XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: Self.editorAppearanceTimeout))
+        createDocument(named: "購入と返金-\(UUID().uuidString.prefix(8))", in: app)
+        let canvas = app.webViews.firstMatch.otherElements
+            .matching(NSPredicate(format: "label CONTAINS %@", "編み図編集盤面"))
+            .firstMatch
+        XCTAssertTrue(canvas.waitForExistence(timeout: Self.editorAppearanceTimeout), app.debugDescription)
+
+        // 試用の10段目で「次の段へ」を押し、出てきた案内で買うと、求めた11段目へ進む。
+        enterKnitTrial(in: app)
+        jumpToKnitRow("10", in: app)
+        waitForKnitRow(10, on: canvas, in: app)
+        let next = app.buttons["次の段へ"]
+        next.tap()
+        waitForDialogTitled("棒針編み図エディタ Pro", in: app)
+        // ほかのテストでProを確認したSimulatorでは、先に復元だけを案内する。見つからなければ購入に進める。
+        if !app.buttons["購入"].exists {
+            app.buttons["購入を復元"].tap()
+            waitForDialogTitled("購入が見つかりませんでした", in: app)
+            app.buttons["購入に進む"].tap()
+        }
+        waitForText(containing: "価格：", in: app)
+        app.buttons["購入"].tap()
+        waitForKnitRow(11, on: canvas, in: app)
+        XCTAssertTrue(
+            waitForDisappearance(of: trialBadge(in: app), timeout: Self.editorAppearanceTimeout),
+            "購入の後も無料体験の表示が残る: \(app.debugDescription)"
+        )
+        next.tap()
+        waitForKnitRow(12, on: canvas, in: app)
+
+        // 返金されて起動し直すと、試用の10段目から始まり、案内は復元だけになる。
+        backgroundAndTerminate(app)
+        let purchase = try XCTUnwrap(session.allTransactions().first)
+        try session.refundTransaction(identifier: UInt(purchase.identifier))
+        app.launch()
+        XCTAssertTrue(canvas.waitForExistence(timeout: Self.editorAppearanceTimeout), app.debugDescription)
+        enterKnitTrial(in: app)
+        waitForKnitRow(10, on: canvas, in: app)
+        next.tap()
+        waitForDialogTitled("棒針編み図エディタ Pro", in: app)
+        XCTAssertTrue(app.buttons["購入を復元"].waitForExistence(timeout: Self.editorAppearanceTimeout), app.debugDescription)
+        XCTAssertFalse(app.buttons["購入"].exists, "失効した人に購入のボタンを出した: \(app.debugDescription)")
+        closeProDialog(in: app)
+        waitForKnitRow(10, on: canvas, in: app)
+
+        // 買い直しが届くと、返金の前に編んでいた12段目へ戻る。
+        try session.buyProduct(productIdentifier: "com.k0mork.knittingEditor.pro")
+        waitForKnitRow(12, on: canvas, in: app)
     }
 
     /// 購入状態を確認中でも、入口には「編む」と出し、説明から無料体験を始められる（#543）。

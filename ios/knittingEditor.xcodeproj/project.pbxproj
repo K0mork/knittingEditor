@@ -16,6 +16,7 @@
 		1E4A2AD0715766290D4EC91E /* PhotoLibraryPermissionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 28C75CE32321B186A6C63482 /* PhotoLibraryPermissionTests.swift */; };
 		1E84BBE06411D78A8D072E98 /* DebugEditorConfiguration.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E9A702EF5C4040F4F0BAA9A /* DebugEditorConfiguration.swift */; };
 		26204E24594376CF2218B1C2 /* WebViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4BC3D7F26008C9C37E8A0F46 /* WebViewModel.swift */; };
+		27BE48F9D4C5940D220F8FAC /* Pro.storekit in Resources */ = {isa = PBXBuildFile; fileRef = EAA39EC6B7A91252FBB51145 /* Pro.storekit */; };
 		2A22B31E4E848E4416DE5D2E /* KnittingEditorUTType.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E89D10B53EB561502464406 /* KnittingEditorUTType.swift */; };
 		2E279AF776F175B3F77DA1A5 /* Web in Resources */ = {isa = PBXBuildFile; fileRef = F41441F8FD8454433D85E51C /* Web */; };
 		2FCD8CF8C453498C67AE9973 /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 2B93317921D588395EEBC3EE /* InfoPlist.xcstrings */; };
@@ -333,6 +334,7 @@
 			buildConfigurationList = C4FC953BBD1BB078EFA3566C /* Build configuration list for PBXNativeTarget "knittingEditorUITests" */;
 			buildPhases = (
 				328FDC0B98939F7595B549B3 /* Sources */,
+				8BCD0D6516645FF78194DF42 /* Resources */,
 			);
 			buildRules = (
 			);
@@ -431,6 +433,14 @@
 			files = (
 				147B4EB4F46332BD4DF08DDC /* Pro.storekit in Resources */,
 				79639A7ABA8D77F463DE6AEF /* knitting-editor-v2-interop.knit.b64 in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		8BCD0D6516645FF78194DF42 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				27BE48F9D4C5940D220F8FAC /* Pro.storekit in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
