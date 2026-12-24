@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  listenNativeStore, requestNativeProPurchase, requestNativeProRestore, requestNativeStoreStatus, listenNativeZoom, NATIVE_EXPORT_FINISHED_EVENT, listenNativeError, listenNativeBackupSelected, notifyNativeReady, requestNativeBackupOpen, saveBlobWithNativeBridge,
+  listenNativeStore, requestNativeProPurchase, requestNativeProRestore, requestNativeStoreStatus, listenNativeZoom, NATIVE_EXPORT_FINISHED_EVENT, listenNativeError, listenNativeBackupSelected, notifyNativeReady, notifyNativeKnitFullScreen, notifyNativeKnitOrientation, requestNativeBackupOpen, saveBlobWithNativeBridge,
 } from './nativeBridge';
 
 function finishNativeExport(detail: unknown) {
@@ -202,6 +202,21 @@ describe('native bridge', () => {
     expect(listener).toHaveBeenCalledWith({ filename: 'chart.knit', dataBase64: 'H4sI' });
     remove();
   });
+});
+
+it('sends full screen and knitting orientation as separate messages', () => {
+  const postMessage = vi.fn();
+  window.webkit = { messageHandlers: { knittingEditor: { postMessage } } };
+  expect(notifyNativeKnitFullScreen(true)).toBe(true);
+  expect(notifyNativeKnitFullScreen(false)).toBe(true);
+  expect(notifyNativeKnitOrientation('landscape')).toBe(true);
+  expect(notifyNativeKnitOrientation()).toBe(true);
+  expect(postMessage.mock.calls).toEqual([
+    [{ version: 1, type: 'knitFullScreen', active: true }],
+    [{ version: 1, type: 'knitFullScreen', active: false }],
+    [{ version: 1, type: 'knitOrientation', orientation: 'landscape' }],
+    [{ version: 1, type: 'knitOrientation' }],
+  ]);
 });
 
 it('validates native zoom numbers and removes the listener', () => {

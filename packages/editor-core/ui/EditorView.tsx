@@ -11,7 +11,7 @@ import { ExportControls } from './ExportControls';
 import { GridControls } from './GridControls';
 import { HistoryButtons } from './HistoryButtons';
 import { KnitFullScreenControls } from './KnitFullScreenControls';
-import { KnitRowControls } from './KnitRowControls';
+import { KnitRowControls, knitRowBandWidth, readKnitControlsSide, saveKnitControlsSide, type KnitRowControlsSide } from './KnitRowControls';
 import { gestureHintText, historyTitles, useInputEnvironment } from './inputEnvironment';
 import { PasteToolbar, SelectionToolbar } from './SelectionToolbars';
 import { StitchPicker } from './StitchPicker';
@@ -54,10 +54,12 @@ export interface EditorViewProps {
 export interface EditorKnitting {
   /** 編み進めモードに入ったとき・抜けたときに呼ぶ。iOS版は画面の自動消灯を切り替える。 */
   onActiveChange?: (active: boolean) => void;
-  /** 全画面に入ったとき・終えたときに呼ぶ。iOS版はステータスバーを隠し、`orientation`があれば画面の向きを固定する。 */
-  onFullScreenChange?: (active: boolean, orientation?: KnitFullScreenOrientation) => void;
-  /** 全画面に入るときに画面の向きを選ばせるか。向きを固定できるiPhoneだけが渡す。 */
-  chooseFullScreenOrientation?: boolean;
+  /** 全画面に入ったとき・終えたときに呼ぶ。iOS版はステータスバーを隠す。 */
+  onFullScreenChange?: (active: boolean) => void;
+  /** 固定する画面の向きが変わったときに呼ぶ。`undefined`は端末の向きに従う。 */
+  onOrientationChange?: (orientation?: KnitFullScreenOrientation) => void;
+  /** 画面の向きを固定できる端末か。iPhoneだけが渡し、画面を回すボタンを出す。 */
+  canFixOrientation?: boolean;
   /** 「編む」ボタンの2行目に出す案内。読み上げでは「編む、」に続けて読む。 */
   entryNote?: string;
   /** 「編む」を押したとき。省略するとそのまま編み進めモードに入る。 */
@@ -78,6 +80,28 @@ export const GESTURE_HINT_DURATION_MS = 10_000;
 /** 全画面の操作のヒントを出しておく時間。編み図だけを見せる画面なので、短くする。 */
 export const FULL_SCREEN_HINT_DURATION_MS = 5_000;
 
+/** 編み進めモードの操作メニューに置く、アイコンだけの小さなボタン。 */
+function IconAction({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
+  return <button type="button" className="knit-action-icon" aria-label={label} title={label} onClick={onClick}>{children}</button>;
+}
+
+/** 段送りの位置を左右に入れ替えるアイコン。左右反対向きの2本の矢印。 */
+function SideSwitchIcon() {
+  return <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+    <path d="M4 8h16M16 4l4 4-4 4" />
+    <path d="M20 16H4M8 12l-4 4 4 4" />
+  </svg>;
+}
+
+/** 画面の向きを回すアイコン。端末の枠と、その周りの曲がった矢印。 */
+function TurnScreenIcon() {
+  return <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+    <rect x="8" y="5" width="8" height="15" rx="2" />
+    <path d="M5.5 9.5a8 8 0 0 1 13 0" />
+    <path d="M16 5.5 18.5 9.5l-4 1.5" />
+  </svg>;
+}
+
 /** 盤面の下に出す操作のヒント。開いてから`duration`で消える。 */
 function TimedHint({ text, duration }: { text: string; duration: number }) {
   const [visible, setVisible] = useState(true);
@@ -97,7 +121,7 @@ function GestureHint({ pointerZoomGesture, mode }: { mode: CanvasMode; pointerZo
  * Dynamic Typeの変更・回転・長い編み図名ではヘッダーの高さが変わるので、ResizeObserverで測り直す。
  * ResizeObserverが無い環境では`resize`だけで追従する。戻り値は後片付け。
  */
-export function watchHeaderLayout(header: HTMLElement, shell: HTMLElement) {
+export function watchHeaderLayout(header: HTMLElement, shell: HTMLElement, bandRows?: number) {
   const update = () => {
     const height = header.getBoundingClientRect().height;
     if (height > 0) shell.style.setProperty('--app-header-height', `${height}px`);
@@ -106,6 +130,8 @@ export function watchHeaderLayout(header: HTMLElement, shell: HTMLElement) {
     const rootFontSize = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
     if (rootFontSize >= 21) shell.dataset.largeText = '';
     else delete shell.dataset.largeText;
+    // 左に置いた段送りを、段番号の帯の右へ置くために実際の帯の幅を渡す。
+    if (bandRows !== undefined) shell.style.setProperty('--knit-row-band', `${knitRowBandWidth(bandRows, rootFontSize || 16)}px`);
   };
   update();
   window.addEventListener('resize', update);
@@ -132,8 +158,16 @@ export function EditorView({ editor, renderTitle, onGuideClick, requestRestore, 
   const { selection, copiedBlock } = range;
   const history = historyTitles(useInputEnvironment());
   const { board, activeDocument, dirty } = session;
+  // 段番号の帯の幅は、段送りを左に置く編み進めモードの間だけ測る。
+  const bandRows = knitActive ? board?.rows : undefined;
   const headerRef = useRef<HTMLElement>(null);
   const editorShown = Boolean(board && activeDocument);
+  const [controlsSide, setControlsSide] = useState<KnitRowControlsSide>(() => (knitting ? readKnitControlsSide() : 'right'));
+  const switchControlsSide = () => {
+    const next = controlsSide === 'left' ? 'right' : 'left';
+    saveKnitControlsSide(next);
+    setControlsSide(next);
+  };
   /*
    * ヘッダーの実際の高さをCSS変数に入れる。広い画面のパネル（`.drawer`）はヘッダーの下に
    * 置くので、Dynamic Typeでヘッダーが伸びても「使い方」「編み図」を覆わない。
@@ -145,13 +179,19 @@ export function EditorView({ editor, renderTitle, onGuideClick, requestRestore, 
     const header = headerRef.current;
     const shell = header?.parentElement;
     if (!header || !shell) return;
-    return watchHeaderLayout(header, shell);
-  }, [editorShown]);
+    return watchHeaderLayout(header, shell, bandRows);
+  }, [editorShown, bandRows]);
   const onKnitActiveChange = knitting?.onActiveChange;
   useEffect(() => { onKnitActiveChange?.(knitActive); }, [knitActive, onKnitActiveChange]);
   const onFullScreenChange = knitting?.onFullScreenChange;
-  const fullScreenOrientation = fullScreen.orientation;
-  useEffect(() => { onFullScreenChange?.(knitFullScreen, fullScreenOrientation); }, [knitFullScreen, fullScreenOrientation, onFullScreenChange]);
+  useEffect(() => { onFullScreenChange?.(knitFullScreen); }, [knitFullScreen, onFullScreenChange]);
+  const canFixOrientation = knitting?.canFixOrientation === true;
+  const { orientation, releaseOrientation } = fullScreen;
+  // 向きを固定できない画面では、固定を残さない。iPhone Duoは開くと固定できなくなる。
+  useEffect(() => { if (orientation && !canFixOrientation) releaseOrientation(); }, [orientation, canFixOrientation, releaseOrientation]);
+  const onOrientationChange = knitting?.onOrientationChange;
+  const reportedOrientation = canFixOrientation ? orientation : undefined;
+  useEffect(() => { onOrientationChange?.(reportedOrientation); }, [reportedOrientation, onOrientationChange]);
   if (notices.initializationError) return <main className="loading" role="alert">編み図を読み込めませんでした：{notices.initializationError}<button onClick={() => window.location.reload()}>再読み込み</button></main>;
   if (!board || !activeDocument) return <main className="loading">編み図を読み込んでいます…</main>;
 
@@ -181,7 +221,9 @@ export function EditorView({ editor, renderTitle, onGuideClick, requestRestore, 
       </div>
     </header>
 
-    <main className={knitActive ? 'workspace knitting' : 'workspace'}>
+    <main className={knitActive
+      ? `workspace knitting${!knitFullScreen && controlsSide === 'left' ? ' knit-controls-left' : ''}`
+      : 'workspace'}>
       {!knitActive && <EditorToolbar selectedColor={tools.selectedColor} colorPickerOpen={tools.colorPickerOpen} onColorPickerOpenChange={tools.setColorPickerOpen} currentStitch={tools.currentStitch} stitchPickerOpen={tools.stitchPickerOpen} onStitchPickerOpenChange={tools.setStitchPickerOpen} mode={mode} onChooseMode={tools.chooseMode} copiedBlock={copiedBlock} onStartPaste={range.startPaste} />}
 
       {!knitActive && tools.colorPickerOpen && <ColorPicker
@@ -221,20 +263,17 @@ export function EditorView({ editor, renderTitle, onGuideClick, requestRestore, 
         {knitFullScreen && <TimedHint text="左をタップ：前の段　右をタップ：次の段" duration={FULL_SCREEN_HINT_DURATION_MS} />}
         {knitFullScreen && <KnitFullScreenControls row={editor.knitting.row} onNext={editor.knitting.nextRow} onPrevious={editor.knitting.previousRow} onExit={fullScreen.exit} />}
         {knitActive && !knitFullScreen && <KnitRowControls row={editor.knitting.row} total={editor.knitting.totalRows}
-          note={knitting?.trialNote} onNext={editor.knitting.nextRow} onPrevious={editor.knitting.previousRow} onChooseRow={() => void editor.knitting.chooseRow()} />}
+          note={knitting?.trialNote} side={controlsSide} onNext={editor.knitting.nextRow} onPrevious={editor.knitting.previousRow} onChooseRow={() => void editor.knitting.chooseRow()} />}
       </section>
 
       <p className="visually-hidden" role="status" aria-live="polite" aria-atomic="true">{knitActive ? '編み進めモード。盤面は編集できません。' : `${tools.modeLabel}モード。${selection ? '選択範囲あり' : '選択範囲なし'}`}</p>
 
       {knitActive
-        ? <nav className="action-bar" aria-label="操作メニュー">
+        ? <nav className="action-bar knit-actions" aria-label="操作メニュー">
           <button type="button" onClick={editor.knitting.exit}>編集に戻る</button>
-          {knitting.chooseFullScreenOrientation
-            ? <>
-              <button type="button" onClick={() => fullScreen.enter('portrait')}>全画面（縦）</button>
-              <button type="button" onClick={() => fullScreen.enter('landscape')}>全画面（横）</button>
-            </>
-            : <button type="button" onClick={() => fullScreen.enter()}>全画面</button>}
+          <button type="button" onClick={() => fullScreen.enter()}>全画面</button>
+          <IconAction label={controlsSide === 'left' ? '段送りを右へ' : '段送りを左へ'} onClick={switchControlsSide}><SideSwitchIcon /></IconAction>
+          {canFixOrientation && <IconAction label={fullScreen.displayedOrientation === 'portrait' ? '画面を横向きにする' : '画面を縦向きにする'} onClick={fullScreen.turn}><TurnScreenIcon /></IconAction>}
         </nav>
         : <nav className="action-bar" aria-label="操作メニュー">
           {ACTION_BAR_PANELS.map((item) => <button key={item.panel} aria-controls="app-drawer" aria-expanded={panel === item.panel} onClick={() => panels.togglePanel(item.panel)}>{item.label}</button>)}

@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto';
-import { act } from 'react';
+import { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EditorAnalytics } from '../analytics';
@@ -52,7 +52,16 @@ let cleanup: (() => Promise<void>) | undefined;
 afterEach(async () => {
   await cleanup?.();
   cleanup = undefined;
+  Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1024 });
+  Object.defineProperty(window, 'innerHeight', { configurable: true, value: 768 });
 });
+
+/** 画面の向きを変えたことにする。リサイズの通知まで行う。 */
+function setScreen(orientation: 'portrait' | 'landscape') {
+  Object.defineProperty(window, 'innerWidth', { configurable: true, value: orientation === 'landscape' ? 844 : 390 });
+  Object.defineProperty(window, 'innerHeight', { configurable: true, value: orientation === 'landscape' ? 390 : 844 });
+  act(() => { window.dispatchEvent(new Event('resize')); });
+}
 
 async function renderEditor(
   options: Partial<EditorControllerOptions> = {},
@@ -67,14 +76,17 @@ async function renderEditor(
     ...options,
   };
   let latest!: ReturnType<typeof useEditorController>;
+  let setView!: (next: Partial<Omit<EditorViewProps, 'editor'>>) => void;
   function Host() {
     const editor = useEditorController(controllerOptions);
+    const [currentView, updateView] = useState<Partial<Omit<EditorViewProps, 'editor'>>>(view);
+    setView = (next) => updateView((current) => ({ ...current, ...next }));
     latest = editor;
     return <EditorView
       editor={editor}
       renderTitle={(status) => <div className="app-title"><h1>題字</h1><p data-testid="status">{status}</p></div>}
       backupNote="案内"
-      {...view}
+      {...currentView}
     />;
   }
   const container = document.createElement('div');
@@ -99,7 +111,7 @@ async function renderEditor(
     cleanup = undefined;
     await run?.();
   };
-  return { container, platform, button, click, notify, editor: () => latest, unmount };
+  return { container, platform, button, click, notify, editor: () => latest, unmount, setView };
 }
 
 describe('EditorView', () => {
@@ -671,8 +683,7 @@ describe('EditorView knit rows', () => {
     const announced = () => ui.container.querySelector('.knit-row-controls [role="status"]')?.textContent;
     const boardLabel = () => ui.container.querySelector('canvas')?.getAttribute('aria-label') ?? '';
     const press = async (label: string) => { await act(async () => { control(label).click(); }); };
-    const key = async (key: string) => { await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key, cancelable: true })); }); };
-    return { ...ui, control, current, announced, boardLabel, press, key };
+    return { ...ui, control, current, announced, boardLabel, press };
   };
 
   it('shows the controls only while knitting and starts from the first row', async () => {
@@ -690,7 +701,7 @@ describe('EditorView knit rows', () => {
     expect(ui.boardLabel()).not.toContain('段目を編んでいます');
   });
 
-  it('steps rows with the buttons and the arrow keys, stops at the ends and keeps the row until the chart changes', async () => {
+  it('steps rows with the buttons, stops at the ends and keeps the row until the chart changes', async () => {
     const ui = await enterKnitting();
     await ui.press('前の段へ');
     expect(ui.announced()).toBe('1段目');
@@ -699,20 +710,13 @@ describe('EditorView knit rows', () => {
     expect(ui.announced()).toBe('3段目');
     expect(ui.current().textContent).toBe('3段 / 150段');
     expect(ui.boardLabel()).toContain('3段目を編んでいます');
-    await ui.key('ArrowDown');
+    await ui.press('前の段へ');
     expect(ui.announced()).toBe('2段目');
-    await ui.key('ArrowUp');
-    await ui.key('ArrowUp');
-    expect(ui.announced()).toBe('4段目');
 
     // 編集に戻って入り直しても、同じ編み図なら段は残る。
     await ui.click('編集に戻る');
     await ui.click('編む');
-    await waitUntil(() => ui.announced() === '4段目');
-    await ui.click('編集に戻る');
-    // 編集中は↑↓で段を送らない。
-    await ui.key('ArrowUp');
-    expect(ui.editor().knitting.row).toBe(4);
+    await waitUntil(() => ui.announced() === '2段目');
   });
 
   it('jumps to a typed row, asks with a number keyboard and explains a refused input', async () => {
@@ -783,7 +787,7 @@ describe('EditorView knit rows', () => {
     // 閉じるまで要求を覚える。閉じたら忘れる。
     await act(async () => { editor().knitting.dismissLockedRow(); });
     expect(editor().knitting.lockedRow).toBeUndefined();
-    await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', cancelable: true })); });
+    await act(async () => { editor().knitting.nextRow(); });
     expect(editor().knitting.row).toBe(10);
     expect(editor().knitting.lockedRow).toBe(11);
     await act(async () => { editor().knitting.dismissLockedRow(); });
@@ -825,14 +829,17 @@ describe('EditorView knit full screen', () => {
   });
 
   it('shows only the chart, steps rows by tapping either half and returns to knit mode', async () => {
+    setScreen('portrait');
     const onFullScreenChange = vi.fn();
-    const { container, button, click, editor } = await renderEditor({}, { knitting: { onFullScreenChange, chooseFullScreenOrientation: true } });
+    const onOrientationChange = vi.fn();
+    const { container, button, click, editor } = await renderEditor({}, { knitting: { onFullScreenChange, onOrientationChange, canFixOrientation: true } });
     await click('編む');
     await waitUntil(() => container.querySelector('.knit-row-controls') !== null);
-    expect(onFullScreenChange.mock.calls).toEqual([[false, undefined]]);
-    await click('全画面（横）');
+    expect(onFullScreenChange.mock.calls).toEqual([[false]]);
+    await click('全画面');
     expect(container.querySelector('.app-shell')?.classList.contains('knit-full-screen')).toBe(true);
-    expect(onFullScreenChange).toHaveBeenLastCalledWith(true, 'landscape');
+    expect(onFullScreenChange).toHaveBeenLastCalledWith(true);
+    expect(onOrientationChange).toHaveBeenLastCalledWith('portrait');
     expect(container.querySelector('.knit-row-controls')).toBeNull();
     expect(container.querySelector('.gesture-hint')?.textContent).toBe('左をタップ：前の段　右をタップ：次の段');
 
@@ -854,23 +861,157 @@ describe('EditorView knit full screen', () => {
 
     await act(async () => labelled('全画面を終える').click());
     expect(container.querySelector('.app-shell')?.classList.contains('knit-full-screen')).toBe(false);
-    expect(onFullScreenChange).toHaveBeenLastCalledWith(false, undefined);
+    expect(onFullScreenChange).toHaveBeenLastCalledWith(false);
+    expect(onOrientationChange).toHaveBeenLastCalledWith(undefined);
     expect(editor().knitting.active).toBe(true);
     expect(editor().knitting.row).toBe(2);
     expect(button('編集に戻る')).toBeTruthy();
   });
 
-  it('offers one entry when the host cannot fix the orientation, and closes with Escape', async () => {
+  it('offers no turn button when the host cannot fix the orientation', async () => {
     const onFullScreenChange = vi.fn();
-    const { container, click, editor } = await renderEditor({}, { knitting: { onFullScreenChange } });
+    const onOrientationChange = vi.fn();
+    const { container, click, editor } = await renderEditor({}, { knitting: { onFullScreenChange, onOrientationChange } });
     await click('編む');
     await waitUntil(() => container.querySelector('.knit-row-controls') !== null);
     expect(container.querySelector('.action-bar')?.textContent).toBe('編集に戻る全画面');
     await click('全画面');
-    expect(onFullScreenChange).toHaveBeenLastCalledWith(true, undefined);
-    await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true })); });
+    expect(onFullScreenChange).toHaveBeenLastCalledWith(true);
+    expect(onOrientationChange).toHaveBeenLastCalledWith(undefined);
+    await act(async () => { editor().knitting.fullScreen.exit(); });
     expect(editor().knitting.fullScreen.active).toBe(false);
     expect(editor().knitting.active).toBe(true);
+  });
+
+  it('shows one 全画面 button and small icon buttons for the row side and turning the screen', async () => {
+    setScreen('portrait');
+    const { container, click } = await renderEditor({}, { knitting: { canFixOrientation: true } });
+    await click('編む');
+    await waitUntil(() => container.querySelector('.knit-row-controls') !== null);
+    const nav = container.querySelector('.action-bar')!;
+    const buttons = [...nav.querySelectorAll<HTMLButtonElement>('button')];
+    expect(buttons.map((button) => button.getAttribute('aria-label') ?? button.textContent)).toEqual([
+      '編集に戻る', '全画面', '段送りを左へ', '画面を横向きにする',
+    ]);
+    // アイコンは文字を持たず、読み上げと長押しの案内は`title`と同じ。
+    for (const label of ['段送りを左へ', '画面を横向きにする']) {
+      const icon = buttons.find((button) => button.getAttribute('aria-label') === label)!;
+      expect(icon.textContent).toBe('');
+      expect(icon.title).toBe(label);
+      expect(icon.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+      expect(icon.classList.contains('knit-action-icon')).toBe(true);
+    }
+  });
+
+  it('switches the row controls between the right and left sides and stores only the left choice', async () => {
+    window.localStorage.clear();
+    setScreen('portrait');
+    const first = await renderEditor({}, { knitting: { canFixOrientation: true } });
+    await first.click('編む');
+    await waitUntil(() => first.container.querySelector('.knit-row-controls') !== null);
+    const side = (label: string) => first.container.querySelector<HTMLButtonElement>(`.action-bar button[aria-label="${label}"]`);
+    const controls = () => first.container.querySelector('.knit-row-controls')!;
+    expect(controls().getAttribute('data-side')).toBe('right');
+    expect(first.container.querySelector('.workspace')?.classList.contains('knit-controls-left')).toBe(false);
+    expect(side('段送りを左へ')?.title).toBe('段送りを左へ');
+
+    await act(async () => { side('段送りを左へ')!.click(); });
+    expect(controls().getAttribute('data-side')).toBe('left');
+    expect(first.container.querySelector('.workspace')?.classList.contains('knit-controls-left')).toBe(true);
+    expect(window.localStorage.getItem('knitting-editor:knit-controls-side')).toBe('left');
+    expect(side('段送りを右へ')?.title).toBe('段送りを右へ');
+
+    // 入り直しても、開き直しても選んだ側のまま。右へ戻すと保存した印を消す。
+    await first.click('編集に戻る');
+    await first.click('編む');
+    await waitUntil(() => first.container.querySelector('.knit-row-controls') !== null);
+    expect(controls().getAttribute('data-side')).toBe('left');
+    await first.unmount();
+    const second = await renderEditor({}, { knitting: { canFixOrientation: true } });
+    await second.click('編む');
+    await waitUntil(() => second.container.querySelector('.knit-row-controls') !== null);
+    expect(second.container.querySelector('.knit-row-controls')?.getAttribute('data-side')).toBe('left');
+    await act(async () => { second.container.querySelector<HTMLButtonElement>('.action-bar button[aria-label="段送りを右へ"]')!.click(); });
+    expect(second.container.querySelector('.knit-row-controls')?.getAttribute('data-side')).toBe('right');
+    expect(window.localStorage.getItem('knitting-editor:knit-controls-side')).toBeNull();
+    await second.unmount();
+    window.localStorage.clear();
+  });
+
+  it('keeps switching sides when localStorage cannot be read or written', async () => {
+    const getItem = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('blocked'); });
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('quota'); });
+    const removeItem = vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => { throw new Error('blocked'); });
+    try {
+      setScreen('portrait');
+      const { container, click } = await renderEditor({}, { knitting: {} });
+      await click('編む');
+      await waitUntil(() => container.querySelector('.knit-row-controls') !== null);
+      await act(async () => { container.querySelector<HTMLButtonElement>('.action-bar button[aria-label="段送りを左へ"]')!.click(); });
+      expect(container.querySelector('.knit-row-controls')?.getAttribute('data-side')).toBe('left');
+      await act(async () => { container.querySelector<HTMLButtonElement>('.action-bar button[aria-label="段送りを右へ"]')!.click(); });
+      expect(container.querySelector('.knit-row-controls')?.getAttribute('data-side')).toBe('right');
+    } finally {
+      getItem.mockRestore();
+      setItem.mockRestore();
+      removeItem.mockRestore();
+    }
+  });
+
+  it('turns the screen with the icon button, keeps the orientation into and out of full screen, and releases it when knitting ends or the screen cannot fix it', async () => {
+    setScreen('portrait');
+    const onOrientationChange = vi.fn();
+    const view = { knitting: { canFixOrientation: true, onOrientationChange } };
+    const { container, click, setView, unmount, editor } = await renderEditor({}, view);
+    await click('編む');
+    await waitUntil(() => container.querySelector('.knit-row-controls') !== null);
+    const turn = (label: string) => container.querySelector<HTMLButtonElement>(`.action-bar button[aria-label="${label}"]`);
+    expect(turn('画面を横向きにする')?.title).toBe('画面を横向きにする');
+    await act(async () => { turn('画面を横向きにする')!.click(); });
+    expect(onOrientationChange).toHaveBeenLastCalledWith('landscape');
+    expect(turn('画面を縦向きにする')?.title).toBe('画面を縦向きにする');
+
+    await click('全画面');
+    expect(editor().knitting.fullScreen.active).toBe(true);
+    expect(onOrientationChange).toHaveBeenLastCalledWith('landscape');
+    await act(async () => { container.querySelector<HTMLButtonElement>('button[aria-label="全画面を終える"]')!.click(); });
+    expect(editor().knitting.fullScreen.active).toBe(false);
+    expect(onOrientationChange).toHaveBeenLastCalledWith('landscape');
+
+    // 回した向きは、画面を固定できなくなったら解除する（iPhone Duoを開いたとき）。
+    await act(async () => { setView({ knitting: { canFixOrientation: false, onOrientationChange } }); });
+    expect(onOrientationChange).toHaveBeenLastCalledWith(undefined);
+    expect(turn('画面を横向きにする')).toBeNull();
+    expect(turn('画面を縦向きにする')).toBeNull();
+    await unmount();
+  });
+
+  it('measures the row-number band for the left side, following the text size', async () => {
+    document.documentElement.style.fontSize = '16px';
+    const { container, click, unmount } = await renderEditor({}, { knitting: {} });
+    try {
+      const band = () => container.querySelector<HTMLElement>('.app-shell')!.style.getPropertyValue('--knit-row-band');
+      expect(band(), '編み進めモードの外では測らない').toBe('');
+      await click('編む');
+      await waitUntil(() => container.querySelector('.knit-row-controls') !== null);
+      expect(band()).toBe('28px');
+      document.documentElement.style.fontSize = '40px';
+      act(() => { window.dispatchEvent(new Event('resize')); });
+      expect(band()).toBe('42px');
+    } finally {
+      document.documentElement.style.fontSize = '';
+      await unmount();
+    }
+  });
+
+  it('uses the right side by default without writing a device preference', async () => {
+    window.localStorage.clear();
+    setScreen('portrait');
+    const { container, click } = await renderEditor({}, { knitting: {} });
+    await click('編む');
+    await waitUntil(() => container.querySelector('.knit-row-controls') !== null);
+    expect(container.querySelector('.knit-row-controls')?.getAttribute('data-side')).toBe('right');
+    expect(window.localStorage.getItem('knitting-editor:knit-controls-side')).toBeNull();
   });
 
   it('does not step rows by tapping outside the full screen', async () => {

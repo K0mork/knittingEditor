@@ -14,7 +14,7 @@ export type NativeCommandHandlers = Record<NativeCommand, () => void>;
 export const MENU_PDF_OPTIONS: PdfLayoutOptions = { layout: 'single', orientation: 'portrait', cellMillimeters: 5 };
 
 type CommandEditor = Pick<EditorController,
-  'session' | 'charts' | 'backups' | 'exports' | 'edits' | 'range' | 'tools' | 'canvas'>;
+  'session' | 'charts' | 'backups' | 'exports' | 'edits' | 'range' | 'tools' | 'canvas' | 'knitting'>;
 
 /** ネイティブのメニュー項目を、画面のボタンと同じ編集画面の操作へ対応づける。 */
 export function nativeCommandHandlers(editor: CommandEditor, actions: {
@@ -43,6 +43,10 @@ export function nativeCommandHandlers(editor: CommandEditor, actions: {
     // Apple Pencilのダブルタップ（#269）。「消す」なら「描く」へ、それ以外（描く・範囲・貼付）なら「消す」へ。
     // 画面の「描く」「消す」ボタンと同じく、選択範囲と貼付を解除する。
     toggleEraser: () => { editor.tools.chooseMode(editor.tools.mode === 'erase' ? 'draw' : 'erase'); },
+    // 編み進めモードのハードウェアキーボード（↑・↓・Esc）。モードを抜けた直後に届いたキーでは段を動かさない。
+    knitNextRow: () => { if (editor.knitting.active) editor.knitting.nextRow(); },
+    knitPreviousRow: () => { if (editor.knitting.active) editor.knitting.previousRow(); },
+    exitKnitFullScreen: () => editor.knitting.fullScreen.exit(),
   };
 }
 

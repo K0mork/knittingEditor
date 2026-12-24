@@ -1,7 +1,6 @@
-import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useReducer, useRef, useState } from 'react';
 import { knitRowLimit, type KnitAccess } from '../model/knitProgress';
 import type { KnitProgressStore } from '../state/knitProgressStore';
-import { hasOpenModal, isEditableTarget } from './hooks';
 
 /** 段番号の入力を読んだ結果。 */
 export type KnitRowInput = { ok: true; row: number } | { ok: false; message: string };
@@ -137,25 +136,4 @@ export function useKnitRow({ store, total, access, active, notify }: KnitRowOpti
     lockedRow: matchedRequest && access !== 'pro' ? matchedRequest.row : undefined,
     next, previous, goTo, dismissLockedRow, save,
   };
-}
-
-/**
- * 編み進めモードの間だけ、↑で次の段、↓で前の段へ送る（iPadのハードウェアキーボード）。
- * 入力欄・ダイアログ・修飾キー付きの操作は対象にしない。押し続けたときの連続送りは行わない。
- */
-export function useKnitRowShortcuts({ active, next, previous }: { active: boolean; next: () => void; previous: () => void }) {
-  useEffect(() => {
-    if (!active) return;
-    const handleKey = (event: KeyboardEvent) => {
-      if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
-      if (isEditableTarget(event.target) || hasOpenModal()) return;
-      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-      // 押し続けても送らないが、ページのスクロールには使わせない。
-      event.preventDefault();
-      if (event.repeat) return;
-      if (event.key === 'ArrowUp') next(); else previous();
-    };
-    window.addEventListener('keydown', handleKey);
-    return () => window.removeEventListener('keydown', handleKey);
-  }, [active, next, previous]);
 }

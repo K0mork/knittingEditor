@@ -43,10 +43,10 @@ final class WebViewModel {
     @ObservationIgnored private(set) var isKnitModeActive = false
     /// 編み進めモードの全画面を表示しているか。ステータスバーとホームインジケータを隠し、WebViewを上端まで広げる。
     private(set) var isKnitFullScreen = false
-    /// 全画面の間に許す画面の向き。全画面でない間は、Info.plistと同じすべての向き。
+    /// 編み進めモードで固定する画面の向き。固定していない間とモードを抜けた後は、Info.plistと同じすべての向き。
     @ObservationIgnored private(set) var supportedOrientations: UIInterfaceOrientationMask = .all
     /// `supportedOrientations`が変わったときに呼ぶ。テストでは差し替えて、画面の向きを変えずに呼び出しを記録する。
-    @ObservationIgnored var applySupportedOrientations: (UIInterfaceOrientationMask) -> Void = KnitFullScreenOrientation.apply
+    @ObservationIgnored var applySupportedOrientations: (UIInterfaceOrientationMask) -> Void = KnitOrientation.apply
     /// アプリが前面で操作を受けられる状態か（`scenePhase`が`.active`）。
     @ObservationIgnored private var isSceneActive = true
     /// 画面の自動消灯を止めているか。変わったときだけ`setIdleTimerDisabled`を呼ぶ。
@@ -183,15 +183,25 @@ final class WebViewModel {
     /// Web側の`knitMode`を受けたとき。モード中でアプリが前面にある間だけ、画面の自動消灯を止める。
     func knitModeDidChange(active: Bool) {
         isKnitModeActive = active
-        // Webからの通知を待たずにモードを抜けたときに、画面の向きとステータスバーを戻す。
-        if !active { knitFullScreenDidChange(active: false, orientation: nil) }
+        // Webからの通知を待たずにモードを抜けたときに、全画面・固定した向き・ステータスバーを戻す。
+        if !active {
+            knitFullScreenDidChange(active: false)
+            setSupportedOrientations(.all)
+        }
         updateIdleTimer()
     }
 
-    /// Web側の`knitFullScreen`を受けたとき。向きは、全画面の間だけ選ばれた方に固定する。
-    func knitFullScreenDidChange(active: Bool, orientation: KnitFullScreenOrientation?) {
+    /// Web側の`knitFullScreen`を受けたとき。全画面の間だけ、ステータスバーとホームインジケータを隠す。
+    func knitFullScreenDidChange(active: Bool) {
         if isKnitFullScreen != active { isKnitFullScreen = active }
-        let orientations = active ? orientation?.mask ?? .all : .all
+    }
+
+    /// Web側の`knitOrientation`を受けたとき。指定が無ければ端末の向きに従う。
+    func knitOrientationDidChange(orientation: KnitOrientation?) {
+        setSupportedOrientations(orientation?.mask ?? .all)
+    }
+
+    private func setSupportedOrientations(_ orientations: UIInterfaceOrientationMask) {
         guard orientations != supportedOrientations else { return }
         supportedOrientations = orientations
         applySupportedOrientations(orientations)

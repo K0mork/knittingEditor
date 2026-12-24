@@ -1,7 +1,7 @@
 import UIKit
 
-/// 編み進めモードの全画面で、iPhoneが固定する画面の向き。Web側の`KnitFullScreenOrientation`と同じ値。
-enum KnitFullScreenOrientation: String {
+/// 編み進めモードで、iPhoneが固定する画面の向き。Web側の`KnitFullScreenOrientation`と同じ値。
+enum KnitOrientation: String {
     case portrait
     case landscape
 

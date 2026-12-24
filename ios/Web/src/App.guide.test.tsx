@@ -36,7 +36,8 @@ vi.mock('./nativeBridge', () => ({
   listenNativeZoom: () => () => {},
   listenNativeBackupSelected: () => () => {},
   listenNativeError: (listener: (message: string, guideSection?: string) => void) => { mocks.nativeError = listener; return () => {}; },
-  notifyNativeCommandState: () => {}, notifyNativeKnitFullScreen: () => true, notifyNativeKnitMode: () => true, notifyNativeReady: () => {}, requestNativeBackupOpen: () => false,
+  notifyNativeCommandState: () => {}, notifyNativeKnitFullScreen: () => true,
+  notifyNativeKnitOrientation: () => true, notifyNativeKnitMode: () => true, notifyNativeReady: () => {}, requestNativeBackupOpen: () => false,
   requestNativeProPurchase: () => false, requestNativeProRestore: () => false, requestNativeStoreStatus: () => false,
 }));
 

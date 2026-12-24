@@ -25,7 +25,7 @@ Swift側は`webReady`を受けると、準備中の表示（「編み図を準�
 
 編み進めモード（Pro、#541）に入ったとき・抜けたときは`{"version":1,"type":"knitMode","active":true}`（抜けたときは`false`）を送る。Swiftはモード中で、かつシーンが前面にある間だけ`UIApplication.isIdleTimerDisabled`を真にして、画面の自動消灯を止める。使い方ページなどへの移動、WebContentプロセスの終了、WebViewの作り直しでは、Webからの通知を待たずにモードを抜けたものとして扱う。`active`が真偽値でないメッセージは拒否する。
 
-編み進めモードの全画面（#511）に入ったときは`{"version":1,"type":"knitFullScreen","active":true,"orientation":"landscape"}`、終えたときは`active`を`false`にして送る。`orientation`は`portrait`か`landscape`で、向きを固定できる画面（iPhone。開いたiPhone Duoの内側の画面を除く）だけが付ける。Swiftは全画面の間だけ、ステータスバーとホームインジケータを隠し、WebViewを画面の上端まで広げ、`orientation`があればその向きに固定する。`orientation`が無ければ端末の向きに従う。`knitMode`が抜けたとき（Webからの通知を待たずに抜けたものとして扱う場合を含む）は、全画面も終える。`active`が真偽値でないメッセージと、知らない`orientation`のメッセージは拒否する。
+編み進めモードの全画面（#511）に入ったときは`{"version":1,"type":"knitFullScreen","active":true}`、終えたときは`active`を`false`にして送る。Swiftは全画面の間だけ、ステータスバーとホームインジケータを隠し、WebViewを画面の上端まで広げる。編み進めモードで固定する画面の向きは`{"version":1,"type":"knitOrientation","orientation":"landscape"}`（縦は`portrait`）で送り、向きを省いた`{"version":1,"type":"knitOrientation"}`は端末の向きに従う。Webは回すボタンで固定した向き、無ければ全画面に入ったときの向き、どちらも無ければ向きを省いて送る。Swiftは`knitOrientation`だけから向きを固定し、編み進めモードを抜けたとき（Webからの通知を待たずに抜けたものとして扱う場合を含む）、読み直したとき、ページを置き換えたときに解く。`knitMode`が抜けたときは、全画面も終える。`active`が真偽値でないメッセージと、知らない`orientation`のメッセージは拒否する。
 
 Pro（#542）は`storeStatus`（購入状態を送り直し、未購入なら確かめ直し、価格をまだ取得していなければ取得する）、`storePurchasePro`（購入を始める）、`storeRestore`（購入を復元する）を、`{"version":1,"type":"storeStatus"}`の形で送る。商品はSwift側で決め、Webからは指定できない。`storeRestore`は、利用者が「購入を復元」を押したときだけ送る。結果は「Proの購入状態（Swift → Web）」の節を参照。
 
@@ -100,6 +100,8 @@ Apple Pencil（ダブルタップに対応する機種）のダブルタップ�
 `canEraseSelection`は、範囲を選んでいて、入力欄の編集中でもモーダル表示中でもないときだけ真にする（#428）。画面の「消去」ボタンと同じく、出力や復元の処理中かどうかは含めない。`canUndo`・`canRedo`の無い状態は受け付けないが、`canEraseSelection`の無い古いWeb bundleの状態は、破壊的な操作を有効にしないよう偽として受け付ける。
 
 編み進めモードの間、Webは`canUndo`・`canRedo`を偽にして送る。盤面や編み図の一覧を変える操作（`newDocument`・`restoreBackup`・`undo`・`redo`・`eraseSelection`）とPencilのダブルタップ（`toggleEraser`）は実行しない。Pencil以外の操作では「編集に戻る」を押すよう通知する（`KNIT_MODE_LOCKED_COMMANDS`）。書き出し・拡大・縮小・使い方はモード中も使える。
+
+編み進めモードのハードウェアキーボード（↑で次の段、↓で前の段、Escで全画面を終える）は、メニューに載せずに`FoldAwareWebView`の`pressesBegan`で受ける。盤面を見ている間、WKWebViewは入力欄以外のキーをページの`keydown`へ渡さないため（#428）、Webでは受けられない。編み進めモードの間に修飾キーなしで押したときだけ、`knitNextRow`・`knitPreviousRow`・`exitKnitFullScreen`を`knittingEditorNativeCommand`で送る。押し続けても1回だけ送る。Webは、ダイアログを開いている間は実行しない。
 
 「選んだ範囲を消去」は「編集」メニューの「すべてを選択」の後ろ（`CommandGroup(after: .pasteboard)`）に置き、`delete`キー（修飾キーなし）を割り当てる（#428）。iPadOS 27.2のSimulatorで測ると、盤面に入力欄以外のフォーカスがあるとき、WKWebViewはハードウェアキーの押下をページの`keydown`へ渡さない（Deleteに限らず`x`も届かない）。このためページの`useEraseShortcuts`は盤面では動かず、#428はこれが原因だった。項目が選べるときはUIKitがこの項目でDeleteを受け、Webへ`eraseSelection`を送る。項目が選べないとき（入力欄にフォーカスがあるとき）は、UIKitがキーをそのまま入力欄へ渡し、入力中の文字が1文字消える。ページ側に同じキーを受ける受け口や重複排除は置かない。1回の押下がメニューとページの両方へ届くことはなく、範囲の消去は画面の「消去」と同じ`editor.eraseSelection`で1件の履歴になる。
 

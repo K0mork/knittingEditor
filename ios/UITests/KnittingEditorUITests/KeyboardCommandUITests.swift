@@ -20,6 +20,40 @@ final class KeyboardCommandUITests: XCTestCase {
         XCUIDevice.shared.orientation = .portrait
     }
 
+    /// 編み進めモードでは、↑で次の段、↓で前の段へ1回の押下で1段だけ移る。全画面でも同じ。
+    /// 段番号の入力欄で押した矢印は、後ろの盤面の段を動かさない。
+    /// Escは、Xcode 27.2の`typeKey`ではアプリへ届かないため、`EditorCommandsTests`で割り当てだけを確かめる。
+    func testArrowKeysStepKnittingRows() {
+        let app = XCUIApplication()
+        app.launchEnvironment["KNITTING_EDITOR_PRO_STORE"] = "purchased"
+        app.launch()
+        let canvas = createEmptyDocument(named: "段送りのキー", in: app)
+        app.buttons["編む"].tap()
+        XCTAssertTrue(app.buttons["編集に戻る"].waitForExistence(timeout: Self.timeout), app.debugDescription)
+        waitForKnitRow(1, on: canvas, in: app)
+
+        app.typeKey(.upArrow, modifierFlags: [])
+        waitForKnitRow(2, on: canvas, in: app)
+        app.buttons["次の段へ"].tap()
+        waitForKnitRow(3, on: canvas, in: app)
+        // ボタンを押した後も、1回の押下で1段だけ動く。
+        app.typeKey(.upArrow, modifierFlags: [])
+        waitForKnitRow(4, on: canvas, in: app)
+        app.typeKey(.downArrow, modifierFlags: [])
+        waitForKnitRow(3, on: canvas, in: app)
+
+        app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "段番号を入力して移動")).firstMatch.tap()
+        XCTAssertTrue(app.textFields["入力"].waitForExistence(timeout: Self.timeout), app.debugDescription)
+        app.typeKey(.upArrow, modifierFlags: [])
+        app.buttons["キャンセル"].tap()
+        waitForKnitRow(3, on: canvas, in: app)
+
+        app.buttons["全画面"].tap()
+        XCTAssertTrue(app.buttons["全画面を終える"].waitForExistence(timeout: Self.timeout), app.debugDescription)
+        app.typeKey(.upArrow, modifierFlags: [])
+        waitForKnitRow(4, on: canvas, in: app)
+    }
+
     /// ⌘Z・⇧⌘Zで盤面の編集を1件ずつ取り消し・やり直す。Web側のキー操作と二重に
     /// 実行されると、1回の⌘Zで2件戻ってしまう。
     func testUndoAndRedoShortcutsStepBoardHistoryOnce() {
@@ -1016,5 +1050,15 @@ final class KeyboardCommandUITests: XCTestCase {
         attachment.name = name
         attachment.lifetime = .keepAlways
         return attachment
+    }
+
+    private func waitForKnitRow(_ row: Int, on canvas: XCUIElement, in app: XCUIApplication) {
+        let reached = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "label CONTAINS %@", "。\(row)段目を編んでいます"), object: canvas
+        )
+        XCTAssertEqual(
+            XCTWaiter.wait(for: [reached], timeout: Self.timeout), .completed,
+            "\(row)段目にならない: \(canvas.label) \(app.debugDescription)"
+        )
     }
 }

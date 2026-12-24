@@ -1,4 +1,4 @@
-import Foundation
+import UIKit
 import XCTest
 @testable import knittingEditor
 
@@ -9,7 +9,20 @@ final class EditorCommandsTests: XCTestCase {
         XCTAssertEqual(EditorCommand.allCases.map(\.rawValue), [
             "newDocument", "restoreBackup", "exportBackup", "exportAllBackup",
             "exportPng", "exportPdf", "undo", "redo", "eraseSelection", "openGuide", "toggleEraser", "zoomIn", "zoomOut",
+            "knitNextRow", "knitPreviousRow", "exitKnitFullScreen",
         ])
+    }
+
+    /// 編み進めモードのキー。↑は次の段、↓は前の段、Escは全画面を終える。ほかのショートカットのキーは受けない。
+    func testKnitKeysMapToCommands() {
+        XCTAssertEqual(EditorCommand(knitKey: .keyboardUpArrow, modifiers: []), .knitNextRow)
+        // 矢印キーには、押していなくても`.numericPad`が付く。
+        XCTAssertEqual(EditorCommand(knitKey: .keyboardDownArrow, modifiers: .numericPad), .knitPreviousRow)
+        XCTAssertEqual(EditorCommand(knitKey: .keyboardEscape, modifiers: .alphaShift), .exitKnitFullScreen)
+        XCTAssertNil(EditorCommand(knitKey: .keyboardLeftArrow, modifiers: []))
+        for modifiers: UIKeyModifierFlags in [.command, .shift, .alternate, .control] {
+            XCTAssertNil(EditorCommand(knitKey: .keyboardUpArrow, modifiers: [modifiers, .numericPad]))
+        }
     }
 
     func testDispatchScriptSendsCommandEvent() {

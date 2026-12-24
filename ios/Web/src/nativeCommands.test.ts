@@ -104,6 +104,25 @@ describe('native menu commands', () => {
     expect([...KNIT_MODE_LOCKED_COMMANDS].sort()).toEqual(['eraseSelection', 'newDocument', 'redo', 'restoreBackup', 'toggleEraser', 'undo']);
   });
 
+  it('steps rows and leaves full screen with the keyboard commands only while knitting', () => {
+    const knitting = { active: true, nextRow: vi.fn(), previousRow: vi.fn(), fullScreen: { exit: vi.fn() } };
+    const editor = { edits: {}, range: {}, knitting } as unknown as Parameters<typeof nativeCommandHandlers>[0];
+    const handlers = nativeCommandHandlers(editor, { requestRestore: vi.fn(), openGuide: vi.fn() });
+    const run = () => (['knitNextRow', 'knitPreviousRow', 'exitKnitFullScreen'] as const)
+      .map((command) => runNativeCommand(command, handlers, { busy: false, knitting: true }));
+    // 段番号の入力や購入の案内を開いている間は、後ろの盤面の段を動かさない。
+    document.body.innerHTML = '<section role="dialog" aria-modal="true"><input></section>';
+    expect(run()).toEqual(['blocked', 'blocked', 'blocked']);
+    expect(knitting.nextRow).not.toHaveBeenCalled();
+    document.body.innerHTML = '';
+    run();
+    knitting.active = false;
+    run();
+    expect(knitting.nextRow).toHaveBeenCalledOnce();
+    expect(knitting.previousRow).toHaveBeenCalledOnce();
+    expect(knitting.fullScreen.exit).toHaveBeenCalled();
+  });
+
   it('still undoes typing in a focused text field in knit mode', () => {
     document.body.innerHTML = '<input value="abc">';
     document.querySelector('input')!.focus();

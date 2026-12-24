@@ -11,6 +11,7 @@ const state = vi.hoisted(() => ({
   notify: vi.fn(),
   notifyState: vi.fn(),
   notifyKnitMode: vi.fn(() => true),
+  notifyOrientation: vi.fn(() => true),
   createNewDocument: vi.fn(),
   runPdfExport: vi.fn(),
   chooseMode: vi.fn(),
@@ -48,6 +49,7 @@ vi.mock('./nativeBridge', () => ({
   listenNativeZoom: () => () => {},
   notifyNativeCommandState: state.notifyState,
   notifyNativeKnitFullScreen: () => true,
+  notifyNativeKnitOrientation: state.notifyOrientation,
   notifyNativeKnitMode: state.notifyKnitMode,
   notifyNativeReady: () => {},
   requestNativeProPurchase: () => false,
@@ -114,8 +116,9 @@ it('waits for the knit row before the app moves to the background, unless the bo
   expect(state.saveRow).not.toHaveBeenCalled();
 });
 
-it('passes full-screen changes to the native app and lets only iPhone choose the orientation', () => {
+it('passes full-screen and orientation changes to the native app and lets only iPhone fix the orientation', () => {
   expect(state.view?.knitting?.onFullScreenChange).toBeTypeOf('function');
+  expect(state.view?.knitting?.onOrientationChange).toBe(state.notifyOrientation);
   // テストの環境（jsdom）はiPhoneではない。
-  expect(state.view?.knitting?.chooseFullScreenOrientation).toBe(false);
+  expect(state.view?.knitting?.canFixOrientation).toBe(false);
 });
