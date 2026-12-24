@@ -22,7 +22,7 @@ test('exports the board as it was when PDF export started even if undone while t
     // Web版は先読みしたBlobのURLから起動するので、URLではなく作った時点で止める対象を決める。
     window.Worker = class extends Original {
       private readonly holdsReady = state.armed;
-      set onmessage(handler: ((this: Worker, event: MessageEvent) => unknown) | null) {
+      override set onmessage(handler: ((this: Worker, event: MessageEvent) => unknown) | null) {
         super.onmessage = handler && ((event: MessageEvent) => {
           if (this.holdsReady && event.data?.ready === true) {
             state.held = true;
@@ -32,8 +32,8 @@ test('exports the board as it was when PDF export started even if undone while t
           handler.call(this, event);
         });
       }
-      get onmessage() { return super.onmessage; }
-      postMessage(message: unknown, transfer?: Transferable[] | StructuredSerializeOptions) {
+      override get onmessage() { return super.onmessage; }
+      override postMessage(message: unknown, transfer?: Transferable[] | StructuredSerializeOptions) {
         // 転送するとバッファが空になるので、送る前に数える。
         const cells = (message as { cells?: unknown } | null)?.cells;
         if (cells instanceof ArrayBuffer) state.requests.push(new Uint32Array(cells).filter((value) => value !== 0).length);

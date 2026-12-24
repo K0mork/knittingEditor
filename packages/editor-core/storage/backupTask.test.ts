@@ -103,7 +103,7 @@ async function relayToRealWorker() {
   vi.stubGlobal('Worker', class {
     onmessage: ((event: MessageEvent) => void) | null = null;
     constructor() {
-      target = this;
+      target = { onmessage: (event) => this.onmessage?.(event) };
       queueMicrotask(() => this.onmessage?.({ data: responses[0].data } as MessageEvent));
     }
     postMessage(data: unknown) { queueMicrotask(() => scope.onmessage?.({ data } as MessageEvent)); }
