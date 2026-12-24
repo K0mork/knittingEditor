@@ -394,6 +394,11 @@ final class KnittingEditorUITests: XCTestCase {
         waitForKnitRow(2, on: canvas, in: app)
         canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5)).tap()
         waitForKnitRow(1, on: canvas, in: app)
+        // 横向きのiPhoneで盤面の外に空く、画面の左右の端のタップでも段を送る。
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.985, dy: 0.5)).tap()
+        waitForKnitRow(2, on: canvas, in: app)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.015, dy: 0.5)).tap()
+        waitForKnitRow(1, on: canvas, in: app)
 
         let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         screenshot.name = screenshotName
