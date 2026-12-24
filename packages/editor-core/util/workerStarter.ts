@@ -1,5 +1,3 @@
-import { BackupLimitError, InvalidBackupError } from '../storage/backupErrors';
-
 export interface WorkerLoader {
   download(url: string): Promise<Blob | undefined>;
   isMissing(url: string): Promise<boolean>;
@@ -16,7 +14,7 @@ export class WorkerProcessingError extends Error {}
 /** Workerが読み込みを終えたときに最初に送る通知。これを受けてから要求を転送する。 */
 export interface WorkerReadyMessage { ready: true }
 
-export function createWorkerTask(url: string) {
+export function createWorkerTask(url: string, keepError?: (error: unknown) => boolean) {
   let loader: WorkerLoader | undefined;
   let prefetch: Promise<void> | undefined;
   let contents: Blob | undefined;
@@ -50,7 +48,7 @@ export function createWorkerTask(url: string) {
         cleanup();
         const message = error instanceof Error && error.message.trim() ? error.message : fallback;
         if (!ready) reject(new WorkerStartError(message));
-        else if (error instanceof BackupLimitError || error instanceof InvalidBackupError) reject(error);
+        else if (keepError?.(error)) reject(error);
         else reject(new WorkerProcessingError(message));
       };
       try {

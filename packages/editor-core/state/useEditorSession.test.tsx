@@ -1,9 +1,9 @@
 import { act } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Board } from '../model/Board';
 import type { KnitRows } from '../model/knitProgress';
 import type { ChartDocument } from '../storage/database';
+import { createTestRoot } from '../util/reactRoot.test-helper';
 import {
   mergeSavedDocument, useEditorSession, type EditorSession, type EditorSessionOptions, type SaveTrigger,
 } from './useEditorSession';
@@ -25,11 +25,6 @@ vi.mock('../storage/database', async () => {
   };
 });
 
-declare global {
-  var IS_REACT_ACT_ENVIRONMENT: boolean | undefined;
-}
-globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-
 function chart(id: string, updatedAt: number, name = id): ChartDocument {
   return { id, name, rows: 4, cols: 4, cells: new Uint32Array(16).buffer, createdAt: 0, updatedAt };
 }
@@ -43,23 +38,18 @@ async function renderSession(overrides: Partial<EditorSessionOptions> = {}) {
     onSaveError: (_error, trigger) => saveErrors.push(trigger),
     ...overrides,
   };
-  const container = document.createElement('div');
-  document.body.append(container);
-  let root!: Root;
+  const { render, unmount } = createTestRoot();
   let session!: EditorSession;
   function Probe() {
     session = useEditorSession(options);
     return null;
   }
-  await act(async () => {
-    root = createRoot(container);
-    root.render(<Probe />);
-  });
+  await render(<Probe />);
   return {
     get session() { return session; },
     saveErrors,
     async flush(millis = 0) { await act(async () => { await new Promise((resolve) => setTimeout(resolve, millis)); }); },
-    async unmount() { await act(async () => root.unmount()); container.remove(); },
+    unmount,
   };
 }
 
@@ -294,6 +284,59 @@ describe('useEditorSession', () => {
     await act(async () => { view.session.changed(); });
     await view.flush(500);
     expect(view.saveErrors).toEqual(['manual', 'autosave']);
+    await view.unmount();
+  });
+
+  it.each([
+    ['autosave', ['autosave', 'manual']],
+    ['background', ['background', 'manual']],
+    // 利用者の操作が始めた保存の失敗は、その操作の分として知らせてある。
+    ['manual', ['manual']],
+  ] as const)('reports a failed %s once to the user operations waiting for it', async (trigger, reported) => {
+    let fail!: () => void;
+    mocks.saveDocument.mockImplementationOnce(() => new Promise((_resolve, reject) => { fail = () => reject(new Error('書き込みに失敗')); }));
+    const view = await renderSession();
+    await act(async () => { view.session.changed(); });
+    let outcomes!: Promise<string[]>;
+    await act(async () => {
+      outcomes = Promise.all([
+        view.session.saveNow(trigger), view.session.switchDocument(chart('b', 20)), view.session.saveNow(), view.session.saveNow('background'),
+      ]);
+    });
+    await act(async () => { fail(); expect(await outcomes).toEqual(['failed', 'failed', 'failed', 'failed']); });
+    expect(mocks.saveDocument).toHaveBeenCalledTimes(1);
+    expect(view.saveErrors).toEqual(reported);
+    expect(view.session.dirty).toBe(true);
+    await view.unmount();
+  });
+
+  it('stays silent when only an automatic save waits for a failed autosave', async () => {
+    let fail!: () => void;
+    mocks.saveDocument.mockImplementationOnce(() => new Promise((_resolve, reject) => { fail = () => reject(new Error('書き込みに失敗')); }));
+    const view = await renderSession();
+    await act(async () => { view.session.changed(); });
+    let outcomes!: Promise<string[]>;
+    await act(async () => { outcomes = Promise.all([view.session.saveNow('autosave'), view.session.saveNow('background')]); });
+    await act(async () => { fail(); expect(await outcomes).toEqual(['failed', 'failed']); });
+    expect(view.saveErrors).toEqual(['autosave']);
+    await view.unmount();
+  });
+
+  it('reports to the user operation when the next save started by another waiter fails', async () => {
+    let release!: () => void;
+    mocks.saveDocument.mockImplementationOnce((document: ChartDocument) => new Promise((resolve) => { release = () => resolve({ ...document, updatedAt: 50 }); }));
+    const view = await renderSession();
+    await act(async () => { view.session.changed(); });
+    let outcomes!: Promise<string[]>;
+    await act(async () => {
+      outcomes = Promise.all([view.session.saveNow('autosave'), view.session.saveNow('background'), view.session.saveNow()]);
+    });
+    // 書き込み中に入った編集は、先に待っていた`background`が続けて書き込み、手動の保存はそれに合流する。
+    await act(async () => { view.session.changed(); });
+    mocks.saveDocument.mockRejectedValueOnce(new Error('書き込みに失敗'));
+    await act(async () => { release(); expect(await outcomes).toEqual(['pending', 'failed', 'failed']); });
+    expect(mocks.saveDocument).toHaveBeenCalledTimes(2);
+    expect(view.saveErrors).toEqual(['background', 'manual']);
     await view.unmount();
   });
 

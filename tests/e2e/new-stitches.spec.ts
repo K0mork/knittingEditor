@@ -1,4 +1,5 @@
 import { expect, test } from './fixtures';
+import { storedCharts } from './storage-helpers';
 
 for (const [name, id] of [['右増し目', 27], ['左増し目', 28], ['浮き目', 29], ['右上2×1交差', 30], ['左上2×1交差', 31]] as const) {
   test(`selects and persists ${name} from 編み目記号`, async ({ page }) => {
@@ -15,21 +16,8 @@ for (const [name, id] of [['右増し目', 27], ['左増し目', 28], ['浮き�
     const box = await canvas.boundingBox();
     expect(box).not.toBeNull();
     await page.mouse.click(box!.x + 28 + (box!.width - 28) / 2, box!.y + 28 + (box!.height - 28) / 2);
-    const storedIds = () => page.evaluate(async () => {
-      const request = indexedDB.open('knitting-editor-v2');
-      const db = await new Promise<IDBDatabase>((resolve, reject) => {
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error);
-      });
-      try {
-        const get = db.transaction('documents').objectStore('documents').getAll();
-        const documents = await new Promise<Array<{ cells: ArrayBuffer }>>((resolve, reject) => {
-          get.onsuccess = () => resolve(get.result);
-          get.onerror = () => reject(get.error);
-        });
-        return documents.flatMap((document) => [...new Uint32Array(document.cells)].filter(Boolean).map((value) => value >>> 24));
-      } finally { db.close(); }
-    });
+    const storedIds = async () => (await storedCharts(page))
+      .flatMap((document) => document.cells.filter(Boolean).map((value) => value >>> 24));
     await expect.poll(storedIds).toEqual([id]);
     await page.reload();
     await expect(page.getByLabel('編み図編集盤面')).toBeVisible();

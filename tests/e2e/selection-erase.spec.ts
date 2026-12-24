@@ -1,23 +1,5 @@
-import { expectAutosaved, resizeBoardFromInitialView, storedBoards } from './board-helpers';
+import { expectAutosaved, resizeBoardFromInitialView, savedLines, storedBoards } from './board-helpers';
 import { expect, test, type Page } from './fixtures';
-
-async function savedLines(page: Page) {
-  return page.evaluate(async () => {
-    const request = indexedDB.open('knitting-editor-v2');
-    const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
-    });
-    try {
-      const get = db.transaction('documents').objectStore('documents').getAll();
-      const documents = await new Promise<Array<{ guideLines?: Array<{ col: number; top: number; bottom: number }> }>>((resolve, reject) => {
-        get.onsuccess = () => resolve(get.result);
-        get.onerror = () => reject(get.error);
-      });
-      return documents.flatMap((document) => document.guideLines ?? []);
-    } finally { db.close(); }
-  });
-}
 
 /** 盤面の左上からの座標で範囲を囲む。 */
 async function selectArea(page: Page, from: [number, number], to: [number, number]) {

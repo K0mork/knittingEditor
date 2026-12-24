@@ -1,4 +1,4 @@
-import { minimumPngBytes } from './exporters';
+import { minimumPngBytes } from './pngRenderer';
 
 /** 寸法だけを持つPNG。`renderPng`はIHDRの寸法を描画面と比べ、寸法に見合う大きさかも確かめるので、その分を0で埋める。 */
 export function pngHeader(width: number, height: number): Blob {

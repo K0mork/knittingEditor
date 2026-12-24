@@ -1,15 +1,10 @@
 import { act } from 'react';
-import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createTestRoot } from '../util/reactRoot.test-helper';
 import {
   detectInputEnvironment, gestureHintText, getInputEnvironment, historyTitles,
   resetInputEnvironment, useInputEnvironment, type InputEnvironment,
 } from './inputEnvironment';
-
-declare global {
-  var IS_REACT_ACT_ENVIRONMENT: boolean | undefined;
-}
-globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 const touch: InputEnvironment = { pointer: 'touch', apple: true };
 const windowsMouse: InputEnvironment = { pointer: 'mouse', apple: false };
@@ -78,9 +73,8 @@ describe('useInputEnvironment', () => {
       seen.push(useInputEnvironment());
       return null;
     }
-    const container = document.createElement('div');
-    const root = createRoot(container);
-    await act(async () => root.render(<Probe />));
+    const { render, unmount } = createTestRoot();
+    await render(<Probe />);
     const latest = () => seen[seen.length - 1];
     expect(latest()).toMatchObject({ pointer: 'touch' });
 
@@ -94,6 +88,6 @@ describe('useInputEnvironment', () => {
 
     expect(getInputEnvironment()).toBe(latest());
 
-    await act(async () => root.unmount());
+    await unmount();
   });
 });

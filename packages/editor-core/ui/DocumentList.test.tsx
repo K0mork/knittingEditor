@@ -7,11 +7,6 @@ import { STITCH_BY_KEY } from '../stitches/catalog';
 import { createDocument, listDocuments, type ChartDocument } from '../storage/database';
 import { DocumentList, type DocumentListProps } from './DocumentList';
 
-declare global {
-  var IS_REACT_ACT_ENVIRONMENT: boolean | undefined;
-}
-globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-
 /** jsdomにはCanvasの描画が無いので、`putImageData`へ渡された画素だけを記録する。 */
 const drawn: Array<{ canvas: HTMLCanvasElement; data: number[]; width: number; height: number }> = [];
 

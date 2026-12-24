@@ -1,52 +1,23 @@
 import 'fake-indexeddb/auto';
 import { act, useState } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EditorAnalytics } from '../analytics';
 import { Board } from '../model/Board';
 import { SAVE_RESULT_UNKNOWN, type EditorPlatform } from '../platform';
 import { deleteBlock, initializeStorage, listBlocks, saveBlock, type ChartDocument } from '../storage/database';
+import { clearStorage } from '../storage/database.test-helper';
+import { disableCanvas } from '../util/canvas.test-helper';
+import { createTestRoot, waitUntil } from '../util/reactRoot.test-helper';
 import { EditorView, GESTURE_HINT_DURATION_MS, watchHeaderLayout, type EditorViewProps } from './EditorView';
 import { saveErrorMessage, useEditorController, type EditorControllerOptions } from './useEditorController';
 
-declare global {
-  var IS_REACT_ACT_ENVIRONMENT: boolean | undefined;
-}
-globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-
 beforeAll(() => {
-  // jsdomにはResizeObserverとCanvas描画が無い。盤面の描画はこのテストの対象外。
-  globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
-  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+  disableCanvas();
 });
 
 beforeEach(async () => {
-  // database.tsは接続を保持するため、DBを削除せず全ストアを空にする。
-  await initializeStorage();
-  const request = indexedDB.open('knitting-editor-v2');
-  const db = await new Promise<IDBDatabase>((resolve, reject) => {
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
-  try {
-    const transaction = db.transaction(['documents', 'blocks', 'settings'], 'readwrite');
-    for (const store of ['documents', 'blocks', 'settings']) transaction.objectStore(store).clear();
-    await new Promise<void>((resolve, reject) => {
-      transaction.oncomplete = () => resolve();
-      transaction.onabort = () => reject(transaction.error);
-    });
-  } finally {
-    db.close();
-  }
+  await clearStorage();
 });
-
-/** `act`の中では描画がまとめて反映されるので、区切りながら条件が満たされるまで待つ。 */
-async function waitUntil(condition: () => boolean) {
-  for (let attempt = 0; attempt < 100 && !condition(); attempt++) {
-    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 10)); });
-  }
-  expect(condition()).toBe(true);
-}
 
 let cleanup: (() => Promise<void>) | undefined;
 afterEach(async () => {
@@ -89,16 +60,12 @@ async function renderEditor(
       {...currentView}
     />;
   }
-  const container = document.createElement('div');
-  document.body.append(container);
-  let root!: Root;
-  await act(async () => {
-    root = createRoot(container);
-    root.render(<Host />);
-  });
+  const mounted = createTestRoot();
+  const { container } = mounted;
+  await mounted.render(<Host />);
   // 初期化はIndexedDBを読むので、表示が切り替わるまで待つ。
   await waitUntil(() => container.querySelector('.app-shell') !== null);
-  cleanup = async () => { await act(async () => root.unmount()); container.remove(); };
+  cleanup = mounted.unmount;
   const button = (label: string) => {
     const found = Array.from(container.querySelectorAll('button')).find((item) => item.textContent === label);
     if (!found) throw new Error(`button not found: ${label}`);

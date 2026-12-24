@@ -1,12 +1,11 @@
 import 'fake-indexeddb/auto';
 import { act } from 'react';
-import { createRoot } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 import * as storage from '../storage/database';
 import { SAVE_RESULT_UNKNOWN } from '../platform';
+import { createTestRoot } from '../util/reactRoot.test-helper';
 import { useEditorController, type EditorController } from './useEditorController';
 
-globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 afterEach(() => vi.restoreAllMocks());
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -25,8 +24,7 @@ async function editor() {
   const newer = await storage.createDocument(`新しい${tag}`, 2, 2);
   clock.mockRestore();
   const saveFile = vi.fn(async (_blob: Blob, _name: string) => SAVE_RESULT_UNKNOWN);
-  const container = document.createElement('div');
-  const root = createRoot(container);
+  const { render, unmount } = createTestRoot();
   let current!: EditorController;
   function Probe() {
     current = useEditorController({
@@ -37,9 +35,9 @@ async function editor() {
     });
     return null;
   }
-  await act(async () => { root.render(<Probe />); });
+  await render(<Probe />);
   return { get current() { return current; }, tag, older, newer, saveFile,
-    async close() { await act(async () => root.unmount()); } };
+    close: unmount };
 }
 
 type View = Awaited<ReturnType<typeof editor>>;

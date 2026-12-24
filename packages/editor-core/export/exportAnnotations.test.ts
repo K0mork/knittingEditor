@@ -2,8 +2,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { STITCHES } from '../stitches/catalog';
 import { Board } from '../model/Board';
 import { usedStitches } from './annotations';
-import { renderPng, validatePngSize } from './exporters';
-import { buildPdf, pdfJapaneseTextWidth, pdfJapaneseText, pdfPageRange, type PdfRequest } from './pdf.worker';
+import { validatePngSize } from './pngLayout';
+import { renderPng } from './pngRenderer';
+import { buildPdf, pdfJapaneseTextWidth, pdfJapaneseText, pdfPageRange, type PdfRequest } from './pdfDocument';
 import { pdfLegendRows, pdfPageCount, pdfPageLayout } from './pdfLayout';
 import { pdfStreams } from './pdfStreams.test-helper';
 import { pngHeader, whitePixel } from './pngCanvas.test-helper';
@@ -208,4 +209,3 @@ describe('export title and legend', () => {
   });
 
 });
-

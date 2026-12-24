@@ -1,13 +1,12 @@
 import 'fake-indexeddb/auto';
 import { act } from 'react';
-import { createRoot } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 import * as storage from '../storage/database';
 import { SAVE_RESULT_UNKNOWN } from '../platform';
 import { backupStatusText } from '../state/backupReminder';
+import { createTestRoot } from '../util/reactRoot.test-helper';
 import { useEditorController, type EditorController } from './useEditorController';
 
-globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 afterEach(() => vi.restoreAllMocks());
 
 async function editor(
@@ -17,8 +16,7 @@ async function editor(
   const stored = await storage.createDocument(`退避${crypto.randomUUID()}`, 2, 2);
   // 端末に保存済みの記録ではなく、画面が持っている記録だけを差し替えて再現する。
   const source = { ...stored, ...sourceOverrides };
-  const container = document.createElement('div');
-  const root = createRoot(container);
+  const { render, unmount } = createTestRoot();
   let current!: EditorController;
   function Probe() {
     current = useEditorController({
@@ -27,9 +25,9 @@ async function editor(
     });
     return null;
   }
-  await act(async () => { root.render(<Probe />); });
+  await render(<Probe />);
   return { get current() { return current; }, source, saveFile,
-    async close() { await act(async () => root.unmount()); } };
+    close: unmount };
 }
 
 it.each([false, true])('exports the in-memory board while saving keeps failing and round-trips it (all=%s)', async (all) => {

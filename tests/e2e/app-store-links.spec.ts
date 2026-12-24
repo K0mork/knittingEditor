@@ -1,5 +1,6 @@
 import { devices } from '@playwright/test';
 import { expect, test, type Page } from './fixtures';
+import { readSetting } from './storage-helpers';
 
 const APP_STORE_URL = 'https://apps.apple.com/jp/app/id6829961403';
 /** アプリの案内はiPhone・iPadだけに出す。`webkit-mobile`はiPhone 14として動く。 */
@@ -23,16 +24,7 @@ async function openAsPerson(page: Page) {
 
 /** 閉じた記録（`src/appStoreNotice.tsx`の`APP_STORE_NOTICE_DISMISSED_KEY`）を、端末内のIndexedDBから読む。 */
 function readDismissedAt(page: Page) {
-  return page.evaluate(() => new Promise<unknown>((resolve, reject) => {
-    const request = indexedDB.open('knitting-editor-v2');
-    request.onerror = () => reject(request.error);
-    request.onsuccess = () => {
-      const database = request.result;
-      const get = database.transaction('settings').objectStore('settings').get('appStoreNoticeDismissedAt');
-      get.onsuccess = () => { database.close(); resolve((get.result as { value?: unknown } | undefined)?.value); };
-      get.onerror = () => { database.close(); reject(get.error); };
-    };
-  }));
+  return readSetting(page, 'appStoreNoticeDismissedAt');
 }
 
 test('offers the iPhone and iPad app above the board until it is closed', async ({ page }, testInfo) => {

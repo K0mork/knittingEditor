@@ -33,6 +33,7 @@ export const LIVE_SITE_FILES = [
   { path: '/robots.txt', type: 'text/plain' },
   { path: '/sitemap.xml', type: 'application/xml' },
   { path: '/llms.txt', type: 'text/plain', distFile: 'llms.txt' },
+  { path: '/analytics.js', type: 'application/javascript', distFile: 'analytics.js' },
   { path: `/${ASSET_HISTORY_FILE}`, type: 'application/json', distFile: ASSET_HISTORY_FILE },
   { path: '/CNAME', text: 'knittingeditor.com' },
 ];

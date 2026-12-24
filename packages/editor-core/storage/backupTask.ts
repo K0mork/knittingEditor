@@ -1,8 +1,8 @@
-import { restoreBackupError, type backupErrorCode } from './backupErrors';
+import { backupErrorCode, restoreBackupError } from './backupErrors';
 import backupWorkerUrl from './backup.worker.ts?worker&url';
 import { createWorkerTask } from '../util/workerStarter';
 import type { PatternBlock } from '../model/Board';
-import type { ChartDocument } from './database';
+import type { ChartDocument } from './chartDocument';
 import { decodeBackup, encodeBackup } from './backupCodec';
 
 export type BackupEncodeTask = { operation: 'encode'; documents: ChartDocument[]; blocks: PatternBlock[] };
@@ -21,7 +21,7 @@ export type BackupResponse =
   | { ok: false; error: string; code: ReturnType<typeof backupErrorCode> };
 
 const BACKUP_WORKER_ERROR = 'バックアップを処理できませんでした。';
-const backupTask = createWorkerTask(backupWorkerUrl);
+const backupTask = createWorkerTask(backupWorkerUrl, (error) => backupErrorCode(error) !== undefined);
 export const prefetchBackupWorker = backupTask.preload;
 
 export function runBackupTask(task: BackupEncodeTask): Promise<BackupTaskResults['encode']>;

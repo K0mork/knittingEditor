@@ -4,7 +4,7 @@ import { Board, packCell } from '../model/Board';
 import { decodeBackup, encodeBackup } from '../storage/backupCodec';
 import { bytesToBase64 } from '../util/base64';
 import { STITCH_BY_KEY, STITCH_CATALOG_VERSION } from './catalog';
-import { drawCell } from './drawCell';
+import { drawCell } from '../drawing/drawCell';
 import { getGlyphDefinition, glyphPdfCommands } from './glyphs';
 
 const additions = [

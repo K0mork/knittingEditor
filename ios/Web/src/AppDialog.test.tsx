@@ -1,9 +1,7 @@
 import { act } from 'react';
-import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createTestRoot } from '@knitting-editor/editor-core/util/reactRoot.test-helper';
 import { useAppDialog } from './AppDialog';
-
-globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 let cleanup: (() => Promise<void>) | undefined;
 afterEach(async () => {
@@ -22,11 +20,9 @@ async function renderDialog() {
     dialog = useAppDialog();
     return dialog.dialog;
   }
-  const container = document.createElement('div');
-  document.body.append(container);
-  const root = createRoot(container);
-  await act(async () => { root.render(<Host />); });
-  cleanup = async () => { await act(async () => root.unmount()); container.remove(); };
+  const { container, render, unmount } = createTestRoot();
+  await render(<Host />);
+  cleanup = unmount;
   return {
     container,
     api: () => dialog,

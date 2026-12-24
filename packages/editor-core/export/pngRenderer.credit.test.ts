@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { Board } from '../model/Board';
 import { pngHeader, whitePixel } from './pngCanvas.test-helper';
 import { creditQr } from './credit';
-import { PNG_CREDIT_MIN_WIDTH, pngCreditLayout, renderPng, validatePngSize } from './exporters';
+import { PNG_CREDIT_MIN_WIDTH, pngCreditLayout, validatePngSize } from './pngLayout';
+import { renderPng } from './pngRenderer';
 
 /** 描画命令を記録するCanvas。`drawCell`などは実装をそのまま通す。 */
 function recordingCanvas() {

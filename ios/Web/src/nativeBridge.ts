@@ -121,7 +121,7 @@ function safeExportFilename(filename: string): string {
   const extension = filename.match(/\.(png|pdf|knit)$/i)?.[0] ?? '';
   // FoundationのcontrolCharactersはCcに加えてCf（不可視の書式制御文字）も含む。
   const stem = filename.slice(0, filename.length - extension.length)
-    .replace(/[\/\\\p{Cc}\p{Cf}]/gu, '_').replace(/\.{2,}/g, '_').trim() || 'chart';
+    .replace(/[/\\\p{Cc}\p{Cf}]/gu, '_').replace(/\.{2,}/g, '_').trim() || 'chart';
   // SwiftのString.countと同様に、結合文字や絵文字を途中で分割しない。
   const segments = new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(stem);
   let truncated = '';

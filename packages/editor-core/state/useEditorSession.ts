@@ -153,6 +153,8 @@ export function useEditorSession(options: EditorSessionOptions): EditorSession {
   // 失敗を通知した編集の世代。同じ内容の自動保存がまた失敗しても通知を重ねず、
   // 先に出した理由と次の操作（使い方を開かなかった、など）を上書きしない。
   const reportedFailureGenerationRef = useRef<number | undefined>(undefined);
+  // 最後に失敗した書き込みの理由ときっかけ。利用者の操作へ知らせたら、きっかけを`manual`にする。
+  const lastFailureRef = useRef<{ error: unknown; trigger: SaveTrigger } | undefined>(undefined);
   // 履歴は開いている編み図ごとに持ち、端末へは保存しない。切り替えると捨てる。
   const historyRef = useRef<BoardHistory | undefined>(undefined);
   const [canUndo, setCanUndo] = useState(false);
@@ -196,6 +198,7 @@ export function useEditorSession(options: EditorSessionOptions): EditorSession {
       });
     } catch (error) {
       setSaveFailed(true);
+      lastFailureRef.current = { error, trigger };
       const reported = reportedFailureGenerationRef.current === generation;
       reportedFailureGenerationRef.current = generation;
       if (trigger !== 'autosave' || !reported) optionsRef.current.onSaveError(error, trigger);
@@ -325,10 +328,20 @@ export function useEditorSession(options: EditorSessionOptions): EditorSession {
   const redo = useCallback(() => stepHistory('redo'), [stepHistory]);
 
   const saveNow = useCallback(async (trigger: SaveTrigger = 'manual'): Promise<SaveOutcome> => {
+    // 利用者の操作が、ほかのきっかけで始まった書き込みに合流して失敗したら、操作が止まる理由を知らせる。
+    // 同じ失敗を待っていた操作がいくつあっても1回だけにする。
+    const reportJoinedFailure = (outcome: SaveOutcome) => {
+      const failure = lastFailureRef.current;
+      if (outcome === 'failed' && trigger === 'manual' && failure && failure.trigger !== 'manual') {
+        lastFailureRef.current = { error: failure.error, trigger };
+        optionsRef.current.onSaveError(failure.error, trigger);
+      }
+      return outcome;
+    };
     const document = activeDocumentRef.current;
     if (savingRef.current) {
       const outcome = await savingRef.current;
-      if (outcome === 'failed') return outcome;
+      if (outcome === 'failed') return reportJoinedFailure(outcome);
       // 保存を待つ間に別の編み図へ移っていたら、その盤面は保存しない。
       if (activeDocumentRef.current?.id !== document?.id) return 'pending';
       if (!dirtyRef.current) return outcome;
@@ -336,7 +349,7 @@ export function useEditorSession(options: EditorSessionOptions): EditorSession {
     const latestDocument = activeDocumentRef.current;
     const target = boardRef.current;
     if (!dirtyRef.current || !latestDocument || !target) return 'idle';
-    return persist(latestDocument, target, trigger);
+    return reportJoinedFailure(await persist(latestDocument, target, trigger));
   }, [persist]);
 
   const switchDocument = useCallback(async (document: ChartDocument, saveCurrent = true, remember = true): Promise<SwitchOutcome> => {

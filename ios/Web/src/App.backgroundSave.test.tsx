@@ -1,9 +1,9 @@
 import 'fake-indexeddb/auto';
 import { act } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import * as storage from '@knitting-editor/editor-core/storage/database';
 import type { EditorController } from '@knitting-editor/editor-core/ui/useEditorController';
+import { createTestRoot, type TestRoot } from '@knitting-editor/editor-core/util/reactRoot.test-helper';
 import App from './App';
 
 const probe = vi.hoisted(() => ({ editor: undefined as EditorController | undefined }));
@@ -16,8 +16,6 @@ vi.mock('@knitting-editor/editor-core/ui/EditorView', () => ({
   },
 }));
 
-globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-
 const persistDocument = storage.saveDocument;
 const resignActive = 'knittingEditorAppWillResignActive';
 // 偽のタイマーに置き換わる前の実物。イベント待ちの打ち切りに使う。
@@ -26,20 +24,15 @@ const realClearTimeout = globalThis.clearTimeout;
 const eventSaveTimeoutMs = 1000;
 
 describe('App background save registration', () => {
-  let container: HTMLDivElement;
-  let root: Root | undefined;
+  let view: TestRoot | undefined;
   let documentId: string;
   let save: MockInstance<typeof storage.saveDocument>;
 
   beforeEach(async () => {
     window.knittingEditorDebugConfiguration = { autosaveDelayMs: 3_600_000 };
     documentId = (await storage.createDocument('バックグラウンド保存', 4, 4)).id;
-    container = document.createElement('div');
-    document.body.append(container);
-    root = createRoot(container);
-    await act(async () => {
-      root!.render(<App />);
-    });
+    view = createTestRoot();
+    await view.render(<App />);
     // IndexedDBの初期化を実際に待つ。ここではまだタイマーを置き換えない。
     await vi.waitFor(async () => {
       await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
@@ -51,8 +44,7 @@ describe('App background save registration', () => {
   });
 
   afterEach(async () => {
-    if (root) await act(async () => root!.unmount());
-    container.remove();
+    await view?.unmount();
     probe.editor = undefined;
     vi.useRealTimers();
     vi.restoreAllMocks();
@@ -176,8 +168,8 @@ describe('App background save registration', () => {
   it('removes the function and event subscription on unmount without writing pending edits', async () => {
     const remove = vi.spyOn(window, 'removeEventListener');
     await edit();
-    await act(async () => root!.unmount());
-    root = undefined;
+    await view!.unmount();
+    view = undefined;
     expect(window.knittingEditorFlushPendingSave).toBeUndefined();
     expect(remove).toHaveBeenCalledWith(resignActive, expect.any(Function));
     window.dispatchEvent(new Event(resignActive));
@@ -189,8 +181,8 @@ describe('App background save registration', () => {
   it('does not delete a function subsequently registered by another owner', async () => {
     const replacement = vi.fn(async () => true);
     window.knittingEditorFlushPendingSave = replacement;
-    await act(async () => root!.unmount());
-    root = undefined;
+    await view!.unmount();
+    view = undefined;
     expect(window.knittingEditorFlushPendingSave).toBe(replacement);
   });
 });

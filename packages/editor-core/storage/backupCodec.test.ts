@@ -4,7 +4,7 @@ import { Board, packCell } from '../model/Board';
 import { STITCH_BY_KEY } from '../stitches/catalog';
 import { bytesToBase64 } from '../util/base64';
 import { decodeBackup, encodeBackup, gunzipWithLimit } from './backupCodec';
-import type { ChartDocument } from './database';
+import type { ChartDocument } from './chartDocument';
 
 it('stops a single gzip member at the size limit before consuming the whole input', () => {
   const compressed = gzipSync(new Uint8Array(8 * 1024 * 1024));

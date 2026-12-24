@@ -6,7 +6,7 @@ import { normalizeBackgroundColor } from '../model/boardColors';
 import { STITCH_BY_ID, STITCH_CATALOG_VERSION, type StitchDefinition } from '../stitches/catalog';
 import { base64ToBytes, bytesToBase64 } from '../util/base64';
 import { isRepresentableDateTime } from '../util/dateTime';
-import type { ChartDocument, ImportBackupResult } from './database';
+import type { ChartDocument, ImportBackupResult } from './chartDocument';
 
 interface BackupDocument extends Omit<ChartDocument, 'cells'> { cells: string }
 interface BackupPayload {

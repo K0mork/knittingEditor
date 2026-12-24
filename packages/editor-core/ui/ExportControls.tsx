@@ -1,7 +1,7 @@
 import { exportLegend, type ExportAnnotations } from '../export/annotations';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { Board } from '../model/Board';
-import { defaultPngCellSize, PNG_CELL_SIZE_RANGE, validatePngSize } from '../export/exporters';
+import { defaultPngCellSize, PNG_CELL_SIZE_RANGE, validatePngSize } from '../export/pngLayout';
 import { pdfPageCount, type PdfLayoutOptions } from '../export/pdfLayout';
 
 export interface ExportControlsProps {
