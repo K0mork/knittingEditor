@@ -1,23 +1,11 @@
 import { gzipSync, strToU8 } from 'fflate';
 import { expect, test, type Page } from './fixtures';
+import { putCharts, storedCharts } from './storage-helpers';
 
 async function stored(page: Page) {
-  return page.evaluate(async () => {
-    const request = indexedDB.open('knitting-editor-v2');
-    const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
-    });
-    try {
-      const get = db.transaction('documents').objectStore('documents').getAll();
-      return await new Promise<{ id: string; name: string; updatedAt: number; filled: number }[]>((resolve, reject) => {
-        get.onsuccess = () => resolve(get.result.map((item) => ({
-          id: item.id, name: item.name, updatedAt: item.updatedAt, filled: new Uint32Array(item.cells).filter(Boolean).length,
-        })));
-        get.onerror = () => reject(get.error);
-      });
-    } finally { db.close(); }
-  });
+  return (await storedCharts(page)).map((item) => ({
+    id: item.id, name: item.name, updatedAt: item.updatedAt, filled: item.cells.filter(Boolean).length,
+  }));
 }
 
 async function draw(page: Page, x: number) {
@@ -97,25 +85,9 @@ test('restores original update order and keeps equal-date order after reload', a
 
 test('does not write an all-data backup beyond the restore limit', async ({ page }) => {
   await open(page);
-  await page.evaluate(async () => {
-    const request = indexedDB.open('knitting-editor-v2');
-    const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
-    });
-    try {
-      const transaction = db.transaction('documents', 'readwrite');
-      for (let index = 0; index < 501; index++) {
-        transaction.objectStore('documents').put({
-          id: `bulk-${index}`, name: `大量${index}`, rows: 1, cols: 1, cells: new Uint32Array(1).buffer, createdAt: 1, updatedAt: 1 + index,
-        });
-      }
-      await new Promise((resolve, reject) => {
-        transaction.oncomplete = resolve;
-        transaction.onerror = () => reject(transaction.error);
-      });
-    } finally { db.close(); }
-  });
+  await putCharts(page, Array.from({ length: 501 }, (_, index) => ({
+    id: `bulk-${index}`, name: `大量${index}`, rows: 1, cols: 1, createdAt: 1, updatedAt: 1 + index,
+  })));
   await page.reload();
   await expect(page.getByLabel('編み図編集盤面')).toBeVisible();
   let downloads = 0;

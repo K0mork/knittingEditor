@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
 import type { ViteUserConfig } from 'vitest/config';
 import { thirdPartyNotices } from './scripts/third-party-notices.mjs';
@@ -22,6 +23,7 @@ export function sharedViteConfig(): ViteUserConfig {
     },
     test: {
       environment: 'jsdom',
+      setupFiles: [fileURLToPath(new URL('./packages/editor-core/vitest.setup.ts', import.meta.url))],
     },
   };
 }

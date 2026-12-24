@@ -1,14 +1,16 @@
 import { act, useLayoutEffect } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 import { Board } from '../model/Board';
 import { BoardHistory } from '../model/BoardHistory';
+import { createTestRoot } from '../util/reactRoot.test-helper';
 import { GridControls } from './GridControls';
 
-globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-let root: Root;
 let container: HTMLDivElement;
-afterEach(async () => { await act(async () => root?.unmount()); container?.remove(); });
+let cleanup: (() => Promise<void>) | undefined;
+afterEach(async () => {
+  await cleanup?.();
+  cleanup = undefined;
+});
 
 function fill(input: HTMLInputElement, value: string) {
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
@@ -16,9 +18,10 @@ function fill(input: HTMLInputElement, value: string) {
 }
 
 async function renderControls(board = new Board(), initialInput?: string) {
-  container = document.createElement('div');
-  document.body.append(container);
-  root = createRoot(container);
+  const view = createTestRoot();
+  container = view.container;
+  const root = view.root;
+  cleanup = view.unmount;
   const askConfirm = vi.fn(async () => false);
   const changed = vi.fn(() => root.render(<FirstPaint />));
   const notify = vi.fn();
@@ -31,13 +34,13 @@ async function renderControls(board = new Board(), initialInput?: string) {
     }, []);
     return <GridControls {...props} />;
   }
-  await act(async () => root.render(<FirstPaint />));
+  await view.render(<FirstPaint />);
   const inputs = () => [...container.querySelectorAll<HTMLInputElement>('.size-inputs input')];
   const apply = async () => { await act(async () => container.querySelector<HTMLButtonElement>('.size-inputs button')!.click()); };
   const dimensions = async (rows: string, cols: string) => {
     await act(async () => { fill(inputs()[0], rows); fill(inputs()[1], cols); });
   };
-  const rerender = async () => { await act(async () => root.render(<FirstPaint />)); };
+  const rerender = async () => { await view.render(<FirstPaint />); };
   return { inputs, apply, dimensions, rerender, render: () => root.render(<FirstPaint />), askConfirm, askText: props.askText, changed, notify };
 }
 

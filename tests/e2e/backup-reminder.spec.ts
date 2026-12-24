@@ -1,5 +1,6 @@
 import { delayAutosave, expectAutosaveDelayed, expectAutosaved, releaseAutosave } from './board-helpers';
 import { downloadInsteadOfShare, expect, stubShareSheet, test, type Page } from './fixtures';
+import { readSetting, storedCharts, updateFirstChart, writeSetting } from './storage-helpers';
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -11,17 +12,8 @@ test.beforeEach(async ({ page }) => {
 
 /** 端末内の編み図を「`ageDays`日前に作り、そのあと変更した」（`changed`が`false`なら作ったまま）状態にする。 */
 async function ageChart(page: Page, ageDays: number, changed = true) {
-  await page.evaluate(async ([age, edited]) => {
-    const request = indexedDB.open('knitting-editor-v2');
-    const db = await new Promise<IDBDatabase>((resolve) => { request.onsuccess = () => resolve(request.result); });
-    const store = db.transaction('documents', 'readwrite').objectStore('documents');
-    const get = store.getAll();
-    const [document] = await new Promise<Array<{ createdAt: number; updatedAt: number }>>((resolve) => { get.onsuccess = () => resolve(get.result); });
-    const createdAt = Date.now() - age;
-    store.put({ ...document, createdAt, updatedAt: edited ? Date.now() : createdAt });
-    await new Promise((resolve) => { store.transaction.oncomplete = resolve; });
-    db.close();
-  }, [ageDays * DAY, changed] as const);
+  const createdAt = Date.now() - ageDays * DAY;
+  await updateFirstChart(page, { createdAt, updatedAt: changed ? Date.now() : createdAt });
 }
 
 /**
@@ -39,36 +31,7 @@ async function expectNoReminderOnceLoaded(page: Page) {
 }
 
 async function chartId(page: Page) {
-  return page.evaluate(async () => {
-    const request = indexedDB.open('knitting-editor-v2');
-    const db = await new Promise<IDBDatabase>((resolve) => { request.onsuccess = () => resolve(request.result); });
-    const get = db.transaction('documents').objectStore('documents').getAll();
-    const [document] = await new Promise<Array<{ id: string }>>((resolve) => { get.onsuccess = () => resolve(get.result); });
-    db.close();
-    return document.id;
-  });
-}
-
-async function readSetting(page: Page, key: string) {
-  return page.evaluate(async (settingKey) => {
-    const request = indexedDB.open('knitting-editor-v2');
-    const db = await new Promise<IDBDatabase>((resolve) => { request.onsuccess = () => resolve(request.result); });
-    const get = db.transaction('settings').objectStore('settings').get(settingKey);
-    const record = await new Promise<{ value: unknown } | undefined>((resolve) => { get.onsuccess = () => resolve(get.result); });
-    db.close();
-    return record?.value as number | undefined;
-  }, key);
-}
-
-async function setSetting(page: Page, key: string, value: number) {
-  await page.evaluate(async ([settingKey, settingValue]) => {
-    const request = indexedDB.open('knitting-editor-v2');
-    const db = await new Promise<IDBDatabase>((resolve) => { request.onsuccess = () => resolve(request.result); });
-    const transaction = db.transaction('settings', 'readwrite');
-    transaction.objectStore('settings').put({ key: settingKey, value: settingValue });
-    await new Promise((resolve) => { transaction.oncomplete = resolve; });
-    db.close();
-  }, [key, value] as const);
+  return (await storedCharts(page))[0].id;
 }
 
 test('shows the last backup date after exporting and keeps it after a reload', async ({ page }) => {
@@ -115,7 +78,7 @@ test('suggests a backup for a week-old chart without covering the board', async 
   await expectNoReminderOnceLoaded(page);
 
   // 待つ期間が過ぎれば、また出る。書き出すと消え、再読み込みしても出ない。
-  await setSetting(page, 'backupReminderSnoozedUntil', Date.now() - 1);
+  await writeSetting(page, 'backupReminderSnoozedUntil', Date.now() - 1);
   await page.reload();
   await expect(reminder).toBeVisible();
   const download = page.waitForEvent('download');
@@ -218,13 +181,6 @@ test('keeps the backup date at or after the autosave of the exported edits', asy
   await releaseAutosave(page);
   await expectAutosaved(page);
   const id = await chartId(page);
-  const updatedAt = await page.evaluate(async (documentId) => {
-    const request = indexedDB.open('knitting-editor-v2');
-    const db = await new Promise<IDBDatabase>((resolve) => { request.onsuccess = () => resolve(request.result); });
-    const get = db.transaction('documents').objectStore('documents').get(documentId);
-    const document = await new Promise<{ updatedAt: number }>((resolve) => { get.onsuccess = () => resolve(get.result); });
-    db.close();
-    return document.updatedAt;
-  }, id);
+  const updatedAt = (await storedCharts(page)).find((document) => document.id === id)!.updatedAt;
   await expect.poll(async () => (await readSetting(page, `lastBackupAt:${id}`)) ?? 0).toBeGreaterThanOrEqual(updatedAt);
 });

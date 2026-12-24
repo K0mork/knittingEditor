@@ -3,6 +3,7 @@ import { delayAutosave, expectAutosaveDelayed, resizeBoardFromInitialView } from
 import { packCell } from '../../packages/editor-core/model/Board';
 import { STITCH_BY_KEY } from '../../packages/editor-core/stitches/catalog';
 import { downloadInsteadOfShare, expect, stubShareSheet, test, type Page } from './fixtures';
+import { storedCharts } from './storage-helpers';
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
@@ -107,25 +108,8 @@ async function showTopLeftCellAtCenter(page: import('@playwright/test').Page) {
 
 /** 保存の観測だけを行う。呼び出し側で期待する内容までpollする。 */
 async function storedCells(page: Page) {
-  return page.evaluate(async () => {
-    const request = indexedDB.open('knitting-editor-v2');
-    const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
-    });
-    try {
-      const get = db.transaction('documents').objectStore('documents').getAll();
-      const documents = await new Promise<Array<{ rows: number; cols: number; cells: ArrayBuffer; name: string }>>((resolve, reject) => {
-        get.onsuccess = () => resolve(get.result);
-        get.onerror = () => reject(get.error);
-      });
-      const { rows, cols, cells, name } = documents[0];
-      const values = [...new Uint32Array(cells)];
-      return { rows, cols, name, cells: values, filled: values.flatMap((value, index) => value ? [index] : []) };
-    } finally {
-      db.close();
-    }
-  });
+  const { rows, cols, name, cells } = (await storedCharts(page))[0];
+  return { rows, cols, name, cells, filled: cells.flatMap((value, index) => value ? [index] : []) };
 }
 
 test('keeps the board on screen when scrolled far, with edge cells reaching the center', async ({ page }) => {
@@ -436,17 +420,10 @@ test('hands PNG and PDF to the share sheet on iPhone Safari without leaving the 
 
 // 保存済みのセル全体を比べ、空として貼り付ける退行や余分なセルの変更も検出する。
 async function storedPackedCells(page: Page): Promise<number[]> {
-  return page.evaluate(async () => {
-    const request = indexedDB.open('knitting-editor-v2');
-    const db = await new Promise<IDBDatabase>((resolve) => { request.onsuccess = () => resolve(request.result); });
-    try {
-      const get = db.transaction('documents').objectStore('documents').getAll();
-      const docs = await new Promise<Array<{ name: string; cells: ArrayBuffer }>>((resolve) => { get.onsuccess = () => resolve(get.result); });
-      const activeName = document.querySelector('.app-document-name')!.textContent!;
-      const active = docs.find((doc) => activeName.startsWith(doc.name) && doc.name.includes('（復元）')) ?? docs[0];
-      return Array.from(new Uint32Array(active.cells));
-    } finally { db.close(); }
-  });
+  const activeName = (await page.locator('.app-document-name').textContent())!;
+  const documents = await storedCharts(page);
+  const active = documents.find((doc) => activeName.startsWith(doc.name) && doc.name.includes('（復元）')) ?? documents[0];
+  return active.cells;
 }
 
 /** `BoardCanvas.tsx`の既定の1マスの大きさ（初期表示では倍率を変えない）。 */

@@ -8,6 +8,7 @@ import {
   listBlocks, saveBlock, listDocuments, saveDocument, getSetting, setSetting, deleteDocument, recordBackup, lastBackupKey, getLastBackupAt,
   UNREADABLE_BACKUP_MESSAGE,
 } from './database';
+import { clearStorage } from './database.test-helper';
 
 function backupBlob(payload: unknown): Blob {
   return new Blob([gzipSync(strToU8(JSON.stringify(payload)))], { type: 'application/gzip' });
@@ -222,7 +223,7 @@ describe('document persistence', () => {
     expect(boardFromDocument(kept!).valueAt(19, 19)).toBe(drawn.valueAt(19, 19));
 
     // 初回起動で編み図が一つも無いときに作る最初の編み図も、新しい大きさにする。
-    for (const document of await listDocuments()) await deleteDocument(document.id);
+    await clearStorage();
     const firstLaunch = await initializeStorage();
     expect(firstLaunch.documents.map((document) => [document.rows, document.cols])).toEqual([[150, 60]]);
   });

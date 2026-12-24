@@ -1,6 +1,6 @@
 import { act } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createTestRoot, type TestRoot } from '@knitting-editor/editor-core/util/reactRoot.test-helper';
 import type { NativeCommand } from './nativeBridge';
 import App from './App';
 
@@ -47,10 +47,7 @@ vi.mock('./nativeBridge', () => ({
   requestNativeBackupOpen: () => false,
 }));
 
-globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-
-let root: Root;
-let container: HTMLDivElement;
+let view: TestRoot;
 
 /** メニューの「選んだ範囲を消去」を、ネイティブと同じCustomEventで送る。 */
 function sendEraseSelection() {
@@ -72,17 +69,12 @@ beforeEach(async () => {
   state.eraseSelection.mockReset();
   state.notify.mockReset();
   state.notifyState.mockReset();
-  container = document.createElement('div');
-  document.body.append(container);
-  await act(async () => {
-    root = createRoot(container);
-    root.render(<App />);
-  });
+  view = createTestRoot();
+  await view.render(<App />);
 });
 
 afterEach(async () => {
-  await act(async () => root.unmount());
-  container.remove();
+  await view.unmount();
   document.body.innerHTML = '';
   Object.defineProperty(document, 'execCommand', { value: undefined, configurable: true });
 });
@@ -110,21 +102,21 @@ describe('iOS erase-selection command', () => {
     const modal = document.createElement('section');
     modal.setAttribute('aria-modal', 'true');
     document.body.append(modal);
-    await act(async () => { root.render(<App />); });
+    await view.render(<App />);
     expect(lastState()).toEqual({ canUndo: false, canRedo: false, canEraseSelection: false });
     modal.remove();
-    await act(async () => { root.render(<App />); });
+    await view.render(<App />);
     expect(lastState()).toEqual({ canUndo: false, canRedo: false, canEraseSelection: true });
 
     // 出力・復元の処理中でも、画面の「消去」ボタンと同じく選べるままにする。
     state.busy = 'PNGを保存しています…';
-    await act(async () => { root.render(<App />); });
+    await view.render(<App />);
     expect(lastState()).toEqual({ canUndo: false, canRedo: false, canEraseSelection: true });
     state.busy = undefined;
 
     // 範囲が無ければ、Deleteは何も消さない。
     state.selection = undefined;
-    await act(async () => { root.render(<App />); });
+    await view.render(<App />);
     expect(lastState()).toEqual({ canUndo: false, canRedo: false, canEraseSelection: false });
   });
 
@@ -148,7 +140,7 @@ describe('iOS erase-selection command', () => {
 
   it('still erases during an export or restore, like the on-screen button and the web shortcut', async () => {
     state.busy = 'バックアップから復元しています…';
-    await act(async () => { root.render(<App />); });
+    await view.render(<App />);
     await act(async () => { sendEraseSelection(); });
     expect(state.eraseSelection).toHaveBeenCalledTimes(1);
   });
@@ -157,7 +149,7 @@ describe('iOS erase-selection command', () => {
     const modal = document.createElement('section');
     modal.setAttribute('aria-modal', 'true');
     document.body.append(modal);
-    await act(async () => { root.render(<App />); });
+    await view.render(<App />);
     await act(async () => { sendEraseSelection(); });
     expect(state.eraseSelection).not.toHaveBeenCalled();
   });

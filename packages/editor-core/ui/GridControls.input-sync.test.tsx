@@ -1,16 +1,15 @@
 import { act } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 import { Board } from '../model/Board';
+import { createTestRoot } from '../util/reactRoot.test-helper';
 import { GridControls } from './GridControls';
 import { usePanelFocus } from './hooks';
 
-globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-let root: Root;
 let container: HTMLDivElement;
+let cleanup: (() => Promise<void>) | undefined;
 afterEach(async () => {
-  await act(async () => root?.unmount());
-  container?.remove();
+  await cleanup?.();
+  cleanup = undefined;
   vi.restoreAllMocks();
 });
 
@@ -18,16 +17,16 @@ async function mount() {
   let frame!: FrameRequestCallback;
   vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => { frame = callback; return 1; });
   vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => undefined);
-  container = document.createElement('div');
-  document.body.append(container);
-  root = createRoot(container);
+  const view = createTestRoot();
+  container = view.container;
+  cleanup = view.unmount;
   function Panel({ board }: { board: Board }) {
     const { panelRef } = usePanelFocus<HTMLElement>(true);
     return <aside ref={panelRef}><h2 tabIndex={-1}>盤面設定</h2><GridControls board={board}
       backgroundColor="#ffffff" onBackgroundColorChange={vi.fn()} changed={vi.fn()}
       askText={async () => null} askConfirm={async () => false} notify={vi.fn()} /></aside>;
   }
-  const render = async (board: Board) => { await act(async () => root.render(<Panel board={board} />)); };
+  const render = async (board: Board) => { await view.render(<Panel board={board} />); };
   await render(new Board());
   const inputs = [...container.querySelectorAll<HTMLInputElement>('.size-inputs input')];
   const fill = async (input: HTMLInputElement, value: string) => {

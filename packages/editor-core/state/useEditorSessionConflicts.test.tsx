@@ -1,19 +1,15 @@
 import 'fake-indexeddb/auto';
 import { act } from 'react';
-import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import { Board } from '../model/Board';
 import { createDocument, deleteDocument, listDocuments, renameDocument, saveDocument } from '../storage/database';
+import { createTestRoot } from '../util/reactRoot.test-helper';
 import { AUTOSAVE_DELAY_MS, useEditorSession, type EditorSession } from './useEditorSession';
-
-globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 it.each(['updated', 'deleted'] as const)('activates a conflict copy of a chart %s elsewhere and retains in-memory edits and history', async (conflict) => {
   const source = await createDocument('セッション競合', 1, 3);
   const notify = vi.fn();
-  const container = document.createElement('div');
-  document.body.append(container);
-  const root = createRoot(container);
+  const { render, unmount } = createTestRoot();
   let session!: EditorSession;
   function Probe() {
     session = useEditorSession({
@@ -25,7 +21,7 @@ it.each(['updated', 'deleted'] as const)('activates a conflict copy of a chart %
     return null;
   }
   try {
-    await act(async () => root.render(<Probe />));
+    await render(<Probe />);
     if (conflict === 'deleted') await deleteDocument(source.id);
     else await saveDocument(source, new Board(1, 3));
     const board = session.board!;
@@ -59,17 +55,14 @@ it.each(['updated', 'deleted'] as const)('activates a conflict copy of a chart %
     expect(session.activeDocument?.id).toBe(saved.id);
     expect(notify).toHaveBeenCalledTimes(1);
   } finally {
-    await act(async () => root.unmount());
-    container.remove();
+    await unmount();
   }
 });
 
 it('autosaves with the latest saved record even if the timer fires before the re-render', async () => {
   const source = await createDocument('自動保存の競合', 1, 3);
   const notify = vi.fn();
-  const container = document.createElement('div');
-  document.body.append(container);
-  const root = createRoot(container);
+  const { render, unmount } = createTestRoot();
   let session!: EditorSession;
   function Probe() {
     session = useEditorSession({
@@ -83,7 +76,7 @@ it('autosaves with the latest saved record even if the timer fires before the re
   // IndexedDBの代替はsetImmediateで進むので、タイマーだけを偽物にする。
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   try {
-    await act(async () => root.render(<Probe />));
+    await render(<Probe />);
     const board = session.board!;
     // 自動保存のタイマーが、この時点の記録（保存前の更新日時）で予約される。
     await act(async () => {
@@ -107,7 +100,6 @@ it('autosaves with the latest saved record even if the timer fires before the re
     expect(new Uint32Array(documents.find((item) => item.id === source.id)!.cells).filter(Boolean)).toHaveLength(2);
   } finally {
     vi.useRealTimers();
-    await act(async () => root.unmount());
-    container.remove();
+    await unmount();
   }
 });

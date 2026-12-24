@@ -1,14 +1,9 @@
 import { act } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createTestRoot, type TestRoot } from '@knitting-editor/editor-core/util/reactRoot.test-helper';
 import { useShareOffer } from './ShareFileDialog';
 
-declare global {
-  var IS_REACT_ACT_ENVIRONMENT: boolean | undefined;
-}
-globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-
-let root: Root | undefined;
+let view: TestRoot | undefined;
 let offer: ((file: File) => Promise<boolean | undefined>) | undefined;
 let result: Promise<boolean | undefined> | undefined;
 
@@ -19,10 +14,8 @@ function Host() {
 }
 
 async function renderWithOffer(file: File) {
-  const container = document.createElement('div');
-  document.body.append(container);
-  root = createRoot(container);
-  await act(async () => { root!.render(<Host />); });
+  view = createTestRoot();
+  await view.render(<Host />);
   await act(async () => { result = offer!(file); });
 }
 
@@ -44,8 +37,8 @@ function track(promise: Promise<boolean | undefined>) {
 }
 
 afterEach(async () => {
-  await act(async () => { root?.unmount(); });
-  root = undefined;
+  await view?.unmount();
+  view = undefined;
   result = undefined;
   document.body.innerHTML = '';
   vi.unstubAllGlobals();
@@ -156,8 +149,8 @@ describe('ShareFileDialog', () => {
     vi.stubGlobal('navigator', { ...navigator, share: vi.fn() });
     await renderWithOffer(file);
 
-    await act(async () => { root!.unmount(); });
-    root = undefined;
+    await view!.unmount();
+    view = undefined;
     await expect(result).resolves.toBe(false);
   });
 

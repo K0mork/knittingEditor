@@ -18,8 +18,6 @@ vi.mock('@knitting-editor/editor-core/storage/database', () => ({
   setSetting: vi.fn(async (key: string, value: unknown) => { settings.values.set(key, value); }),
 }));
 
-globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-
 const IPHONE_IOS_18 = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1';
 const IPHONE_IOS_16 = 'Mozilla/5.0 (iPhone; CPU iPhone OS 16_7_10 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.6 Mobile/15E148 Safari/604.1';
 // OSの版が固定され、Safariの版だけが新しい名乗り。

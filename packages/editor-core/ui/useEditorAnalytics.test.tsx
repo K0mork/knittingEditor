@@ -1,6 +1,5 @@
 import 'fake-indexeddb/auto';
 import { act } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { ChartProgressStorage, EditorAnalytics } from '../analytics';
 import { ChartProgressTracker } from '../chartProgress';
@@ -8,12 +7,11 @@ import * as pdfRenderer from '../export/pdfRenderer';
 import * as pngRenderer from '../export/pngRenderer';
 import * as database from '../storage/database';
 import { encodeBackup } from '../storage/backupCodec';
+import { clearStorage } from '../storage/database.test-helper';
+import { createTestRoot, type TestRoot } from '../util/reactRoot.test-helper';
 import { useEditorController, type EditorController } from './useEditorController';
 
-declare global { var IS_REACT_ACT_ENVIRONMENT: boolean | undefined; }
-globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-let root: Root;
-let container: HTMLDivElement;
+let view: TestRoot | undefined;
 let editor: EditorController;
 let raw: string | null;
 let cancelled: boolean;
@@ -37,7 +35,8 @@ async function mount(analytics: EditorAnalytics = { track, trackFirstEdit: vi.fn
     });
     return null;
   }
-  await act(async () => { root = createRoot(container); root.render(<Probe />); });
+  view = createTestRoot();
+  await view.render(<Probe />);
   return source;
 }
 async function draw() {
@@ -52,13 +51,13 @@ const events = (name: string) => track.mock.calls.filter(([event]) => event === 
 
 beforeEach(async () => {
   raw = null; cancelled = false; shareResult = undefined; track.mockReset(); read.mockClear();
-  for (const chart of await database.listDocuments()) await database.deleteDocument(chart.id);
-  container = document.createElement('div'); document.body.append(container);
+  await clearStorage();
   vi.spyOn(pngRenderer, 'renderPng').mockResolvedValue(new Blob(['png']));
 });
 afterEach(async () => {
-  if (root) await act(async () => root.unmount());
-  container.remove(); vi.restoreAllMocks();
+  await view?.unmount();
+  view = undefined;
+  vi.restoreAllMocks();
 });
 
 it('counts committed cells once, ignores selection, no-op strokes and Undo/Redo', async () => {

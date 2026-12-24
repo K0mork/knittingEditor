@@ -1,13 +1,7 @@
-import { act } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
 import { createElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createTestRoot, type TestRoot } from '@knitting-editor/editor-core/util/reactRoot.test-helper';
 import { afterNextPaint, useNotifyWhenEditorShown } from './editorReady';
-
-declare global {
-  var IS_REACT_ACT_ENVIRONMENT: boolean | undefined;
-}
-globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 /** `requestAnimationFrame`を手で進める。 */
 function fakeFrames() {
@@ -53,21 +47,17 @@ describe('afterNextPaint', () => {
 
 describe('useNotifyWhenEditorShown', () => {
   let frames: ReturnType<typeof fakeFrames>;
-  let container: HTMLDivElement;
-  let root: Root;
+  let view: TestRoot;
 
   beforeEach(() => {
     frames = fakeFrames();
     vi.stubGlobal('requestAnimationFrame', frames.frame);
     vi.stubGlobal('cancelAnimationFrame', frames.cancel);
-    container = document.createElement('div');
-    document.body.append(container);
-    root = createRoot(container);
+    view = createTestRoot();
   });
 
   afterEach(async () => {
-    await act(async () => root.unmount());
-    container.remove();
+    await view.unmount();
     vi.unstubAllGlobals();
   });
 
@@ -78,7 +68,7 @@ describe('useNotifyWhenEditorShown', () => {
 
   it('does not notify while the editor is still loading', async () => {
     const notify = vi.fn();
-    await act(async () => root.render(createElement(Probe, { shown: false, notify })));
+    await view.render(createElement(Probe, { shown: false, notify }));
     frames.tick();
     frames.tick();
     expect(notify).not.toHaveBeenCalled();
@@ -86,15 +76,15 @@ describe('useNotifyWhenEditorShown', () => {
 
   it('notifies once, after the editor has been painted', async () => {
     const notify = vi.fn();
-    await act(async () => root.render(createElement(Probe, { shown: false, notify })));
-    await act(async () => root.render(createElement(Probe, { shown: true, notify })));
+    await view.render(createElement(Probe, { shown: false, notify }));
+    await view.render(createElement(Probe, { shown: true, notify }));
     expect(notify).not.toHaveBeenCalled();
     frames.tick();
     frames.tick();
     expect(notify).toHaveBeenCalledTimes(1);
     // 再描画や表示の切り替えでは送り直さない。
-    await act(async () => root.render(createElement(Probe, { shown: false, notify })));
-    await act(async () => root.render(createElement(Probe, { shown: true, notify })));
+    await view.render(createElement(Probe, { shown: false, notify }));
+    await view.render(createElement(Probe, { shown: true, notify }));
     frames.tick();
     frames.tick();
     expect(notify).toHaveBeenCalledTimes(1);

@@ -1,8 +1,8 @@
 import { act } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SaveOutcome } from '@knitting-editor/editor-core/state/useEditorSession';
 import type { EditorViewProps } from '@knitting-editor/editor-core/ui/EditorView';
+import { createTestRoot, type TestRoot } from '@knitting-editor/editor-core/util/reactRoot.test-helper';
 import type { NativeCommand } from './nativeBridge';
 import App from './App';
 
@@ -37,16 +37,15 @@ vi.mock('./nativeBridge', () => ({
   notifyNativeCommandState: () => {}, notifyNativeReady: () => {}, requestNativeBackupOpen: () => false,
 }));
 
-globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-let root: Root;
+let view: TestRoot;
 let container: HTMLDivElement;
 beforeEach(async () => {
   mocks.save.mockReset(); mocks.notify.mockReset(); mocks.navigate.mockReset();
-  container = document.createElement('div'); document.body.append(container);
-  await act(async () => { root = createRoot(container); root.render(<App />); });
+  view = createTestRoot(); container = view.container;
+  await view.render(<App />);
 });
 afterEach(async () => {
-  await act(async () => root.unmount()); container.remove(); vi.useRealTimers();
+  await view.unmount(); vi.useRealTimers();
 });
 
 for (const source of ['link', 'menu'] as const) {
