@@ -42,9 +42,10 @@ export function clampViewport(view: Viewport, board: Pick<Board, 'rows' | 'cols'
  * ウィンドウが変わった場合だけ、キャンバス右下から編み始めまでの距離を保つ。
  * 縮小して右や下に空きがある盤面は、狭くなった画面では同じ距離の空きが大きな割合を占め、
  * 盤面の左や上が画面の外へ押し出される。その場合は狭くなった分までの空きを使って隠れた側を見せる。
+ * `always`では、ウィンドウが同じでキャンバスだけが変わった場合（操作列が消えるなど）も同じように動かす。
  */
-export function resizeViewport(view: Viewport, previous: CanvasLayout, next: CanvasLayout, board: Pick<Board, 'rows' | 'cols'>, band = LABEL_SIZE): Viewport {
-  if (previous.windowWidth === next.windowWidth && previous.windowHeight === next.windowHeight) return view;
+export function resizeViewport(view: Viewport, previous: CanvasLayout, next: CanvasLayout, board: Pick<Board, 'rows' | 'cols'>, band = LABEL_SIZE, always = false): Viewport {
+  if (!always && previous.windowWidth === next.windowWidth && previous.windowHeight === next.windowHeight) return view;
   if (previous.width === next.width && previous.height === next.height) return view;
   const x = view.x + next.width - previous.width;
   const y = view.y + next.height - previous.height;
