@@ -1,25 +1,23 @@
 import { act, createElement, createRef, type RefObject } from 'react';
-import { createRoot } from 'react-dom/client';
 import { describe, expect, it, vi } from 'vitest';
 import { Board } from '../model/Board';
+import { stubAnimationFrames, stubCanvas } from '../util/canvas.test-helper';
+import { createTestRoot } from '../util/reactRoot.test-helper';
 import { type BoardZoom, BoardCanvas, type CanvasMode } from './BoardCanvas';
 import { LABEL_SIZE } from './viewportGeometry';
 
 // 描画APIは使わず、Reactの実際のポインタ処理を検証する。
 
 function pointerTest(mode: CanvasMode, run: (board: Board, send: (type: string, x: number, y: number, button: number, buttons: number) => void, canvas: HTMLCanvasElement) => void, zoomRef?: RefObject<BoardZoom | null>, board: Board = new Board(20, 20)) {
-  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
   vi.stubGlobal('requestAnimationFrame', () => 1);
   vi.stubGlobal('cancelAnimationFrame', () => {});
-  const host = document.createElement('div');
-  document.body.append(host);
-  const root = createRoot(host);
-  act(() => root.render(createElement(BoardCanvas, {
+  const view = createTestRoot();
+  const { container } = view;
+  act(() => view.root.render(createElement(BoardCanvas, {
     zoomRef, board, revision: 0, mode, stitchKey: 'knit', color: '#000000',
     onChange: () => {}, onSelectionChange: () => {}, onPasteComplete: () => {},
   })));
-  const canvas = host.querySelector('canvas')!;
+  const canvas = container.querySelector('canvas')!;
   canvas.setPointerCapture = () => {};
   const send = (type: string, x: number, y: number, button: number, buttons: number) => act(() => {
     const event = new Event(type, { bubbles: true });
@@ -28,8 +26,8 @@ function pointerTest(mode: CanvasMode, run: (board: Board, send: (type: string, 
   });
   try { run(board, send, canvas); }
   finally {
-    act(() => root.unmount());
-    host.remove();
+    act(() => view.root.unmount());
+    container.remove();
     vi.unstubAllGlobals();
   }
 }
@@ -97,30 +95,22 @@ describe('canvas mouse sequences', () => {
 describe('initial view timing', () => {
   it('keeps a scroll that arrives before the first frame instead of replacing it with the initial view', () => {
     // 390×477はwebkit-mobile（iPhone 14）の盤面の大きさ。初期位置では表示領域の中央が段13・目15付近になる。
-    const size = { clientWidth: 390, clientHeight: 477 };
-    for (const [key, value] of Object.entries(size)) Object.defineProperty(HTMLCanvasElement.prototype, key, { configurable: true, get: () => value });
-    const context = new Proxy({}, { get: (_target, key) => (key === 'measureText' ? () => ({ width: 10 }) : () => undefined), set: () => true });
-    const getContext = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => context as CanvasRenderingContext2D);
-    const frames: FrameRequestCallback[] = [];
-    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
-    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => frames.push(callback));
-    vi.stubGlobal('cancelAnimationFrame', () => {});
-    const host = document.createElement('div');
-    document.body.append(host);
-    const root = createRoot(host);
+    const size = { width: 390, height: 477 };
+    const restoreCanvas = stubCanvas(size);
+    const { flush } = stubAnimationFrames();
+    const view = createTestRoot();
     const board = new Board(20, 20);
     try {
-      act(() => root.render(createElement(BoardCanvas, {
+      act(() => view.root.render(createElement(BoardCanvas, {
         board, revision: 0, mode: 'draw', stitchKey: 'knit', color: '#000000',
         onChange: () => {}, onSelectionChange: () => {}, onPasteComplete: () => {},
       })));
-      const canvas = host.querySelector('canvas')!;
+      const canvas = view.container.querySelector('canvas')!;
       canvas.setPointerCapture = () => {};
       // 最初の描画より前に、盤面を右下へ大きく動かす。左上のマスが表示領域の中央で止まる。
       act(() => { canvas.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaX: -100_000, deltaY: -100_000 })); });
-      act(() => { while (frames.length) frames.shift()!(0); });
-      const center = { x: LABEL_SIZE + (size.clientWidth - LABEL_SIZE) / 2, y: LABEL_SIZE + (size.clientHeight - LABEL_SIZE) / 2 };
+      act(flush);
+      const center = { x: LABEL_SIZE + (size.width - LABEL_SIZE) / 2, y: LABEL_SIZE + (size.height - LABEL_SIZE) / 2 };
       for (const [type, buttons] of [['pointerdown', 1], ['pointerup', 0]] as const) act(() => {
         const event = new Event(type, { bubbles: true });
         Object.assign(event, { pointerId: 1, pointerType: 'mouse', clientX: center.x, clientY: center.y, button: 0, buttons });
@@ -128,12 +118,10 @@ describe('initial view timing', () => {
       });
       expect([...board.cells.keys()].filter((index) => board.cells[index])).toEqual([0]);
     } finally {
-      act(() => root.unmount());
-      host.remove();
+      act(() => view.root.unmount());
+      view.container.remove();
       vi.unstubAllGlobals();
-      getContext.mockRestore();
-      // 上書きした大きさを消し、HTMLElementの本来の定義へ戻す。
-      for (const key of Object.keys(size)) delete (HTMLCanvasElement.prototype as unknown as Record<string, unknown>)[key];
+      restoreCanvas();
     }
   });
 });
@@ -152,20 +140,13 @@ describe('initial view resizing', () => {
     expectStart: () => void;
   }) => void) => {
     const size = { width, height: 540 };
-    for (const [key, dimension] of [['clientWidth', 'width'], ['clientHeight', 'height']] as const) {
-      Object.defineProperty(HTMLCanvasElement.prototype, key, { configurable: true, get: () => size[dimension] });
-    }
     const labels: { text: string; x: number; y: number }[] = [];
-    const context = new Proxy({}, {
-      get: (_target, key) => key === 'measureText' ? () => ({ width: 10 })
-        : key === 'clearRect' ? () => { labels.length = 0; }
-        : key === 'fillText' ? (text: string, x: number, y: number) => labels.push({ text, x, y }) : () => undefined,
-      set: () => true,
+    const restoreCanvas = stubCanvas(size, {
+      clearRect: () => { labels.length = 0; },
+      fillText: (text: string, x: number, y: number) => { labels.push({ text, x, y }); },
     });
-    const getContext = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => context as CanvasRenderingContext2D);
-    const frames: FrameRequestCallback[] = [];
+    const { flush } = stubAnimationFrames();
     let notifyResize = () => {};
-    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
     vi.stubGlobal('innerWidth', width);
     vi.stubGlobal('innerHeight', 874);
     vi.stubGlobal('ResizeObserver', class {
@@ -173,16 +154,13 @@ describe('initial view resizing', () => {
       observe() {}
       disconnect() {}
     });
-    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => frames.push(callback));
-    vi.stubGlobal('cancelAnimationFrame', () => {});
-    const draw = () => act(() => { while (frames.length) frames.shift()!(0); });
-    const host = document.createElement('div');
+    const draw = () => act(flush);
+    const view = createTestRoot();
     const input = document.createElement('input');
-    document.body.append(host, input);
-    const root = createRoot(host);
+    document.body.append(input);
     const zoomRef = createRef<BoardZoom>();
     const render = (board: Board) => {
-      act(() => root.render(createElement(BoardCanvas, {
+      act(() => view.root.render(createElement(BoardCanvas, {
         zoomRef, board, revision: 0, mode: 'draw', stitchKey: 'knit', color: '#000000',
         onChange: () => {}, onSelectionChange: () => {}, onPasteComplete: () => {},
       })));
@@ -190,7 +168,7 @@ describe('initial view resizing', () => {
     };
     try {
       render(new Board(20, 20));
-      const canvas = host.querySelector('canvas')!;
+      const canvas = view.container.querySelector('canvas')!;
       canvas.setPointerCapture = () => {};
       vi.spyOn(canvas, 'getBoundingClientRect').mockImplementation(() => ({
         left: 0, top: 0, right: size.width, bottom: size.height, width: size.width, height: size.height,
@@ -226,13 +204,11 @@ describe('initial view resizing', () => {
         },
       });
     } finally {
-      act(() => root.unmount());
-      host.remove();
+      act(() => view.root.unmount());
+      view.container.remove();
       input.remove();
       vi.unstubAllGlobals();
-      getContext.mockRestore();
-      delete (HTMLCanvasElement.prototype as unknown as Record<string, unknown>).clientWidth;
-      delete (HTMLCanvasElement.prototype as unknown as Record<string, unknown>).clientHeight;
+      restoreCanvas();
     }
   };
 
@@ -358,38 +334,27 @@ describe('host board zoom', () => {
 describe('keyboard viewport resizing', () => {
   it('restores the same pan after keyboard height changes, including blur before dismissal', () => {
     const size = { width: 390, height: 477 };
-    for (const [key, dimension] of [['clientWidth', 'width'], ['clientHeight', 'height']] as const) {
-      Object.defineProperty(HTMLCanvasElement.prototype, key, { configurable: true, get: () => size[dimension] });
-    }
     const labels: unknown[][] = [];
-    const context = new Proxy({}, {
-      get: (_target, key) => key === 'measureText' ? () => ({ width: 10 })
-        : key === 'clearRect' ? () => { labels.length = 0; }
-        : key === 'fillText' ? (...args: unknown[]) => labels.push(args) : () => undefined,
-      set: () => true,
+    const restoreCanvas = stubCanvas(size, {
+      clearRect: () => { labels.length = 0; },
+      fillText: (...args: unknown[]) => { labels.push(args); },
     });
-    const getContext = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => context as CanvasRenderingContext2D);
-    const frames: FrameRequestCallback[] = [];
-    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    const { flush } = stubAnimationFrames();
     vi.stubGlobal('innerWidth', 390);
     vi.stubGlobal('innerHeight', 844);
-    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
-    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => frames.push(callback));
-    vi.stubGlobal('cancelAnimationFrame', () => {});
     const draw = () => act(() => {
       labels.length = 0;
-      while (frames.length) frames.shift()!(0);
+      flush();
     });
-    const host = document.createElement('div');
+    const view = createTestRoot();
     const input = document.createElement('input');
-    document.body.append(host, input);
-    const root = createRoot(host);
+    document.body.append(input);
     try {
-      act(() => root.render(createElement(BoardCanvas, {
+      act(() => view.root.render(createElement(BoardCanvas, {
         board: new Board(20, 20), revision: 0, mode: 'draw', stitchKey: 'knit', color: '#000000',
         onChange: () => {}, onSelectionChange: () => {}, onPasteComplete: () => {},
       })));
-      const canvas = host.querySelector('canvas')!;
+      const canvas = view.container.querySelector('canvas')!;
       // clamp上限付近のpanで、キーボード中にclampすると復元不能になるケース。
       act(() => { canvas.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaX: -100_000, deltaY: -100_000 })); });
       draw();
@@ -405,13 +370,11 @@ describe('keyboard viewport resizing', () => {
       }
       expect(labels).toEqual(before);
     } finally {
-      act(() => root.unmount());
-      host.remove();
+      act(() => view.root.unmount());
+      view.container.remove();
       input.remove();
       vi.unstubAllGlobals();
-      getContext.mockRestore();
-      delete (HTMLCanvasElement.prototype as unknown as Record<string, unknown>).clientWidth;
-      delete (HTMLCanvasElement.prototype as unknown as Record<string, unknown>).clientHeight;
+      restoreCanvas();
     }
   });
 });

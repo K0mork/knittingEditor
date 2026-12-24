@@ -1,13 +1,8 @@
 import { act } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Board } from '../model/Board';
+import { createTestRoot } from '../util/reactRoot.test-helper';
 import { GridControls } from './GridControls';
-
-declare global {
-  var IS_REACT_ACT_ENVIRONMENT: boolean | undefined;
-}
-globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 let cleanup: (() => Promise<void>) | undefined;
 afterEach(async () => {
@@ -20,15 +15,10 @@ async function renderControls(backgroundColor: string) {
   const board = new Board(2, 2);
   const changed = vi.fn();
   const notify = vi.fn();
-  const container = document.createElement('div');
-  document.body.append(container);
-  let root!: Root;
-  await act(async () => {
-    root = createRoot(container);
-    root.render(<GridControls board={board} backgroundColor={backgroundColor} onBackgroundColorChange={onBackgroundColorChange}
-      changed={changed} askText={async () => null} askConfirm={async () => false} notify={notify} />);
-  });
-  cleanup = async () => { await act(async () => root.unmount()); container.remove(); };
+  const { container, render, unmount } = createTestRoot();
+  await render(<GridControls board={board} backgroundColor={backgroundColor} onBackgroundColorChange={onBackgroundColorChange}
+    changed={changed} askText={async () => null} askConfirm={async () => false} notify={notify} />);
+  cleanup = unmount;
   const presets = () => [...container.querySelectorAll<HTMLButtonElement>('.background-preset')];
   return { container, presets, onBackgroundColorChange, board, changed, notify };
 }
