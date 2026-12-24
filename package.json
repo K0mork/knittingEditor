@@ -12,7 +12,7 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "typecheck": "tsc -b --pretty false",
-    "lint": "oxlint --deny-warnings --report-unused-disable-directives-severity=error src packages/editor-core ios/Web/src scripts tests ios/scripts vite.config.ts vite.shared.ts playwright.config.ts ios/Web/vite.config.ts",
+    "lint": "oxlint --deny-warnings --report-unused-disable-directives-severity=error src packages/editor-core ios/Web/src public/analytics.js scripts tests ios/scripts vite.config.ts vite.shared.ts playwright.config.ts ios/Web/vite.config.ts",
     "test": "vitest run",
     "test:e2e": "playwright test",
     "check:dist": "node scripts/check-dist.mjs",
