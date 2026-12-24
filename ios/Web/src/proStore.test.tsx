@@ -159,6 +159,16 @@ describe('useProStore', () => {
     expect(ui.current().restoreResult).toBeUndefined();
   });
 
+  it.each([{ state: 'loading' }, { state: 'failed', failure: 'productUnavailable' }] as const)(
+    'reports a restore without a purchase while the price is $state', async (price) => {
+      const ui = renderProStore();
+      act(() => ui.current().requestRestore());
+      await act(async () => { send({ pro: false, displayPrice: null, state: 'restoring' }); });
+      await act(async () => { send({ pro: false, displayPrice: null, ...price }); });
+      expect(ui.current().restoreResult).toBe('notFound');
+    },
+  );
+
   it('reports a failed and a successful restore, but not pending, a grant from a purchase, or a status without restoring', async () => {
     const ui = renderProStore();
     act(() => ui.current().requestRestore());
@@ -189,5 +199,12 @@ describe('useProStore', () => {
     expect(ui.current().restoreResult).toBe('restored');
     await act(async () => { send({ pro: true, displayPrice: null, state: 'ready' }); });
     expect(ui.current().restoreResult).toBe('restored');
+  });
+
+  it('does not report a restore that was already running when the page loaded', async () => {
+    const ui = renderProStore();
+    await act(async () => { send({ pro: false, displayPrice: null, state: 'restoring' }); });
+    await act(async () => { send({ pro: false, displayPrice: null, state: 'ready' }); });
+    expect(ui.current().restoreResult).toBeUndefined();
   });
 });

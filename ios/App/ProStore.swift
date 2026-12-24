@@ -54,8 +54,18 @@ final class ProStore {
     nonisolated static let productID = "com.k0mork.knittingEditor.pro"
 
     private enum Activity: Equatable {
-        case idle, loadingProduct, purchasing, restoring, pending
+        case idle, purchasing, restoring
+        /// 承認待ち。承認されなかったことは届かないので、背面に回った後は`mayHaveEnded`にする。
+        case pending(mayHaveEnded: Bool)
         case failed(ProStoreStatus.Failure)
+    }
+
+    /// 商品（価格）の取得の状態。取得は一度に1つだけ行い、価格の表示と購入は同じ結果を待つ。
+    private enum ProductLoad {
+        case notStarted
+        case loading(Task<Product?, Never>)
+        case loaded(Product)
+        case failed
     }
 
     /// 端末内の取引から分かった利用権限。
@@ -76,25 +86,30 @@ final class ProStore {
     var confirmPurchase: (Product) async throws -> Product.PurchaseResult = ProStore.confirmInScene
 
     private var entitled: Bool? { didSet { publish() } }
-    private var product: Product? { didSet { publish() } }
+    private var productLoad = ProductLoad.notStarted { didSet { publish() } }
     private var activity = Activity.idle { didSet { publish() } }
     /// 利用権限を最後に決めた、または確認し始めた順番。古い確認の結果で、新しい購入や返金を打ち消さない。
     private var entitlementRevision = 0
-    private var updates: Task<Void, Never>?
+    private var observers: [Task<Void, Never>] = []
 
-    var isStarted: Bool { updates != nil }
+    var isStarted: Bool { !observers.isEmpty }
 
-    /// 購入か復元の途中か。価格の取得は通信が遅いと長引くので、その間も購入と復元は始められる。
+    /// 購入か復元の途中か。価格の取得は通信が遅いと長引くので、含めない。
     private var isBusy: Bool { activity == .purchasing || activity == .restoring }
 
-    deinit { updates?.cancel() }
+    deinit { observers.forEach { $0.cancel() } }
 
     /// 起動時に一度だけ呼ぶ。外部での購入・承認・返金・ファミリー共有の変化を受け取り、利用権限を確認する。
     func start() {
-        guard updates == nil else { return }
-        updates = Task { [weak self] in
-            for await result in Transaction.updates { await self?.apply(result) }
-        }
+        guard !isStarted else { return }
+        observers = [
+            Task { [weak self] in
+                for await result in Transaction.updates { await self?.apply(result) }
+            },
+            Task { [weak self] in
+                for await _ in Storefront.updates { self?.storefrontDidChange() }
+            },
+        ]
         Task { await refreshEntitlement() }
     }
 
@@ -105,13 +120,27 @@ final class ProStore {
         await refreshEntitlement()
     }
 
-    /// 価格をまだ取得していなければ取得する。通信が要るので、起動時ではなくWeb側が必要としたときに呼ぶ。
-    func loadPrice() async {
-        guard product == nil, !isBusy, activity != .loadingProduct else { return }
-        activity = .loadingProduct
-        let found = await loadProduct() != nil
-        // 待っている間に購入や復元を始めていれば、その状態を変えない。
-        if activity == .loadingProduct { activity = found ? .idle : .failed(.productUnavailable) }
+    /// 購入の案内を開いたときに呼ぶ。利用権限を確かめ直し、価格をまだ取得していなければ取得する。
+    /// 価格の取得には通信が要るので、起動時には行わない。
+    func refreshForGuide() async {
+        await recheckUnlessEntitled()
+        if activity == .pending(mayHaveEnded: true) { activity = .idle }
+        await loadProduct()
+    }
+
+    /// アプリが背面に回ったとき。支払いの確認で別のアプリへ移ることもあるので、案内を開き直すまでは承認待ちのままにする。
+    func didEnterBackground() {
+        if activity == .pending(mayHaveEnded: false) { activity = .pending(mayHaveEnded: true) }
+    }
+
+    /// App Storeの国が変わったとき。前の国の価格を捨てて取得し直す。利用権限は変えない。
+    func storefrontDidChange() {
+        switch productLoad {
+        case .notStarted, .failed: return
+        case .loading, .loaded:
+            startLoadingProduct()
+            Task { await loadProduct() }
+        }
     }
 
     func purchase() async {
@@ -125,11 +154,11 @@ final class ProStore {
     }
 
     private func pay() async -> Activity {
-        guard let product = await loadProduct() else { return .failed(.productUnavailable) }
+        guard let product = await loadProduct() else { return .idle }
         do {
             switch try await confirmPurchase(product) {
             case let .success(result): return await apply(result) ? .idle : .failed(.unverified)
-            case .pending: return .pending
+            case .pending: return .pending(mayHaveEnded: false)
             case .userCancelled: return .idle
             @unknown default: return .idle
             }
@@ -143,9 +172,9 @@ final class ProStore {
     /// 利用者が「購入を復元」を押したとき。購入が見つからなければ、`pro`が偽のまま終わる。
     func restore() async {
         guard !isBusy else { return }
-        let wasPending = activity == .pending
+        var outcome = Activity.idle
+        if case .pending = activity { outcome = activity }
         activity = .restoring
-        var outcome = wasPending ? Activity.pending : .idle
         do {
             try await syncWithAppStore()
         } catch StoreKitError.userCancelled {
@@ -193,10 +222,23 @@ final class ProStore {
         return true
     }
 
+    private func startLoadingProduct() {
+        productLoad = .loading(Task { await fetchProduct() })
+    }
+
+    @discardableResult
     private func loadProduct() async -> Product? {
-        if let product { return product }
-        // 取得が重なったときに、後から失敗した方で消さない。
-        if let found = await fetchProduct() { product = found }
+        switch productLoad {
+        case .notStarted, .failed: startLoadingProduct()
+        case .loading, .loaded: break
+        }
+        while case let .loading(fetch) = productLoad {
+            let found = await fetch.value
+            // 待っている間に国が変わっていれば、前の国の商品は使わず、取得し直した結果を待つ。
+            guard case let .loading(current) = productLoad, current == fetch else { continue }
+            productLoad = found.map(ProductLoad.loaded) ?? .failed
+        }
+        guard case let .loaded(product) = productLoad else { return nil }
         return product
     }
 
@@ -213,10 +255,17 @@ final class ProStore {
     }
 
     private func publish() {
-        var next = ProStoreStatus(pro: entitled, displayPrice: product?.displayPrice)
+        var next = ProStoreStatus(pro: entitled)
+        if case let .loaded(product) = productLoad { next.displayPrice = product.displayPrice }
         switch activity {
-        case .idle: next.state = entitled == nil ? .loading : .ready
-        case .loadingProduct: next.state = .loading
+        case .idle:
+            switch productLoad {
+            case .loading: next.state = .loading
+            case .failed:
+                next.state = .failed
+                next.failure = .productUnavailable
+            case .notStarted, .loaded: next.state = entitled == nil ? .loading : .ready
+            }
         case .purchasing: next.state = .purchasing
         case .restoring: next.state = .restoring
         case .pending: next.state = .pending

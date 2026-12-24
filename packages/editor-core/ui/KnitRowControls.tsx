@@ -1,3 +1,5 @@
+import type { MouseEvent } from 'react';
+
 export interface KnitRowControlsProps {
   /** 今編んでいる段（下から数えた段番号）。 */
   row: number;
@@ -16,6 +18,12 @@ function Chevron({ direction }: { direction: 'up' | 'down' }) {
   </svg>;
 }
 
+/** WebKitはクリックしたボタンへフォーカスを移さないので、案内を閉じたあと戻せるよう明示的に移す。 */
+function focusThen(event: MouseEvent<HTMLButtonElement>, action: () => void) {
+  event.currentTarget.focus();
+  action();
+}
+
 /**
  * 編み進めモードで盤面に重ねる段送りの操作。∧で次の段（上）、∨で前の段（下）へ送る。
  * 端に着いたボタンは無効の表示にするが、押した指やVoiceOverの位置を失わないよう`disabled`にはしない。
@@ -25,12 +33,12 @@ export function KnitRowControls({ row, total, note, onNext, onPrevious, onChoose
   const atFirst = row <= 1;
   return <div className="knit-row-controls">
     {note && <p className="knit-trial-note">{note}</p>}
-    <button type="button" className="knit-row-current" onClick={onChooseRow} aria-label={`${row}段目、全${total}段。段番号を入力して移動`}>
+    <button type="button" className="knit-row-current" onClick={(event) => focusThen(event, onChooseRow)} aria-label={`${row}段目、全${total}段。段番号を入力して移動`}>
       <strong>{row}</strong>段 / {total}段
     </button>
     <div className="knit-row-steps">
-      <button type="button" className="knit-row-step" aria-label="次の段へ" aria-disabled={atLast || undefined} onClick={() => { if (!atLast) onNext(); }}><Chevron direction="up" /></button>
-      <button type="button" className="knit-row-step" aria-label="前の段へ" aria-disabled={atFirst || undefined} onClick={() => { if (!atFirst) onPrevious(); }}><Chevron direction="down" /></button>
+      <button type="button" className="knit-row-step" aria-label="次の段へ" aria-disabled={atLast || undefined} onClick={(event) => focusThen(event, () => { if (!atLast) onNext(); })}><Chevron direction="up" /></button>
+      <button type="button" className="knit-row-step" aria-label="前の段へ" aria-disabled={atFirst || undefined} onClick={(event) => focusThen(event, () => { if (!atFirst) onPrevious(); })}><Chevron direction="down" /></button>
     </div>
     <p className="visually-hidden" role="status" aria-live="polite" aria-atomic="true">{row}段目</p>
   </div>;

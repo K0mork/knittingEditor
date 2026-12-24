@@ -54,38 +54,49 @@ export function useProStore(): ProStoreState {
   const [status, setStatus] = useState<NativeStoreStatus>(INITIAL_STATUS);
   const [seenBefore, setSeenBefore] = useState(wasConfirmedBefore);
   const [restoreResult, setRestoreResult] = useState<ProRestoreResult>();
-  // `restoring`を受け取った後の状態だけを、復元の結果として扱う。
+  // この画面で「購入を復元」を押した後、`restoring`を受け取ったときの状態だけを結果として扱う。
+  // 読み直し前に始まっていた復元や、購入・状態確認の途中で届いた`restoring`は結果にしない。
+  const restoreRequestedRef = useRef(false);
   const restoringRef = useRef(false);
 
   useEffect(() => listenNativeStore((next) => {
     if (next.pro === true) {
       // 復元の途中で購入が見つかると、`restoring`のまま`pro`が真になって届く。
-      if (restoringRef.current || next.state === 'restoring') setRestoreResult('restored');
+      if (restoreRequestedRef.current && (restoringRef.current || next.state === 'restoring')) setRestoreResult('restored');
       restoringRef.current = false;
+      restoreRequestedRef.current = false;
       // 状態が立て続けに届いても、失効へ変わる前に確認済みの印を残す。
       setSeenBefore(true);
       rememberConfirmed();
     } else if (next.state === 'restoring') {
-      restoringRef.current = true;
+      if (restoreRequestedRef.current) restoringRef.current = true;
     } else if (restoringRef.current) {
       restoringRef.current = false;
+      restoreRequestedRef.current = false;
       // ここは`pro === true`ではないと分かっている。承認待ちへ戻ったときは、結果として扱わない。
-      if (next.state === 'ready') setRestoreResult('notFound');
-      else if (next.state === 'failed' && next.failure === 'restoreFailed') setRestoreResult('failed');
+      if (next.state === 'failed' && next.failure === 'restoreFailed') setRestoreResult('failed');
+      // 復元の後も価格を取得していれば`loading`、取得に失敗していれば`failed`で届く。
+      else if (next.state !== 'pending') setRestoreResult('notFound');
     }
     setStatus(next);
   }), []);
 
   const requestStatus = useCallback(() => {
     setRestoreResult(undefined);
+    restoreRequestedRef.current = false;
+    restoringRef.current = false;
     requestNativeStoreStatus();
   }, []);
   const requestPurchase = useCallback(() => {
     setRestoreResult(undefined);
+    restoreRequestedRef.current = false;
+    restoringRef.current = false;
     requestNativeProPurchase();
   }, []);
   const requestRestore = useCallback(() => {
     setRestoreResult(undefined);
+    restoreRequestedRef.current = true;
+    restoringRef.current = false;
     requestNativeProRestore();
   }, []);
 
