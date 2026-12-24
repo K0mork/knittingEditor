@@ -8,7 +8,7 @@ import { useAppDialog } from './AppDialog';
 import { notifyWhenDelayed } from './async';
 import { useNotifyWhenEditorShown } from './editorReady';
 import {
-  listenNativeBackupSelected, listenNativeCommand, listenNativeZoom, listenNativeError, notifyNativeCommandState, notifyNativeKnitFullScreen, notifyNativeKnitMode,
+  listenNativeBackupSelected, listenNativeCommand, listenNativeZoom, listenNativeError, notifyNativeCommandState, notifyNativeKnitFullScreen, notifyNativeKnitMode, notifyNativeKnitOrientation,
   notifyNativeReady, requestNativeBackupOpen,
 } from './nativeBridge';
 import {
@@ -136,16 +136,17 @@ export default function App() {
     openPurchaseFromDocuments();
   }}>Pro（購入・復元）</button></p>, [openPurchaseFromDocuments]);
   // 編み進めモード（Pro）の入口を出し、出入りをネイティブ側へ伝えて、画面の自動消灯・ステータスバー・向きを切り替える。
-  const chooseFullScreenOrientation = useCanFixOrientation();
+  const canFixOrientation = useCanFixOrientation();
   const isPro = proStatus.pro === true;
   const entryNote = proStatus.pro === false ? '10段まで無料' : undefined;
   const trialNote = isPro ? undefined : '無料体験：10段まで';
   const knittingHost = useMemo<EditorKnitting>(() => ({
-    onActiveChange: notifyNativeKnitMode, onFullScreenChange: notifyNativeKnitFullScreen, chooseFullScreenOrientation,
+    onActiveChange: notifyNativeKnitMode, onFullScreenChange: notifyNativeKnitFullScreen, onOrientationChange: notifyNativeKnitOrientation,
+    canFixOrientation,
     ...(entryNote !== undefined ? { entryNote } : {}),
     ...(!isPro ? { onEnter: openStartDialog } : {}),
     ...(trialNote !== undefined ? { trialNote } : {}),
-  }), [chooseFullScreenOrientation, entryNote, isPro, openStartDialog, trialNote]);
+  }), [canFixOrientation, entryNote, isPro, openStartDialog, trialNote]);
 
   // ネイティブ側からの通知は一度だけ購読し、最新の復元・通知処理をrefで参照する。
   const restoreRef = useRef(editor.backups.restore);

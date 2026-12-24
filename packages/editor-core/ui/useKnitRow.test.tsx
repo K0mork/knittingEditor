@@ -5,7 +5,7 @@ import { Board } from '../model/Board';
 import type { KnitRows } from '../model/knitProgress';
 import { KnitProgressStore } from '../state/knitProgressStore';
 import {
-  clampKnitRow, KNIT_ROW_SAVE_ERROR_MESSAGE, parseKnitRowInput, useKnitRow, useKnitRowShortcuts,
+  clampKnitRow, KNIT_ROW_SAVE_ERROR_MESSAGE, parseKnitRowInput, useKnitRow,
   type KnitRow, type KnitRowOptions,
 } from './useKnitRow';
 
@@ -319,53 +319,5 @@ describe('useKnitRow', () => {
     expect(ui.knitRow().row).toBe(10);
     expect(ui.knitRow().lockedRow).toBe(11);
     expect(store.progress.rows()).toEqual({ pro: 40, trial: 10 });
-  });
-});
-
-describe('useKnitRowShortcuts', () => {
-  function renderShortcuts(active: boolean) {
-    const next = vi.fn();
-    const previous = vi.fn();
-    function Probe({ on }: { on: boolean }) {
-      useKnitRowShortcuts({ active: on, next, previous });
-      return null;
-    }
-    root = createRoot(document.createElement('div'));
-    act(() => root!.render(<Probe on={active} />));
-    const setActive = (on: boolean) => act(() => root!.render(<Probe on={on} />));
-    const press = (init: KeyboardEventInit, target: EventTarget = window) => {
-      const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init });
-      act(() => { target.dispatchEvent(event); });
-      return event;
-    };
-    return { next, previous, setActive, press };
-  }
-
-  it('sends ↑ to the next row and ↓ to the previous row only while knitting', () => {
-    const keys = renderShortcuts(false);
-    keys.press({ key: 'ArrowUp' });
-    expect(keys.next).not.toHaveBeenCalled();
-    keys.setActive(true);
-    expect(keys.press({ key: 'ArrowUp' }).defaultPrevented).toBe(true);
-    keys.press({ key: 'ArrowDown' });
-    expect(keys.next).toHaveBeenCalledOnce();
-    expect(keys.previous).toHaveBeenCalledOnce();
-    keys.setActive(false);
-    keys.press({ key: 'ArrowDown' });
-    expect(keys.previous).toHaveBeenCalledOnce();
-  });
-
-  it('ignores held keys, modifier keys, text fields and open dialogs', () => {
-    const keys = renderShortcuts(true);
-    expect(keys.press({ key: 'ArrowUp', repeat: true }).defaultPrevented).toBe(true);
-    for (const modifier of ['altKey', 'ctrlKey', 'metaKey', 'shiftKey'] as const) keys.press({ key: 'ArrowUp', [modifier]: true });
-    const input = document.body.appendChild(document.createElement('input'));
-    keys.press({ key: 'ArrowUp' }, input);
-    const dialog = document.body.appendChild(document.createElement('div'));
-    dialog.setAttribute('aria-modal', 'true');
-    keys.press({ key: 'ArrowUp' });
-    keys.press({ key: 'ArrowLeft' });
-    expect(keys.next).not.toHaveBeenCalled();
-    expect(keys.previous).not.toHaveBeenCalled();
   });
 });

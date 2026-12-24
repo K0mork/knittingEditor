@@ -11,7 +11,7 @@ export interface NativeBackupDetail {
 interface NativeBridgeMessage {
   version: 1;
   type: 'exportFile' | 'openBackup' | 'webReady' | 'commandState' | 'knitMode' | 'knitFullScreen'
-    | 'storeStatus' | 'storePurchasePro' | 'storeRestore';
+    | 'knitOrientation' | 'storeStatus' | 'storePurchasePro' | 'storeRestore';
   /** `exportFile`の要求ID。ネイティブ側は書き出しを終えたら`knittingEditorNativeExportFinished`で返す。 */
   id?: string;
   filename?: string;
@@ -23,7 +23,7 @@ interface NativeBridgeMessage {
   canEraseSelection?: boolean;
   /** `knitMode`では編み進めモードに、`knitFullScreen`では全画面に入っているか。 */
   active?: boolean;
-  /** `knitFullScreen`で、固定する画面の向き。省くと端末の向きに従う。 */
+  /** `knitOrientation`で固定する画面の向き。省くと端末の向きに従う。 */
   orientation?: KnitFullScreenOrientation;
 }
 
@@ -34,6 +34,7 @@ interface NativeBridgeMessage {
 export const NATIVE_COMMANDS = [
   'newDocument', 'restoreBackup', 'exportBackup', 'exportAllBackup', 'exportPng', 'exportPdf', 'undo', 'redo',
   'eraseSelection', 'openGuide', 'toggleEraser', 'zoomIn', 'zoomOut',
+  'knitNextRow', 'knitPreviousRow', 'exitKnitFullScreen',
 ] as const;
 export type NativeCommand = typeof NATIVE_COMMANDS[number];
 
@@ -181,10 +182,18 @@ export function notifyNativeKnitMode(active: boolean): boolean {
 
 /**
  * 編み進めモードの全画面に入った・終えたことをネイティブ側へ伝える。ネイティブ側は全画面の間だけ、
- * ステータスバーとホームインジケータを隠し、WebViewを画面の上端まで広げ、`orientation`があればその向きに固定する。
+ * ステータスバーとホームインジケータを隠し、WebViewを画面の上端まで広げる。
  */
-export function notifyNativeKnitFullScreen(active: boolean, orientation?: KnitFullScreenOrientation): boolean {
-  return post({ version: 1, type: 'knitFullScreen', active, ...(active && orientation ? { orientation } : {}) });
+export function notifyNativeKnitFullScreen(active: boolean): boolean {
+  return post({ version: 1, type: 'knitFullScreen', active });
+}
+
+/**
+ * 編み進めモードで固定する画面の向きをネイティブ側へ伝える。省くと端末の向きに従う。
+ * ネイティブ側は編み進めモードを抜けたとき、読み直したとき、ページを置き換えたときにも固定を解く。
+ */
+export function notifyNativeKnitOrientation(orientation?: KnitFullScreenOrientation): boolean {
+  return post({ version: 1, type: 'knitOrientation', ...(orientation ? { orientation } : {}) });
 }
 
 const NATIVE_STORE_STATES = ['loading', 'ready', 'purchasing', 'restoring', 'pending', 'failed'] as const;

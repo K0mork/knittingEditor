@@ -58,6 +58,7 @@ struct WebViewContainer: UIViewRepresentable {
         pencilInteraction.delegate = context.coordinator.pencilDoubleTap
         webView.addInteraction(pencilInteraction)
         context.coordinator.trackpadZoom.attach(to: webView)
+        webView.keyDidPress = { [weak model] key in model?.performKnitKey(key.keyCode, modifiers: key.modifierFlags) }
         model.attach(webView)
         context.coordinator.attach(webView)
         webView.load(URLRequest(url: LocalWebSchemeHandler.indexURL))
@@ -150,8 +151,10 @@ struct WebViewContainer: UIViewRepresentable {
                 model.editorCommandState = state
             case let .success(.knitMode(active)):
                 model.knitModeDidChange(active: active)
-            case let .success(.knitFullScreen(active, orientation)):
-                model.knitFullScreenDidChange(active: active, orientation: orientation)
+            case let .success(.knitFullScreen(active)):
+                model.knitFullScreenDidChange(active: active)
+            case let .success(.knitOrientation(orientation)):
+                model.knitOrientationDidChange(orientation: orientation)
             case .success(.storeStatus):
                 model.sendStoreStatus()
                 Task { [store = model.proStore] in

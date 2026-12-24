@@ -41,23 +41,36 @@ final class NativeBridgeMessageTests: XCTestCase {
         )
         XCTAssertEqual(NativeBridgeMessage.decode(body: ["version": 1, "type": "knitMode"]), .failure(.invalidEnvelope))
         XCTAssertEqual(
-            NativeBridgeMessage.decode(body: ["version": 1, "type": "knitFullScreen", "active": true, "orientation": "landscape"]),
-            .success(.knitFullScreen(active: true, orientation: .landscape))
-        )
-        XCTAssertEqual(
             NativeBridgeMessage.decode(body: ["version": 1, "type": "knitFullScreen", "active": true]),
-            .success(.knitFullScreen(active: true, orientation: nil))
+            .success(.knitFullScreen(active: true))
         )
-        // 終えるときは、向きが付いていても固定しない。
         XCTAssertEqual(
-            NativeBridgeMessage.decode(body: ["version": 1, "type": "knitFullScreen", "active": false, "orientation": "portrait"]),
-            .success(.knitFullScreen(active: false, orientation: nil))
+            NativeBridgeMessage.decode(body: ["version": 1, "type": "knitFullScreen", "active": false]),
+            .success(.knitFullScreen(active: false))
         )
         for body in [
             ["version": 1, "type": "knitFullScreen"],
-            ["version": 1, "type": "knitFullScreen", "active": "true"],
-            ["version": 1, "type": "knitFullScreen", "active": true, "orientation": "sideways"],
-            ["version": 1, "type": "knitFullScreen", "active": true, "orientation": 1]
+            ["version": 1, "type": "knitFullScreen", "active": "true"]
+        ] as [[String: Any]] {
+            XCTAssertEqual(NativeBridgeMessage.decode(body: body), .failure(.invalidEnvelope))
+        }
+        XCTAssertEqual(
+            NativeBridgeMessage.decode(body: ["version": 1, "type": "knitOrientation", "orientation": "landscape"]),
+            .success(.knitOrientation(orientation: .landscape))
+        )
+        XCTAssertEqual(
+            NativeBridgeMessage.decode(body: ["version": 1, "type": "knitOrientation", "orientation": "portrait"]),
+            .success(.knitOrientation(orientation: .portrait))
+        )
+        // 向きが無いものは、端末の向きに従う指定として受け付ける。
+        XCTAssertEqual(
+            NativeBridgeMessage.decode(body: ["version": 1, "type": "knitOrientation"]),
+            .success(.knitOrientation(orientation: nil))
+        )
+        for body in [
+            ["version": 1, "type": "knitOrientation", "orientation": "sideways"],
+            ["version": 1, "type": "knitOrientation", "orientation": 1],
+            ["version": 1, "type": "knitOrientation", "orientation": NSNull()]
         ] as [[String: Any]] {
             XCTAssertEqual(NativeBridgeMessage.decode(body: body), .failure(.invalidEnvelope))
         }

@@ -204,15 +204,20 @@ button:disabled { opacity: .45; cursor: not-allowed; }
  * 下の編み図が透けて見えるよう、∧∨は普段は薄く、押している間だけ濃くする。
  */
 .knit-row-controls { position: absolute; right: 12px; bottom: 12px; z-index: 2; display: flex; flex-direction: column; align-items: flex-end; gap: 10px; pointer-events: none; }
+/* 左に置くときは、Canvasの左端（`.canvas-wrap`が`--safe-left`の外）から番号の帯の幅だけ右へずらす。 */
+.knit-row-controls[data-side="left"] { right: auto; left: calc(var(--knit-row-band, 28px) + 12px); align-items: flex-start; }
 .knit-row-controls button { pointer-events: auto; border: 0; color: #fff; touch-action: manipulation; }
 .knit-row-current { position: relative; min-height: 32px; padding: 4px 10px; border-radius: 16px; background: rgba(32, 48, 38, .8); font-size: .8rem; white-space: nowrap; }
 /* 見た目は小さく保ち、押せる範囲だけ上下に広げて44pt以上にする。 */
 .knit-row-current::before { content: ""; position: absolute; inset: -6px 0; }
 .knit-row-current strong { font-size: 1.05rem; }
 .knit-row-steps { display: flex; flex-direction: column; gap: 10px; }
-.knit-row-step { width: 48px; height: 48px; min-width: 48px; min-height: 48px; padding: 0; display: grid; place-items: center; border-radius: 50%; background: var(--green-dark); opacity: .45; }
-.knit-row-step:active { opacity: .9; }
-.knit-row-step[aria-disabled="true"] { opacity: .16; cursor: not-allowed; }
+/* 白地でも黒地でも、無効のときも輪郭が分かるよう縁取りと影を付ける。押している間だけ濃くする。 */
+.knit-row-controls .knit-row-step { width: 48px; height: 48px; min-width: 48px; min-height: 48px; padding: 0; display: grid; place-items: center; opacity: 1; border: 1.5px solid #3d7a4a; border-radius: 50%; background: rgba(40, 93, 53, .45); box-shadow: 0 0 0 1px rgba(255, 255, 255, .55); }
+.knit-row-controls .knit-row-step svg { filter: drop-shadow(0 0 1px #14281b) drop-shadow(0 0 1.5px #14281b); }
+.knit-row-controls .knit-row-step:active { background: rgba(40, 93, 53, .9); }
+.knit-row-controls .knit-row-step[aria-disabled="true"] { background: rgba(40, 93, 53, .12); border-color: rgba(61, 122, 74, .55); box-shadow: none; cursor: not-allowed; }
+.knit-row-controls .knit-row-step[aria-disabled="true"] svg { opacity: .5; }
 /* 無料体験の範囲を、段送りの操作のすぐ上に小さく出す。段番号の札と同じ地に載せて盤面の上でも読めるようにする。 */
 .knit-trial-note { margin: 0; padding: 2px 8px; border-radius: 10px; color: #fff; background: rgba(32, 48, 38, .8); font-size: .68rem; line-height: 1.3; white-space: nowrap; }
 /* 案内の札の分だけ盤面の下を広く空け、編んでいる段の目を隠さない。 */
@@ -222,6 +227,8 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .knit-entry .knit-entry-note { font-size: .66rem; font-weight: 400; line-height: 1.1; }
 /* 段送りと重ならないよう、編み進めモードの操作のヒントは段番号の帯の右に出す。 */
 .workspace.knitting .gesture-hint { right: auto; left: 50px; max-width: calc(100% - 50px - 72px); }
+/* 段送りを左に置いたときは、操作のヒントを右へ移して重ならないようにする。 */
+.workspace.knitting.knit-controls-left .gesture-hint { right: 8px; left: auto; max-width: calc(100% - var(--knit-row-band, 28px) - 80px); }
 /*
  * 編み進めモードの全画面。題字と操作を隠し、盤面だけにする。盤面の下は画面の端まで使い、
  * 段と目の番号の帯・×はセーフエリアの内側に置く。余白は番号の帯と同じ地の色で埋める。
@@ -239,6 +246,10 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .knit-full-screen-side { position: absolute; top: 48px; bottom: 0; z-index: 1; width: 50%; padding: 0; border: 0; border-radius: 0; background: none; pointer-events: none; }
 .knit-full-screen-side.previous { left: 0; }
 .knit-full-screen-side.next { right: 0; }
+/* 横向きのiPhoneで盤面の左右に空くセーフエリア。盤面・番号の帯・×の位置は変えずに、タップだけを受ける。 */
+.knit-full-screen-margin { position: fixed; top: 0; bottom: 0; width: var(--safe-left); touch-action: manipulation; }
+.knit-full-screen-margin.next { right: 0; width: var(--safe-right); }
+.knit-full-screen-margin.previous { left: 0; }
 /* 選択操作は操作メニューの直前の独立した行に置き、折り返したメニューにも重ねない。 */
 .selection-actions { grid-row: 4; justify-self: center; z-index: 3; display: flex; flex-wrap: wrap; justify-content: center; gap: 7px; max-width: calc(100% - 20px); margin: 7px 0; padding: 7px; border: 1px solid var(--border); border-radius: 14px; background: var(--paper); box-shadow: var(--shadow); }
 /* Dynamic Typeに追従させる。既定の大きさでは最小高さが支配するので見た目は変わらない。 */
@@ -246,6 +257,9 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .action-bar { min-width: 0; display: flex; flex-wrap: wrap; gap: 8px; padding: 8px max(8px, env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left)); background: var(--paper); border-top: 1px solid var(--border); z-index: 3; }
 .action-bar button { font-weight: 700; padding-inline: 8px; white-space: nowrap; }
 .action-bar > button { flex: 1 0 0; min-width: max-content; }
+/* 編み進めモードの操作メニュー。文字のボタンを同じ幅で並べ、アイコンボタンは44ptの押せる範囲で右端に置く。 */
+.action-bar.knit-actions > .knit-action-icon { flex: 0 0 auto; width: 44px; min-width: 44px; height: 44px; min-height: 44px; padding: 0; display: grid; place-items: center; }
+.knit-action-icon svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 /* 文字が大きく1行に収まらないときは、元に戻す・やり直すだけ次の行へ回す。 */
 .history-tools.grid-panel-open { display: none; }
 .history-tools { display: flex; flex: 0 0 auto; gap: 6px; margin-left: auto; }
@@ -418,6 +432,8 @@ button:disabled { opacity: .45; cursor: not-allowed; }
   /* 操作メニューは折り返して全部見せる（originの挙動）。余白だけ詰めて盤面を確保する。 */
   .app-shell[data-large-text] .action-bar { gap: 6px; padding-top: 4px; padding-bottom: calc(4px + env(safe-area-inset-bottom)); }
   .app-shell[data-large-text] .action-bar button { padding-inline: max(3px, 8px - .1em); }
+  /* 幅320pxで文字が最大のときだけ2行になる。折り返したアイコンも右端に揃える。 */
+  .app-shell[data-large-text] .action-bar.knit-actions { justify-content: flex-end; }
 }
 
 /*
@@ -441,6 +457,10 @@ button:disabled { opacity: .45; cursor: not-allowed; }
   .board-canvas.mode-knit { scroll-padding-bottom: calc(140px + 1.5rem + var(--knit-note-space, 0px) + max(12px, env(safe-area-inset-bottom))); }
   .action-bar { grid-column: 2; grid-row: 3 / 5; min-width: calc(6rem + var(--safe-right)); display: grid; grid-template: repeat(5, auto) 1fr / minmax(0, 1fr); align-content: start; min-height: 0; overflow-y: auto; border-left: 1px solid var(--border); border-top: 0; padding: 12px calc(8px + var(--safe-right)) 12px 8px; }
   .action-bar > button { min-width: 0; }
+  /* 編み進めモードのメニューは、文字の入口を縦に並べ、アイコンボタン2つを1行に横並びにする。 */
+  .action-bar.knit-actions { grid-template-columns: repeat(2, minmax(44px, 1fr)); column-gap: 4px; min-width: calc(7.5rem + var(--safe-right)); }
+  .action-bar.knit-actions > button:not(.knit-action-icon) { grid-column: 1 / -1; }
+  .action-bar.knit-actions > .knit-action-icon { width: auto; justify-self: stretch; }
   /* 「線」だけ狭くならないよう、2文字の道具と同じ幅にする。 */
   .primary-tools > button[aria-pressed] { min-width: calc(2em + 28px); }
   .history-tools { flex-direction: column; margin: 6px 0 0; padding-top: 12px; border-top: 1px solid var(--border); }

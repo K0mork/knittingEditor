@@ -46,6 +46,7 @@ vi.mock('./nativeBridge', () => ({
   listenNativeZoom: () => () => {},
   notifyNativeCommandState: state.notifyState,
   notifyNativeKnitFullScreen: () => true,
+  notifyNativeKnitOrientation: () => true,
   notifyNativeKnitMode: () => true,
   notifyNativeReady: () => {},
   requestNativeProPurchase: () => false,

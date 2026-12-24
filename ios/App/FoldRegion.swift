@@ -40,6 +40,14 @@ final class FoldAwareWebView: WKWebView {
     private var hasSentFold = false
     private var foldTimer: Timer?
     private var editorReady = false
+    /// ハードウェアキーボードのキーを押したときに呼ぶ。押し続けても1回だけ呼ぶ。
+    var keyDidPress: ((UIKey) -> Void)?
+
+    /// 盤面を見ている間、WKWebViewはハードウェアのキーをページの`keydown`へ渡さない（#428）ので、ここで受ける。
+    override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        super.pressesBegan(presses, with: event)
+        for key in presses.compactMap(\.key) { keyDidPress?(key) }
+    }
 
     override func layoutSubviews() {
         super.layoutSubviews()

@@ -19,7 +19,7 @@ import { useExportCommands } from './useExportCommands';
 import { useBackupCommands } from './useBackupCommands';
 import { useKnitFullScreen } from './useKnitFullScreen';
 import { useKnitMode } from './useKnitMode';
-import { parseKnitRowInput, useKnitRow, useKnitRowShortcuts } from './useKnitRow';
+import { parseKnitRowInput, useKnitRow } from './useKnitRow';
 import { useSelectionCommands } from './useSelectionCommands';
 
 export type BusyTask = 'PNGを生成中' | 'PDFを生成中' | 'バックアップを処理中';
@@ -154,7 +154,6 @@ export function useEditorController(options: EditorControllerOptions) {
   });
   const { next: nextKnitRow, previous: previousKnitRow, goTo: goToKnitRow } = knitRow;
   const knitFullScreen = useKnitFullScreen(knit.active);
-  useKnitRowShortcuts({ active: knit.active, next: nextKnitRow, previous: previousKnitRow });
   const knitRowRef = useRef(knitRow);
   knitRowRef.current = knitRow;
   /** 段番号を入力して、その段へ移る。入力の間に段数が変わっても、決定した時点の段数で確かめる。 */

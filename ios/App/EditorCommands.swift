@@ -22,12 +22,28 @@ enum EditorCommand: String, CaseIterable, Sendable {
     case toggleEraser
     case zoomIn
     case zoomOut
+    /// 編み進めモードのハードウェアキーボードの操作。メニューには載せない。
+    case knitNextRow
+    case knitPreviousRow
+    case exitKnitFullScreen
 
     static let eventName = "knittingEditorNativeCommand"
 
     /// Web側へ操作を届けるスクリプト。`rawValue`は英字だけなので、そのまま文字列へ埋め込める。
     var dispatchScript: String {
         "window.dispatchEvent(new CustomEvent('\(Self.eventName)',{detail:'\(rawValue)'}));"
+    }
+
+    /// 編み進めモードで押したキーの操作（↑は次の段、↓は前の段、Escは全画面を終える）。
+    /// 修飾キーと一緒に押したキーは、ほかのショートカットなので受けない。
+    init?(knitKey keyCode: UIKeyboardHIDUsage, modifiers: UIKeyModifierFlags) {
+        guard modifiers.isDisjoint(with: [.command, .shift, .alternate, .control]) else { return nil }
+        switch keyCode {
+        case .keyboardUpArrow: self = .knitNextRow
+        case .keyboardDownArrow: self = .knitPreviousRow
+        case .keyboardEscape: self = .exitKnitFullScreen
+        default: return nil
+        }
     }
 }
 
@@ -72,6 +88,13 @@ extension WebViewModel {
         // 表示中の画面を`isPresentingNativeUI`で数え漏らしたときの備え。
         guard webView.window?.rootViewController?.presentedViewController == nil else { return }
         webView.evaluateJavaScript(command.dispatchScript, completionHandler: nil)
+    }
+
+    /// 編み進めモードの間だけ、ハードウェアキーボードのキーを段送りにする。
+    /// 段番号の入力や案内を開いている間のキーは、Web側が見分けて何もしない。
+    func performKnitKey(_ keyCode: UIKeyboardHIDUsage, modifiers: UIKeyModifierFlags) {
+        guard isKnitModeActive, let command = EditorCommand(knitKey: keyCode, modifiers: modifiers) else { return }
+        perform(command)
     }
 }
 

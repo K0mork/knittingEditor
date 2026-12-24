@@ -290,7 +290,8 @@ final class KnittingEditorUITests: XCTestCase {
     }
 
     /// 編み進めモードの全画面は、左右のタップで段を送り、動かしても段が変わらない（#511）。
-    /// iPhoneは選んだ向きに固定し、終えると端末の向きに戻す。iPadは端末の向きに従う。
+    /// 全画面は今の向きで始まり、iPhoneは全画面の間その向きに固定する。画面を回すボタンで向きを変えられ、
+    /// 全画面の出入りでは保たれ、編み進めモードを抜けると端末の向きに戻る。iPadは端末の向きに従う。
     func testKnitFullScreenStepsRowsByTappingEitherSide() {
         let app = XCUIApplication()
         app.launchEnvironment["KNITTING_EDITOR_PRO_STORE"] = "purchased"
@@ -305,41 +306,108 @@ final class KnittingEditorUITests: XCTestCase {
         waitForKnitRow(1, on: canvas, in: app)
 
         let isPhone = UIDevice.current.userInterfaceIdiom == .phone
-        let close = app.buttons["全画面を終える"]
-        for entry in isPhone ? ["全画面（横）", "全画面（縦）"] : ["全画面"] {
-            let enter = app.buttons[entry]
-            XCTAssertTrue(enter.waitForExistence(timeout: Self.editorAppearanceTimeout), app.debugDescription)
-            enter.tap()
-            XCTAssertTrue(close.waitForExistence(timeout: Self.editorAppearanceTimeout), app.debugDescription)
-            if isPhone { waitForWindow(landscape: entry == "全画面（横）", in: app) }
-            XCTAssertFalse(app.buttons["編集に戻る"].exists, app.debugDescription)
+        let turnToLandscape = app.buttons["画面を横向きにする"]
+        let turnToPortrait = app.buttons["画面を縦向きにする"]
 
-            jumpFromFirstRowByTapping(canvas, in: app)
-            // 編み図を動かす・拡大する・端末を回すのどれでも段は変わらず、×は動かない。
-            let closeFrame = close.frame
-            canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.4))
-                .press(forDuration: 0.05, thenDragTo: canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.7)))
-            canvas.pinch(withScale: 1.5, velocity: 1)
-            XCTAssertEqual(close.frame, closeFrame)
-            waitForKnitRow(2, on: canvas, in: app)
-            XCUIDevice.shared.orientation = .landscapeRight
-            if !isPhone { waitForWindow(landscape: true, in: app) }
+        if isPhone {
+            // 今の向き（縦）で全画面に入り、端末を傾けても全画面の間は縦のままにする。
+            waitForWindow(landscape: false, in: app)
+            XCTAssertTrue(turnToLandscape.waitForExistence(timeout: Self.editorAppearanceTimeout), app.debugDescription)
+            exerciseKnitFullScreen(landscape: false, screenshotName: "全画面-縦", canvas: canvas, in: app) {
+                XCUIDevice.shared.orientation = .landscapeLeft
+                waitForWindow(landscape: false, in: app)
+            }
+            // 全画面を閉じると、入ったときの向きの固定を解いて端末の向きに従う。
+            waitForWindow(landscape: true, in: app)
             XCUIDevice.shared.orientation = .portrait
-            waitForWindow(landscape: entry == "全画面（横）", in: app)
-            XCTAssertEqual(close.frame, closeFrame)
-            waitForKnitRow(2, on: canvas, in: app)
-            canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5)).tap()
-            waitForKnitRow(1, on: canvas, in: app)
+            waitForWindow(landscape: false, in: app)
 
-            let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-            screenshot.name = entry
-            screenshot.lifetime = .keepAlways
-            add(screenshot)
+            // 画面を回すボタンは縦横を切り替え、端末を傾けても選んだ向きのままにする。
+            XCTAssertTrue(turnToLandscape.waitForExistence(timeout: Self.editorAppearanceTimeout), app.debugDescription)
+            turnToLandscape.tap()
+            waitForWindow(landscape: true, in: app)
+            XCUIDevice.shared.orientation = .landscapeLeft
+            waitForWindow(landscape: true, in: app)
+            XCUIDevice.shared.orientation = .portrait
+            waitForWindow(landscape: true, in: app)
+            XCTAssertTrue(turnToPortrait.waitForExistence(timeout: Self.editorAppearanceTimeout), app.debugDescription)
+            turnToPortrait.tap()
+            waitForWindow(landscape: false, in: app)
+            XCUIDevice.shared.orientation = .landscapeRight
+            waitForWindow(landscape: false, in: app)
+            XCUIDevice.shared.orientation = .portrait
+            waitForWindow(landscape: false, in: app)
 
-            close.tap()
-            XCTAssertTrue(app.buttons["編集に戻る"].waitForExistence(timeout: Self.editorAppearanceTimeout), app.debugDescription)
-            if isPhone { waitForWindow(landscape: false, in: app) }
+            // 横向きに固定してから全画面に入り、閉じてもその向きを保つ。
+            XCTAssertTrue(turnToLandscape.waitForExistence(timeout: Self.editorAppearanceTimeout), app.debugDescription)
+            turnToLandscape.tap()
+            waitForWindow(landscape: true, in: app)
+            exerciseKnitFullScreen(landscape: true, screenshotName: "全画面-横", canvas: canvas, in: app) {
+                XCUIDevice.shared.orientation = .landscapeLeft
+                waitForWindow(landscape: true, in: app)
+                XCUIDevice.shared.orientation = .portrait
+                waitForWindow(landscape: true, in: app)
+            }
+            waitForWindow(landscape: true, in: app)
+            // 編み進めモードを抜けると固定を解き、端末の向き（縦）に戻る。
+            app.buttons["編集に戻る"].tap()
+            XCTAssertTrue(app.buttons["編む"].waitForExistence(timeout: Self.editorAppearanceTimeout), app.debugDescription)
+            waitForWindow(landscape: false, in: app)
+        } else {
+            // iPadでは画面を回すボタンを出さず、全画面でも端末の向きに従う。
+            XCTAssertFalse(turnToLandscape.exists || turnToPortrait.exists, app.debugDescription)
+            exerciseKnitFullScreen(landscape: false, screenshotName: "全画面", canvas: canvas, in: app) {
+                XCUIDevice.shared.orientation = .landscapeRight
+                waitForWindow(landscape: true, in: app)
+                XCUIDevice.shared.orientation = .portrait
+                waitForWindow(landscape: false, in: app)
+            }
         }
+    }
+
+    /// 全画面に入り、左右のタップ・移動・拡大で段と×が変わらないことを確かめて閉じる。
+    /// `whileOpen`は全画面の間に行う確認（端末を傾ける・回すなど）。
+    private func exerciseKnitFullScreen(
+        landscape: Bool,
+        screenshotName: String,
+        canvas: XCUIElement,
+        in app: XCUIApplication,
+        whileOpen: () -> Void
+    ) {
+        let enter = app.buttons["全画面"]
+        let close = app.buttons["全画面を終える"]
+        XCTAssertTrue(enter.waitForExistence(timeout: Self.editorAppearanceTimeout), app.debugDescription)
+        enter.tap()
+        XCTAssertTrue(close.waitForExistence(timeout: Self.editorAppearanceTimeout), app.debugDescription)
+        waitForWindow(landscape: landscape, in: app)
+        XCTAssertFalse(app.buttons["編集に戻る"].exists, app.debugDescription)
+
+        jumpFromFirstRowByTapping(canvas, in: app)
+        // 編み図を動かす・拡大するのどちらでも段は変わらず、×は動かない。
+        let closeFrame = close.frame
+        canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.4))
+            .press(forDuration: 0.05, thenDragTo: canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.7)))
+        canvas.pinch(withScale: 1.5, velocity: 1)
+        XCTAssertEqual(close.frame, closeFrame)
+        waitForKnitRow(2, on: canvas, in: app)
+        whileOpen()
+        XCTAssertEqual(close.frame, closeFrame)
+        waitForKnitRow(2, on: canvas, in: app)
+        canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5)).tap()
+        waitForKnitRow(1, on: canvas, in: app)
+        // 横向きのiPhoneで盤面の外に空く、画面の左右の端のタップでも段を送る。
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.985, dy: 0.5)).tap()
+        waitForKnitRow(2, on: canvas, in: app)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.015, dy: 0.5)).tap()
+        waitForKnitRow(1, on: canvas, in: app)
+
+        let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        screenshot.name = screenshotName
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+
+        close.tap()
+        XCTAssertTrue(app.buttons["編集に戻る"].waitForExistence(timeout: Self.editorAppearanceTimeout), app.debugDescription)
     }
 
     /// 全画面の右側を2回、左側を1回タップして、1段目から2段目へ進める。

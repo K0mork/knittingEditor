@@ -85,6 +85,10 @@ for (const path of guides) {
         // 設定アプリを開くリンクは、この節だけに置く。
         expect(document.querySelectorAll('a[href^="app-settings:"]').length).toBe(1);
       });
+
+      it('explains the free-range guidance before entering knitting mode', () => {
+        expect(text).toContain('「編む」を押すと編み進めモードになり、編み図を書き換えずに見られます。購入していないときは、先に無料で試せる範囲の案内が出ます。「無料で試す」で始めます。');
+      });
     }
   });
 }
