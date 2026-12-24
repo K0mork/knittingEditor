@@ -1,6 +1,6 @@
 # 2026-12-24 — lintと型検査の対象を広げる
 
-- 影響: #413で2ルールだけにしたoxlintは、既存の違反がほとんど無く、構造を変えるときの誤り（循環import、型だけのimportの混入、scriptsの型の誤り）をCIで見つけるため、correctnessを`error`にし、pluginsを`typescript`・`unicorn`・`oxc`・`react`・`import`に広げた。React Compiler向けの`react/refs`・`react/purity`・`react/set-state-in-effect`・`react/globals`・`react/immutability`と`import/default`は無効にし、`import/no-cycle`と`typescript/no-import-type-side-effects`を足した。`npm run lint`の対象に`scripts`・`tests`・`ios/scripts`とVite・Playwrightの設定ファイルを加え、`tsconfig.scripts.json`をルートの`tsconfig.json`のreferencesに足して`scripts/**/*.mjs`（テストを除く）を`npm run typecheck`で型検査する。`ios/scripts/`は、そこだけの変更ではCIの`web`ジョブが走らないので型検査に入れない。`tsconfig.base.json`に`verbatimModuleSyntax`と`noImplicitOverride`を足した。実行時の挙動は変えない。
+- 影響: #413で2ルールだけにしたoxlintは、既存の違反がほとんど無く、構造を変えるときの誤り（循環import、型だけのimportの混入、scriptsの型の誤り）をCIで見つけるため、correctnessを`error`にし、pluginsを`typescript`・`unicorn`・`oxc`・`react`・`import`に広げた。React Compiler向けの`react/refs`・`react/purity`・`react/set-state-in-effect`・`react/globals`・`react/immutability`と`import/default`は無効にし、`import/no-cycle`と`typescript/no-import-type-side-effects`を足した。型情報を使うルールは、`oxlint-tsgolint`を入れていないので検査されない。`npm run lint`の対象に`public/analytics.js`・`scripts`・`tests`・`ios/scripts`とVite・Playwrightの設定ファイルを加え、`tsconfig.scripts.json`をルートの`tsconfig.json`のreferencesに足して`scripts/**/*.mjs`（テストを除く）を`npm run typecheck`で型検査する。`ios/scripts/`は、そこだけの変更ではCIの`web`ジョブが走らないので型検査に入れない。`tsconfig.base.json`に`verbatimModuleSyntax`と`noImplicitOverride`を足した。実行時の挙動は変えない。
 - 主なファイル: `.oxlintrc.json`、`package.json`、`tsconfig.base.json`、`tsconfig.json`、`tsconfig.scripts.json`、`scripts/ios-full-failure.mjs`、`packages/editor-core/ui/GridControls.tsx`、`ios/Web/src/nativeBridge.ts`、`packages/editor-core/storage/backupTask.test.ts`、`packages/editor-core/export/pdf.worker.ts`、`packages/editor-core/storage/database.test.ts`、`tests/e2e/editor.spec.ts`、`tests/e2e/pdf-export-snapshot.spec.ts`。検出された違反は、式文の`if`/`else`への書き換え、不要な正規表現のエスケープ1文字の削除、`this`の別名の矢印関数への置き換え、不要な`export {}`の削除、`new Array`の`Array.from`への置き換え、`pdf-export-snapshot.spec.ts`の`override`修飾子の追加で、いずれも挙動を変えない。`ios-full-failure.mjs`の`request`にはJSDocのオプション型を足した。
 - テスト: 追加・変更していない。既存のテストファイルはlint・型検査に合わせた書き換えだけ（`backupTask.test.ts`、`database.test.ts`、`editor.spec.ts`、`pdf-export-snapshot.spec.ts`）。
 - 検証:
@@ -20,4 +20,4 @@
   - 変更前後のビルドで、CSS・PDF Worker・バックアップWorkerのファイルが一致した。
   - `feat/pro`と手元で合わせ、衝突が無く、lint・型検査が成功することを確かめた。
   - Simulatorでのテストは手元で実行していない。PRのCIとマージ後のFull iOS validationで確かめる。
-- デプロイ影響: Pagesへ再配信されるが、実行時の挙動は変わらない。CIの`web`と`ios_web`で新しいlintと型検査が動き、違反があれば失敗する。配信後の個別確認は不要。
+- デプロイ影響: Pagesへ再配信されるが、実行時の挙動は変わらない。CIでは、`web`が新しいlintと`scripts/`を含む型検査を、`ios_web`が新しいlintとiOS Webの型検査を実行する。配信後の個別確認は不要。
