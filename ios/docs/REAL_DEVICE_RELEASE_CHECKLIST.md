@@ -115,7 +115,7 @@ KNITTING_EDITOR_DEVELOPMENT_TEAM=XXXXXXXXXX ios/scripts/measure-large-board.sh <
 
 実測値は[リリース確認の記録](RELEASE_VERIFICATION_RECORDS.md#2026-10-022026-10-06-10001000盤面の測定m2)にある。測定のたびに、記録日・回数・端末を添えて足す。
 
-1000×1000は盤面の最大の大きさで、PNGは既定のセルの大きさを縮めて上限（一辺16,384px、6,400万画素）に収めるため、この測定では上限超過のエラーにならない。上限の判定は`packages/editor-core/export/exporters.test.ts`で確かめてある。上限を超えたときのエラー表示の実機確認は#24で扱う。iPhone 17（iOS 27.0）では2026-10-09に、iPad Air 第5世代（iPadOS 27.0.1）では2026-10-15に確かめた（[2026-10-09](RELEASE_VERIFICATION_RECORDS.md#2026-10-09-実機確認記録iphone-17--ios-270有線)と[2026-10-15](RELEASE_VERIFICATION_RECORDS.md#2026-10-15-実機確認記録ipad-air-第5世代--ipados-2701有線)の記録）。表示はUIテスト`testOversizedPngExplainsLimitAndDisablesSave`で確かめる。
+1000×1000は盤面の最大の大きさで、PNGは既定のセルの大きさを縮めて上限（一辺16,384px、6,400万画素）に収めるため、この測定では上限超過のエラーにならない。上限の判定は`packages/editor-core/export/pngLayout.test.ts`で確かめてある。上限を超えたときのエラー表示の実機確認は#24で扱う。iPhone 17（iOS 27.0）では2026-10-09に、iPad Air 第5世代（iPadOS 27.0.1）では2026-10-15に確かめた（[2026-10-09](RELEASE_VERIFICATION_RECORDS.md#2026-10-09-実機確認記録iphone-17--ios-270有線)と[2026-10-15](RELEASE_VERIFICATION_RECORDS.md#2026-10-15-実機確認記録ipad-air-第5世代--ipados-2701有線)の記録）。表示はUIテスト`testOversizedPngExplainsLimitAndDisablesSave`で確かめる。
 
 ### Swift側の変換とファイル入出力（#26）
 

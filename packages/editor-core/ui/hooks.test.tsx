@@ -1,14 +1,12 @@
 import { act } from 'react';
-import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
+import { createTestRoot } from '../util/reactRoot.test-helper';
 import { NOTIFICATION_DURATION_MS, useClipboardShortcuts, useEraseShortcuts, useHistoryShortcuts, useModalFocus, useNotifier, usePanelFocus } from './hooks';
 
-globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-
 it('handles only the topmost modal and respects composition, inputs, and other handlers', async () => {
-  const container = document.createElement('div');
   const opener = document.createElement('button');
-  document.body.append(opener, container);
+  document.body.append(opener);
+  const { container, render, unmount } = createTestRoot();
   opener.focus();
   const lowerClose = vi.fn();
   const upperClose = vi.fn();
@@ -16,14 +14,13 @@ it('handles only the topmost modal and respects composition, inputs, and other h
     const ref = useModalFocus<HTMLElement>(close);
     return <section ref={ref} role="dialog"><button>閉じる</button><input type="text" /><input type="color" /></section>;
   }
-  const root = createRoot(container);
   const dispatch = (target: EventTarget, options: KeyboardEventInit = {}) => {
     const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true, ...options });
     target.dispatchEvent(event);
     return event;
   };
   try {
-    await act(async () => root.render(<><Modal close={lowerClose} /><Modal close={upperClose} /></>));
+    await render(<><Modal close={lowerClose} /><Modal close={upperClose} /></>);
     expect(dispatch(document.body, { isComposing: true }).defaultPrevented).toBe(false);
     expect(dispatch(document.body, { keyCode: 229 }).defaultPrevented).toBe(false);
     const prevented = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
@@ -45,24 +42,23 @@ it('handles only the topmost modal and respects composition, inputs, and other h
     // 入力ダイアログ内の通常のEscapeキャンセルは維持する。
     dispatch(container.querySelectorAll('input[type="text"]')[1]);
     expect(upperClose).toHaveBeenCalledTimes(2);
-    await act(async () => root.render(<Modal close={lowerClose} />));
+    await render(<Modal close={lowerClose} />);
     dispatch(document.body);
     expect(lowerClose).toHaveBeenCalledTimes(1);
-    await act(async () => root.unmount());
+    await unmount();
     expect(document.activeElement).toBe(opener);
     dispatch(document.body);
     expect(lowerClose).toHaveBeenCalledTimes(1);
   } finally {
-    await act(async () => root.unmount());
-    container.remove();
+    await unmount();
     opener.remove();
   }
 });
 
 it('keeps focus in the front modal when only the background modal closes', async () => {
-  const container = document.createElement('div');
   const opener = document.createElement('button');
-  document.body.append(opener, container);
+  document.body.append(opener);
+  const { container, render, unmount } = createTestRoot();
   opener.focus();
   function Modal({ label }: { label: string }) {
     const ref = useModalFocus<HTMLElement>(() => undefined);
@@ -71,32 +67,28 @@ it('keeps focus in the front modal when only the background modal closes', async
   function Modals({ showBack }: { showBack: boolean }) {
     return <>{showBack && <Modal label="背面" />}<Modal label="前面" /></>;
   }
-  const root = createRoot(container);
   try {
-    await act(async () => root.render(<Modals showBack />));
+    await render(<Modals showBack />);
     const front = Array.from(container.querySelectorAll('button')).find((button) => button.textContent === '前面');
     front?.focus();
-    await act(async () => root.render(<Modals showBack={false} />));
+    await render(<Modals showBack={false} />);
     expect(document.activeElement).toBe(front);
   } finally {
-    await act(async () => root.unmount());
-    container.remove();
+    await unmount();
     opener.remove();
   }
 });
 
 it('clears a toast and its action together after the notification duration', async () => {
   vi.useFakeTimers();
-  const container = document.createElement('div');
-  document.body.append(container);
+  const { render, unmount } = createTestRoot();
   let latest!: ReturnType<typeof useNotifier>;
   function Probe() {
     latest = useNotifier();
     return null;
   }
-  const root = createRoot(container);
   try {
-    await act(async () => root.render(<Probe />));
+    await render(<Probe />);
     const action = { label: 'やり方を見る', run: vi.fn() };
     await act(async () => latest.notify('案内', action));
     expect(latest.message).toBe('案内');
@@ -108,8 +100,7 @@ it('clears a toast and its action together after the notification duration', asy
     expect(latest.notificationAction).toBeUndefined();
     expect(action.run).not.toHaveBeenCalled();
   } finally {
-    await act(async () => root.unmount());
-    container.remove();
+    await unmount();
     vi.useRealTimers();
   }
 });
@@ -120,8 +111,7 @@ it('cycles Tab and Shift+Tab between visible enabled modal controls only', async
   const rects = vi.spyOn(HTMLElement.prototype, 'getClientRects').mockImplementation(function (this: HTMLElement) {
     return (this.dataset.offscreen ? [] : [{}]) as unknown as DOMRectList;
   });
-  const container = document.body.appendChild(document.createElement('div'));
-  const root = createRoot(container);
+  const { container, render, unmount } = createTestRoot();
   function Modal() {
     const ref = useModalFocus<HTMLElement>(() => undefined);
     return <section ref={ref}><button hidden>非表示</button><button disabled>無効</button>
@@ -133,7 +123,7 @@ it('cycles Tab and Shift+Tab between visible enabled modal controls only', async
     return event.defaultPrevented;
   };
   try {
-    await act(async () => root.render(<Modal />));
+    await render(<Modal />);
     await act(async () => { vi.advanceTimersByTime(20); });
     const first = container.querySelectorAll('button')[3];
     const last = container.querySelectorAll('button')[4];
@@ -145,8 +135,7 @@ it('cycles Tab and Shift+Tab between visible enabled modal controls only', async
     expect(tab(first)).toBe(false);
     expect(tab(document.body)).toBe(false);
   } finally {
-    await act(async () => root.unmount());
-    container.remove();
+    await unmount();
     rects.mockRestore();
     vi.useRealTimers();
   }
@@ -154,14 +143,14 @@ it('cycles Tab and Shift+Tab between visible enabled modal controls only', async
 
 it('moves drawer focus to its heading, preserves user input focus, and returns to its trigger', async () => {
   vi.useFakeTimers();
-  const container = document.body.appendChild(document.createElement('div'));
-  const root = createRoot(container);
+  const view = createTestRoot();
+  const { container } = view;
   function Drawer({ open }: { open: boolean }) {
     const { panelRef, rememberTrigger } = usePanelFocus<HTMLElement>(open);
     return <><button onClick={rememberTrigger}>開く</button>{open && <section ref={panelRef}>
       <h2 tabIndex={-1}>設定</h2><input /></section>}</>;
   }
-  const render = async (open: boolean) => { await act(async () => root.render(<Drawer open={open} />)); };
+  const render = async (open: boolean) => { await view.render(<Drawer open={open} />); };
   const frame = async () => { await act(async () => { vi.advanceTimersByTime(20); }); };
   try {
     await render(false);
@@ -188,32 +177,29 @@ it('moves drawer focus to its heading, preserves user input focus, and returns t
     await frame();
     expect(document.activeElement).toBe(trigger);
   } finally {
-    await act(async () => root.unmount());
-    container.remove();
+    await view.unmount();
     vi.useRealTimers();
   }
 });
 
 it('erases the selection with Delete or Backspace only while a selection exists and nothing else takes the key', async () => {
-  const container = document.createElement('div');
-  document.body.append(container);
+  const { container, render, unmount } = createTestRoot();
   const onErase = vi.fn();
   function Host({ canErase }: { canErase: boolean }) {
     useEraseShortcuts({ canErase, onErase });
     return <input type="text" />;
   }
-  const root = createRoot(container);
   const dispatch = (target: EventTarget, key: string, options: KeyboardEventInit = {}) => {
     const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...options });
     target.dispatchEvent(event);
     return event;
   };
   try {
-    await act(async () => root.render(<Host canErase={false} />));
+    await render(<Host canErase={false} />);
     dispatch(document.body, 'Delete');
     expect(onErase).not.toHaveBeenCalled();
 
-    await act(async () => root.render(<Host canErase />));
+    await render(<Host canErase />);
     expect(dispatch(document.body, 'Delete').defaultPrevented).toBe(true);
     expect(dispatch(document.body, 'Backspace').defaultPrevented).toBe(true);
     expect(onErase).toHaveBeenCalledTimes(2);
@@ -232,27 +218,25 @@ it('erases the selection with Delete or Backspace only while a selection exists 
     dialog.remove();
     expect(onErase).toHaveBeenCalledTimes(2);
   } finally {
-    await act(async () => root.unmount());
-    container.remove();
+    await unmount();
   }
 });
 
 it('ignores history shortcuts behind a modal unless a text field has focus', async () => {
-  const container = document.body.appendChild(document.createElement('div'));
+  const { render, unmount } = createTestRoot();
   const onUndo = vi.fn();
   const onRedo = vi.fn();
   function Host() {
     useHistoryShortcuts({ onUndo, onRedo });
     return null;
   }
-  const root = createRoot(container);
   const dispatch = (target: EventTarget, key: string, options: KeyboardEventInit = {}) => {
     const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...options });
     target.dispatchEvent(event);
     return event;
   };
   try {
-    await act(async () => root.render(<Host />));
+    await render(<Host />);
     // モーダルがなければ、Ctrl/Cmd+Z・Ctrl/Cmd+Shift+Z・Ctrl+Yで盤面の履歴を操作する。
     expect(dispatch(document.body, 'z', { ctrlKey: true }).defaultPrevented).toBe(true);
     expect(dispatch(document.body, 'z', { metaKey: true, shiftKey: true }).defaultPrevented).toBe(true);
@@ -285,27 +269,25 @@ it('ignores history shortcuts behind a modal unless a text field has focus', asy
     expect(onRedo).toHaveBeenCalledTimes(2);
     modal.remove();
   } finally {
-    await act(async () => root.unmount());
-    container.remove();
+    await unmount();
   }
 });
 
 it('ignores clipboard shortcuts behind a modal unless a text field has focus', async () => {
-  const container = document.body.appendChild(document.createElement('div'));
+  const { render, unmount } = createTestRoot();
   const onCopy = vi.fn();
   const onPaste = vi.fn();
   function Host() {
     useClipboardShortcuts({ canCopy: true, canPaste: true, onCopy, onPaste });
     return null;
   }
-  const root = createRoot(container);
   const dispatch = (target: EventTarget, key: string, options: KeyboardEventInit = {}) => {
     const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...options });
     target.dispatchEvent(event);
     return event;
   };
   try {
-    await act(async () => root.render(<Host />));
+    await render(<Host />);
     // モーダルがなければ、Ctrl/Cmd+CとCtrl/Cmd+Vでコピーと貼付モードを始める。
     expect(dispatch(document.body, 'c', { metaKey: true }).defaultPrevented).toBe(true);
     expect(dispatch(document.body, 'v', { ctrlKey: true }).defaultPrevented).toBe(true);
@@ -333,7 +315,6 @@ it('ignores clipboard shortcuts behind a modal unless a text field has focus', a
     expect(onPaste).toHaveBeenCalledTimes(1);
     modal.remove();
   } finally {
-    await act(async () => root.unmount());
-    container.remove();
+    await unmount();
   }
 });

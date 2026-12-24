@@ -1,8 +1,10 @@
 import type { Dispatch, SetStateAction } from 'react';
 import { boardSizeBucket, type AnalyticsParameters, type EditorAnalytics } from '../analytics';
 import type { ExportAnnotations } from '../export/annotations';
-import { renderPdf, renderPng, validatePngSize } from '../export/exporters';
+import { renderPdf } from '../export/pdfRenderer';
 import type { PdfLayoutOptions } from '../export/pdfLayout';
+import { validatePngSize } from '../export/pngLayout';
+import { renderPng } from '../export/pngRenderer';
 import type { Board } from '../model/Board';
 import type { EditorPlatform } from '../platform';
 import type { ChartDocument } from '../storage/database';

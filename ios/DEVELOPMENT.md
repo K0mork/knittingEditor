@@ -76,7 +76,8 @@ SIMULATOR_UDID=<booted-simulator-udid> ios/scripts/simulate-app-update.sh "iPhon
 - `packages/editor-core/model/Board.ts`: packed `Uint32Array`盤面、複数セル記号、構造変更、ブロック
 - `packages/editor-core/canvas/`: 仮想Canvas描画、連続描画・消去、範囲選択、パン・ズーム
 - `packages/editor-core/stitches/catalog.ts`: 永続ID、記号メタデータ、カタログバージョン
-- `packages/editor-core/stitches/glyphs.ts`: Canvas、SVG、PDFに共通するベクター記号
+- `packages/editor-core/stitches/glyphs.ts`: 記号の形の定義と、SVG・PDFへの変換
+- `packages/editor-core/drawing/`: 盤面・PNG・PDFで共有する描画（記号、罫線、ガイド線、番号の間引き）
 - `packages/editor-core/export/`: PNG、1ページPDF、A4分割PDF
 - `packages/editor-core/storage/database.ts`: IndexedDB、`.knit` v2のエンコード・検証
 - `packages/editor-core/ui/`: 編集画面（`useEditorController.ts`・`EditorView.tsx`）、編み図管理、盤面編集、ブロック、出力画面。環境差分はダイアログ・ファイル受け渡し・分析・見出しを引数で受け取る

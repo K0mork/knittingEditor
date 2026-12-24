@@ -15,7 +15,7 @@ sha256='4d9e34b62172d645eed6457cac13fc222569974098ef4ee9c3368bedf0196806'
 prefix="${1:?展開先のディレクトリを指定してください}"
 
 archive="$(mktemp -d)/xcodegen.zip"
-curl -fsSL --retry 3 -o "$archive" \
+curl -fsSL --retry 3 --connect-timeout 10 --max-time 300 -o "$archive" \
   "https://github.com/yonaskolb/XcodeGen/releases/download/$version/xcodegen.zip"
 echo "$sha256  $archive" | shasum -a 256 -c - >&2
 

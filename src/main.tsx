@@ -1,4 +1,4 @@
-import { prefetchPdfWorker } from '@knitting-editor/editor-core/export/exporters';
+import { prefetchPdfWorker } from '@knitting-editor/editor-core/export/pdfRenderer';
 import { prefetchBackupWorker } from '@knitting-editor/editor-core/storage/backupTask';
 import { createRoot } from 'react-dom/client';
 import App from './App';

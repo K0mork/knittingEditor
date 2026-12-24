@@ -1,18 +1,17 @@
 import 'fake-indexeddb/auto';
 import { act } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { ChartProgressStorage, EditorAnalytics } from '../analytics';
 import { ChartProgressTracker } from '../chartProgress';
-import * as exporters from '../export/exporters';
+import * as pdfRenderer from '../export/pdfRenderer';
+import * as pngRenderer from '../export/pngRenderer';
 import * as database from '../storage/database';
 import { encodeBackup } from '../storage/backupCodec';
+import { clearStorage } from '../storage/database.test-helper';
+import { createTestRoot, type TestRoot } from '../util/reactRoot.test-helper';
 import { useEditorController, type EditorController } from './useEditorController';
 
-declare global { var IS_REACT_ACT_ENVIRONMENT: boolean | undefined; }
-globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-let root: Root;
-let container: HTMLDivElement;
+let view: TestRoot | undefined;
 let editor: EditorController;
 let raw: string | null;
 let cancelled: boolean;
@@ -36,7 +35,8 @@ async function mount(analytics: EditorAnalytics = { track, trackFirstEdit: vi.fn
     });
     return null;
   }
-  await act(async () => { root = createRoot(container); root.render(<Probe />); });
+  view = createTestRoot();
+  await view.render(<Probe />);
   return source;
 }
 async function draw() {
@@ -51,13 +51,13 @@ const events = (name: string) => track.mock.calls.filter(([event]) => event === 
 
 beforeEach(async () => {
   raw = null; cancelled = false; shareResult = undefined; track.mockReset(); read.mockClear();
-  for (const chart of await database.listDocuments()) await database.deleteDocument(chart.id);
-  container = document.createElement('div'); document.body.append(container);
-  vi.spyOn(exporters, 'renderPng').mockResolvedValue(new Blob(['png']));
+  await clearStorage();
+  vi.spyOn(pngRenderer, 'renderPng').mockResolvedValue(new Blob(['png']));
 });
 afterEach(async () => {
-  if (root) await act(async () => root.unmount());
-  container.remove(); vi.restoreAllMocks();
+  await view?.unmount();
+  view = undefined;
+  vi.restoreAllMocks();
 });
 
 it('counts committed cells once, ignores selection, no-op strokes and Undo/Redo', async () => {
@@ -161,7 +161,7 @@ it('does not wait for sharing and commits the original chart after switching', a
 it('keeps the exported chart token when switching during PNG generation', async () => {
   const source = await mount(); await draw();
   let finish!: (blob: Blob) => void;
-  vi.mocked(exporters.renderPng).mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+  vi.mocked(pngRenderer.renderPng).mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
   let exporting!: Promise<void>;
   await act(async () => { exporting = editor.exports.runPngExport(24); });
   const other = editor.session.documents.find((chart) => chart.id !== source.id)!;
@@ -172,7 +172,7 @@ it('keeps the exported chart token when switching during PNG generation', async 
 
 it('adds progress parameters to PDF exports and commits successful sharing', async () => {
   await mount(); await draw();
-  vi.spyOn(exporters, 'renderPdf').mockResolvedValue(new Blob(['pdf']));
+  vi.spyOn(pdfRenderer, 'renderPdf').mockResolvedValue(new Blob(['pdf']));
   await act(async () => { await editor.exports.runPdfExport({ layout: 'single', orientation: 'portrait', cellMillimeters: 5 }); });
   expect(events('chart_exported')[0][1]).toMatchObject({ export_format: 'pdf', pdf_layout: 'single', export_state: 'edited_first' });
   expect(events('chart_progress_exported')[0][1].export_format).toBe('pdf');

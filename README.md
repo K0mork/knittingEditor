@@ -51,7 +51,7 @@ cd Web
 
 ## 配布
 
-`main`への変更は、利用者がレビューしたPRのマージだけで行います（直接pushとforce pushはルールセットで禁止し、マージには`ci-gate`の成功が必要です）。マージ後、`.github/workflows/ci.yml`が変更範囲に応じたWeb・iOS検証を実行します。Webまたは共通コードに影響する変更では、Web検証とiOS検証の成功後に、生成した`dist/`だけをGitHub Pagesへ公開します。公開後は`smoke`ジョブが、本番のHTMLが配信した成果物と一致することと、主要な資産・`CNAME`・HTTPSへの転送を確認します（手元では`npm run check:live`）。iOS専用変更ではPagesを再公開しません。公開先は[knittingeditor.com](https://knittingeditor.com/)です。
+`main`への変更は、利用者がレビューしたPRのマージだけで行います（直接pushとforce pushはルールセットで禁止し、マージには`ci-gate`の成功が必要です）。マージ後、`.github/workflows/ci.yml`が変更範囲に応じた検証を実行します。Webまたは共通コードに影響する変更では、その成功後に、生成した`dist/`だけをGitHub Pagesへ公開します。iOSアプリのSimulatorでの全テストは`.github/workflows/ios-full.yml`が別に実行し、公開はこれを待ちません。公開後は`smoke`ジョブが、本番のHTMLが配信した成果物と一致することと、主要な資産・`CNAME`・HTTPSへの転送を確認します（手元では`npm run check:live`）。iOS専用変更ではPagesを再公開しません。公開先は[knittingeditor.com](https://knittingeditor.com/)です。
 
 編み図はブラウザ内に保存されるため、重要なデータは「出力」メニューから定期的に`.knit`バックアップを取得してください。
 
@@ -70,4 +70,4 @@ cd Web
 
 ## ライセンス
 
-ソースコードは公開していますが、オープンソースではありません（All rights reserved）。閲覧と、Issue・Pull Requestのための複製・変更は自由です。許可なく再配布したり、アプリやWebサイトとして公開したりすることはできません。公式版で作成した編み図と出力ファイルの権利は利用者にあります。詳細は[`LICENSE`](LICENSE)を参照してください。
+ソースコードは公開していますが、オープンソースではありません（All rights reserved）。閲覧と、Issue・Pull Requestのための複製・変更は自由です。提出されたPull Requestの内容は、有料のアプリを含む公式版で利用します（著作権は提出した人に残ります）。許可なく再配布したり、アプリやWebサイトとして公開したりすることはできません。公式版で作成した編み図と出力ファイルの権利は利用者にあります。詳細は[`LICENSE`](LICENSE)を参照してください。

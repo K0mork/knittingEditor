@@ -1,8 +1,8 @@
 import { act } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SaveOutcome } from '@knitting-editor/editor-core/state/useEditorSession';
 import type { EditorViewProps } from '@knitting-editor/editor-core/ui/EditorView';
+import { createTestRoot, type TestRoot } from '@knitting-editor/editor-core/util/reactRoot.test-helper';
 import App from './App';
 
 const mocks = vi.hoisted(() => ({ save: vi.fn<() => Promise<SaveOutcome>>(), notify: vi.fn(), navigate: vi.fn() }));
@@ -22,15 +22,14 @@ vi.mock('@knitting-editor/editor-core/ui/guideNavigation', async (importOriginal
 });
 vi.mock('./ShareFileDialog', () => ({ useShareOffer: () => ({ offerShare: vi.fn(), dialog: null }) }));
 
-globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-let root: Root;
+let view: TestRoot;
 let container: HTMLDivElement;
 beforeEach(async () => {
   mocks.save.mockReset(); mocks.notify.mockReset(); mocks.navigate.mockReset();
-  container = document.createElement('div'); document.body.append(container);
-  await act(async () => { root = createRoot(container); root.render(<App />); });
+  view = createTestRoot(); container = view.container;
+  await view.render(<App />);
 });
-afterEach(async () => { await act(async () => root.unmount()); container.remove(); vi.useRealTimers(); });
+afterEach(async () => { await view.unmount(); vi.useRealTimers(); });
 
 /** Web版が同一タブで開く内部リンク。案内文に出す遷移先の名前も持つ。 */
 const internalLinks = [

@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Board } from '../model/Board';
 import { BACKUP_EXPORT_LIMIT_MESSAGE, BACKUP_LIMITS, encodeBackup } from './backupCodec';
 import { createDocument, deleteDocument, exportBackup, getLastBackupAt, importBackup, listDocuments, recordBackup, type ChartDocument } from './database';
+import { clearStorage } from './database.test-helper';
 
 const originalLimits = { ...BACKUP_LIMITS };
 afterEach(() => { Object.assign(BACKUP_LIMITS, originalLimits); vi.restoreAllMocks(); });
@@ -14,7 +15,7 @@ function chart(name = '境界'): ChartDocument {
 
 describe('export and restore share backup limits', () => {
   it('round-trips 500 charts, rejects 501 without changing data or backup dates, and permits individual export', async () => {
-    for (const document of await listDocuments()) await deleteDocument(document.id);
+    await clearStorage();
     const documents = [];
     for (let index = 0; index < BACKUP_LIMITS.maxDocuments; index++) documents.push(await createDocument(`境界${index}`, 1, 1));
     const blob = await exportBackup();

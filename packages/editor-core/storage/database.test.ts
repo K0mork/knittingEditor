@@ -8,6 +8,7 @@ import {
   listBlocks, saveBlock, listDocuments, saveDocument, getSetting, setSetting, deleteDocument, recordBackup, lastBackupKey, getLastBackupAt,
   UNREADABLE_BACKUP_MESSAGE,
 } from './database';
+import { clearStorage } from './database.test-helper';
 
 function backupBlob(payload: unknown): Blob {
   return new Blob([gzipSync(strToU8(JSON.stringify(payload)))], { type: 'application/gzip' });
@@ -222,7 +223,7 @@ describe('document persistence', () => {
     expect(boardFromDocument(kept!).valueAt(19, 19)).toBe(drawn.valueAt(19, 19));
 
     // 初回起動で編み図が一つも無いときに作る最初の編み図も、新しい大きさにする。
-    for (const document of await listDocuments()) await deleteDocument(document.id);
+    await clearStorage();
     const firstLaunch = await initializeStorage();
     expect(firstLaunch.documents.map((document) => [document.rows, document.cols])).toEqual([[150, 60]]);
   });
@@ -469,7 +470,7 @@ it('文書とブロックの不正な線は読み込みを失敗させず捨て�
   const lines = [valid, { ...valid, top: 2 }, { ...valid, bottom: 1 }, { ...valid, top: 4 }, { ...valid, bottom: 9 }, { ...valid, col: '1' }];
   const result = await importBackup(backupBlob({
     format: 'knitting-editor', version: 2, stitchCatalogVersion: 4,
-    documents: [{ name: '不正な線', rows: 8, cols: 4, cells: packedCells(new Array(32).fill(0)), guideLines: lines }],
+    documents: [{ name: '不正な線', rows: 8, cols: 4, cells: packedCells(Array.from({ length: 32 }, () => 0)), guideLines: lines }],
     blocks: [{ name: '不正な線', rows: 8, cols: 4, anchors: [], lines }],
   }));
   expect(result.documents[0].guideLines).toEqual([valid]);

@@ -3,7 +3,7 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { verifyWebAppManifest } from './check-dist.mjs';
+import { verifyCname, verifyWebAppManifest } from './check-dist.mjs';
 
 describe('verifyWebAppManifest', () => {
   it('accepts the manifest in the repository', async () => {
@@ -47,5 +47,20 @@ describe('verifyWebAppManifest', () => {
     ];
     const manifest = { name: '棒針編み図エディタ', short_name: '棒針編み図エディタ', lang: 'ja', start_url: '/', scope: '/', display: 'standalone', theme_color: '#3d7a4a', background_color: '#f3f0e8', icons: edit(icons) };
     expect(verifyWebAppManifest(JSON.stringify(manifest))).toBe('manifest.webmanifestのiconsが想定と違います');
+  });
+});
+
+describe('verifyCname', () => {
+  it('accepts the CNAME in the repository', async () => {
+    const cname = await readFile(join('public', 'CNAME'), 'utf8');
+    expect(verifyCname(cname)).toBeUndefined();
+  });
+
+  it.each(['knittingeditor.com', 'knittingeditor.com\n'])('accepts %j', (text) => {
+    expect(verifyCname(text)).toBeUndefined();
+  });
+
+  it.each(['', 'example.com\n', 'knittingeditor.com\n\n', ' knittingeditor.com\n', 'knittingeditor.com \n'])('reports %j', (text) => {
+    expect(verifyCname(text)).toBe('CNAMEがknittingeditor.comではありません');
   });
 });

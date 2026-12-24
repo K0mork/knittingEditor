@@ -6,12 +6,12 @@ import {
   APP_UPDATE_FIXTURE_MARKER_NAME,
   APP_UPDATE_FIXTURE_PRIMARY_NAME,
 } from '@knitting-editor/editor-core/storage/appUpdateFixtureData';
-import { boardFromDocument, createDocument, deleteBlock, deleteDocument, getSetting, listBlocks, listDocuments } from '@knitting-editor/editor-core/storage/database';
+import { boardFromDocument, createDocument, getSetting, listBlocks, listDocuments } from '@knitting-editor/editor-core/storage/database';
+import { clearStorage } from '@knitting-editor/editor-core/storage/database.test-helper';
 import { seedAppUpdateFixture } from './debugAppUpdateSeed';
 
 afterEach(async () => {
-  for (const document of await listDocuments()) await deleteDocument(document.id);
-  for (const block of await listBlocks()) await deleteBlock(block.id);
+  await clearStorage();
 });
 
 describe('seedAppUpdateFixture', () => {

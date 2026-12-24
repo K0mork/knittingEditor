@@ -1,6 +1,6 @@
 import { packCell } from '../model/Board';
 import { STITCH_BY_ID } from '../stitches/catalog';
-import type { ChartDocument } from './database';
+import type { ChartDocument } from './chartDocument';
 
 // 実測gzip/Base64 bytes: N=1 3959865/5279820, N=4 15837799/21117068,
 // N=8 31674947/42233264（日時のgzip差分は数byte）。N=16は上限で拒否される。

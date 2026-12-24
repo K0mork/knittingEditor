@@ -1,47 +1,16 @@
 import { Board } from '../../packages/editor-core/model/Board';
 import { expect, test, type Page } from './fixtures';
+import { storedCharts, updateFirstChart } from './storage-helpers';
 
 async function storedBoard(page: Page) {
-  return page.evaluate(async () => {
-    const request = indexedDB.open('knitting-editor-v2');
-    const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
-    });
-    try {
-      const get = db.transaction('documents').objectStore('documents').getAll();
-      const documents = await new Promise<Array<{ rows: number; cols: number; cells: ArrayBuffer }>>((resolve, reject) => {
-        get.onsuccess = () => resolve(get.result);
-        get.onerror = () => reject(get.error);
-      });
-      const { rows, cols, cells } = documents[0];
-      return { rows, cols, cells: [...new Uint32Array(cells)] };
-    } finally { db.close(); }
-  });
+  const { rows, cols, cells } = (await storedCharts(page))[0];
+  return { rows, cols, cells };
 }
 
 async function seedBoard(page: Page, board: Board) {
   await page.goto('/');
   await expect(page.getByLabel('編み図編集盤面')).toBeVisible();
-  await page.evaluate(async ({ rows, cols, cells }) => {
-    const request = indexedDB.open('knitting-editor-v2');
-    const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
-    });
-    try {
-      const transaction = db.transaction('documents', 'readwrite');
-      const done = new Promise<void>((resolve, reject) => {
-        transaction.oncomplete = () => resolve();
-        transaction.onerror = () => reject(transaction.error);
-        transaction.onabort = () => reject(transaction.error);
-      });
-      const store = transaction.objectStore('documents');
-      const get = store.getAll();
-      get.onsuccess = () => store.put({ ...get.result[0], rows, cols, cells: new Uint32Array(cells).buffer });
-      await done;
-    } finally { db.close(); }
-  }, { rows: board.rows, cols: board.cols, cells: [...board.cells] });
+  await updateFirstChart(page, { rows: board.rows, cols: board.cols, cells: [...board.cells] });
   await page.reload();
   await expect(page.getByLabel('編み図編集盤面')).toHaveAttribute('aria-label', new RegExp(`記号${board.occupiedStitchCount}個`));
 }

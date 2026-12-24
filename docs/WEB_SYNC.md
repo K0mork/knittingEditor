@@ -6,7 +6,7 @@ Web版とiOS版は同じリポジトリで管理する。以前の固定コミ�
 
 `ios/scripts/build-web.sh`は、ルートの`package-lock.json`で依存関係を導入し、`ios/Web`をルートworkspaceのVite・TypeScriptでビルドする。生成物は`ios/AppResources/Web/`に置くが、生成物自体はGit管理しない。Xcodeのpre-build scriptも同じスクリプトを呼び出す。
 
-ビルドをスキップするかどうかの入力ハッシュは、`ios/Web`、`packages`、ルートの`package.json`・`package-lock.json`・`tsconfig.base.json`・`vite.shared.ts`・`scripts/third-party-notices.mjs`、このスクリプト自身と`CONFIGURATION`を対象にする。リポジトリ全体を走査すると`.git`やテスト成果物の更新でスタンプが毎回変わり、さらに走査中に消えたファイルで`shasum`が失敗してビルドフェーズごと落ちる。テスト（`*.test.ts`・`*.test.tsx`）とMarkdownはbundleに入らないので、ハッシュ対象から外す。共通のビルド設定を新しいファイルへ切り出すときは、このハッシュ対象とCIの変更判定（`.github/workflows/ci.yml`の`changes`ジョブ）の両方へ必ず追加する。
+ビルドをスキップするかどうかの入力ハッシュは、`ios/Web`、`packages`、ルートの`package.json`・`package-lock.json`・`tsconfig.base.json`・`vite.shared.ts`・`scripts/third-party-notices.mjs`、このスクリプト自身と`CONFIGURATION`を対象にする。リポジトリ全体を走査すると`.git`やテスト成果物の更新でスタンプが毎回変わり、さらに走査中に消えたファイルで`shasum`が失敗してビルドフェーズごと落ちる。テスト（`*.test.ts`・`*.test.tsx`）とMarkdownはbundleに入らないので、ハッシュ対象から外す。共通のビルド設定を新しいファイルへ切り出すときは、このハッシュ対象と、CIの変更判定（`.github/workflows/ci.yml`の`changes`ジョブと`ios-full.yml`の`paths`）のすべてへ必ず追加する。
 
 ## 共通コードと複製の境界
 
@@ -64,7 +64,7 @@ Web版とiOS版は同じリポジトリで管理する。以前の固定コミ�
 - `src/`（Web固有）：旧Safari `localStorage`からの移行、GA4アナリティクス、アプリの案内を出す端末と閉じた記録（`appStoreNotice.test.tsx`）、iPhone・iPad Safariの共有シート判定と確認ダイアログ、Worker先読みローダー（`workerPrefetch.test.ts`）、端末内データの永続化を求める時機（`persistentStorage.test.ts`、`App.persistence.test.tsx`）、同一タブの内部リンク（使い方・編み図のテンプレート・プライバシーポリシー）の遷移前の保存確認と修飾キー付き・主ボタン以外のクリック（`App.guide.test.tsx`）。
 - `ios/Web/src/`（iOS固有）：ネイティブブリッジ、ネイティブ操作と入力欄のフォーカス監視（`nativeCommands.test.ts`）、自動保存間隔（`nativeEditorConfiguration.test.ts`）、アプリ内ダイアログ（`AppDialog.test.tsx`）、Proの購入状態と案内（`proStore.test.tsx`・`ProDialogs.test.tsx`・`App.pro.test.tsx`）、使い方ページ遷移前の保存確認（`App.guide.test.tsx`）、バックグラウンド移行前の保存（`App.backgroundSave.test.tsx`）、ネイティブズーム（`App.zoom.test.tsx`）、共有失敗時の案内（`shareResult.test.tsx`）、折り目の操作禁止帯（`nativeFold.test.ts`）、WebViewのviewport設定（`webViewBehaviors.test.ts`）、編集画面の文字サイズの上限（`textSizeCap.test.ts`）、`webReady`を編集画面が画面に出てから送ること（`editorReady.test.ts`）、起動の準備が10秒を過ぎたときの案内とその後の動き（`async.test.ts`・`App.lateStorage.test.tsx`）、使い方ページのバージョン表示（`guideVersion.test.ts`）とフッターのリンク（`guideFooter.test.ts`）、ファイル受け渡し（`platform.test.ts`）、ブリッジ経由の`.knit`入出力と`.knit`相互運用fixture（`backupInterchange.test.ts`、`ios/test-fixtures/`）。
 
-両ビルドのVitest設定は`*.test.tsx`に対応するが、対象ディレクトリは異なる。ルートの`npm test`は`packages/`の共通テストに加えて、`src/`のWeb固有テストと`scripts/`のリポジトリテストを実行する（CIでは`web`ジョブ）。iOS単独のVitestは`ios/Web/src/`の固有テストだけを実行し、共通テストは実行しない。
+両ビルドのVitest設定は`*.test.tsx`に対応するが、対象ディレクトリは異なる。ルートの`npm test`は`packages/`の共通テストに加えて、`src/`のWeb固有テストと`scripts/`のリポジトリテストを実行する（CIでは`unit`ジョブ）。iOS単独のVitestは`ios/Web/src/`の固有テストだけを実行し、共通テストは実行しない。テストの前の準備（`packages/editor-core/vitest.setup.ts`）は、`vite.shared.ts`から両ビルドで読む。
 
 ## 同期ではなく同時検証
 

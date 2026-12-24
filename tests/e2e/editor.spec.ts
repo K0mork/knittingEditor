@@ -3,6 +3,7 @@ import { delayAutosave, expectAutosaveDelayed, resizeBoardFromInitialView } from
 import { packCell } from '../../packages/editor-core/model/Board';
 import { STITCH_BY_KEY } from '../../packages/editor-core/stitches/catalog';
 import { downloadInsteadOfShare, expect, stubShareSheet, test, type Page } from './fixtures';
+import { storedCharts } from './storage-helpers';
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
@@ -107,25 +108,8 @@ async function showTopLeftCellAtCenter(page: import('@playwright/test').Page) {
 
 /** 保存の観測だけを行う。呼び出し側で期待する内容までpollする。 */
 async function storedCells(page: Page) {
-  return page.evaluate(async () => {
-    const request = indexedDB.open('knitting-editor-v2');
-    const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
-    });
-    try {
-      const get = db.transaction('documents').objectStore('documents').getAll();
-      const documents = await new Promise<Array<{ rows: number; cols: number; cells: ArrayBuffer; name: string }>>((resolve, reject) => {
-        get.onsuccess = () => resolve(get.result);
-        get.onerror = () => reject(get.error);
-      });
-      const { rows, cols, cells, name } = documents[0];
-      const values = [...new Uint32Array(cells)];
-      return { rows, cols, name, cells: values, filled: values.flatMap((value, index) => value ? [index] : []) };
-    } finally {
-      db.close();
-    }
-  });
+  const { rows, cols, name, cells } = (await storedCharts(page))[0];
+  return { rows, cols, name, cells, filled: cells.flatMap((value, index) => value ? [index] : []) };
 }
 
 test('keeps the board on screen when scrolled far, with edge cells reaching the center', async ({ page }) => {
@@ -436,17 +420,10 @@ test('hands PNG and PDF to the share sheet on iPhone Safari without leaving the 
 
 // 保存済みのセル全体を比べ、空として貼り付ける退行や余分なセルの変更も検出する。
 async function storedPackedCells(page: Page): Promise<number[]> {
-  return page.evaluate(async () => {
-    const request = indexedDB.open('knitting-editor-v2');
-    const db = await new Promise<IDBDatabase>((resolve) => { request.onsuccess = () => resolve(request.result); });
-    try {
-      const get = db.transaction('documents').objectStore('documents').getAll();
-      const docs = await new Promise<Array<{ name: string; cells: ArrayBuffer }>>((resolve) => { get.onsuccess = () => resolve(get.result); });
-      const activeName = document.querySelector('.app-document-name')!.textContent!;
-      const active = docs.find((doc) => activeName.startsWith(doc.name) && doc.name.includes('（復元）')) ?? docs[0];
-      return Array.from(new Uint32Array(active.cells));
-    } finally { db.close(); }
-  });
+  const activeName = (await page.locator('.app-document-name').textContent())!;
+  const documents = await storedCharts(page);
+  const active = documents.find((doc) => activeName.startsWith(doc.name) && doc.name.includes('（復元）')) ?? documents[0];
+  return active.cells;
 }
 
 /** `BoardCanvas.tsx`の既定の1マスの大きさ（初期表示では倍率を変えない）。 */
@@ -489,7 +466,7 @@ async function drawRealContent(page: Page) {
     const target = cellCenter(origin, 1, col);
     await page.mouse.click(target.x, target.y);
   }
-  const expected = new Array<number>(400).fill(0);
+  const expected = Array.from({ length: 400 }, () => 0);
   for (const [key, color, col] of [['knit', 0xc83264, 1], ['right_up_two_one', 0x2468ac, 2], ['erase', 0xabcdef, 4]] as const) {
     expected[20 + col] = packCell(STITCH_BY_KEY.get(key)!.id, color) >>> 0;
   }
@@ -885,6 +862,47 @@ for (const action of ['switch', 'restore'] as const) {
     await expect(page.locator('.toast')).toContainText('保存');
   });
 }
+
+test('explains why a switch stops when the autosave in progress fails', async ({ page }) => {
+  await page.getByRole('button', { name: '編み図', exact: true }).click();
+  await page.getByRole('button', { name: '新しい編み図を複製', exact: true }).click();
+  await expect(page.locator('.document')).toHaveCount(2);
+  const canvas = page.getByLabel('編み図編集盤面');
+
+  // 自動保存の書き込み中に別の編み図を選び、その直後に書き込みを1回だけ失敗させる。
+  await page.evaluate(() => {
+    const board = document.querySelector<HTMLCanvasElement>('.board-canvas')!;
+    board.setPointerCapture = () => {};
+    const original = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (this: IDBObjectStore, ...args: Parameters<IDBObjectStore['put']>) {
+      if (this.name !== 'documents') return original.apply(this, args);
+      IDBObjectStore.prototype.put = original;
+      document.querySelector<HTMLButtonElement>('.document:not(.active) .document-open')!.click();
+      throw new DOMException('test quota', 'QuotaExceededError');
+    };
+    const rect = board.getBoundingClientRect();
+    for (const type of ['pointerdown', 'pointerup']) {
+      board.dispatchEvent(new PointerEvent(type, {
+        bubbles: true, cancelable: true, pointerId: 7, pointerType: 'mouse',
+        clientX: rect.left + 75, clientY: rect.top + 75, button: 0, isPrimary: true,
+      }));
+    }
+  });
+
+  await expect(page.locator('.toast')).toHaveText('変更を保存できませんでした。バックアップを書き出してください。');
+  await expect(page.locator('.app-document-name')).toContainText('保存失敗');
+  await expect(page.locator('.app-document-name')).not.toContainText('コピー');
+  await expect(page.locator('.drawer')).toBeVisible();
+  await expect(canvas).toHaveAttribute('aria-label', /記号1個/);
+
+  // 保存できるようになってから選び直すと、止めた編集を保存して切り替える。
+  await page.locator('.document').filter({ hasText: 'コピー' }).locator('.document-open').click();
+  await expect(page.locator('.app-document-name')).toContainText('コピー');
+  await expect(canvas).toHaveAttribute('aria-label', /記号0個/);
+  await page.getByRole('button', { name: '編み図', exact: true }).click();
+  await page.locator('.document').filter({ hasNotText: 'コピー' }).locator('.document-open').click();
+  await expect(canvas).toHaveAttribute('aria-label', /記号1個/);
+});
 
 test('explains why a switch is blocked by an edit that lands during the save', async ({ page }) => {
   await page.getByRole('button', { name: '編み図', exact: true }).click();

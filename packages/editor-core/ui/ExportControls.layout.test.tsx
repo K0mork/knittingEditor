@@ -1,21 +1,18 @@
 import { act } from 'react';
-import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import { Board } from '../model/Board';
 import { pdfPageCount } from '../export/pdfLayout';
+import { createTestRoot } from '../util/reactRoot.test-helper';
 import { ExportControls } from './ExportControls';
 
-globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-
 it('warns above 100 tiled pages, passes A4 landscape options, and clears the warning in single-page mode', async () => {
-  const container = document.body.appendChild(document.createElement('div'));
-  const root = createRoot(container);
+  const { container, render, unmount } = createTestRoot();
   const board = new Board(1000, 1000);
   const onPdf = vi.fn();
   const warning = 'ページ数が多いため1ページ版もご検討ください';
   try {
-    await act(async () => root.render(<ExportControls board={board} revision={0} onPdf={onPdf} onPng={vi.fn()}
-      onBackup={vi.fn()} onRestore={vi.fn()} backupNote="" />));
+    await render(<ExportControls board={board} revision={0} onPdf={onPdf} onPng={vi.fn()}
+      onBackup={vi.fn()} onRestore={vi.fn()} backupNote="" />);
     const [layout, orientation] = container.querySelectorAll('select');
     const select = async (element: HTMLSelectElement, value: string) => {
       await act(async () => {
@@ -40,7 +37,6 @@ it('warns above 100 tiled pages, passes A4 landscape options, and clears the war
     expect(container.textContent).not.toContain(warning);
     expect(container.querySelectorAll('input[type="range"]')).toHaveLength(1);
   } finally {
-    await act(async () => root.unmount());
-    container.remove();
+    await unmount();
   }
 });
