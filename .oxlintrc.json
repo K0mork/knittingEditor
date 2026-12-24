@@ -29,5 +29,163 @@
     "coverage/",
     "test-results/",
     "playwright-report/"
+  ],
+  "overrides": [
+    {
+      "files": ["packages/editor-core/**"],
+      "rules": {
+        "no-restricted-imports": ["error", {
+          "patterns": [
+            { "regex": "^@knitting-editor/editor-core(?:/|$)", "message": "同じパッケージをパッケージ名でimportできません。相対パスでimportしてください。" }
+          ]
+        }]
+      }
+    },
+    {
+      "files": ["packages/editor-core/util/**"],
+      "excludeFiles": ["**/*.test.ts", "**/*.test.tsx", "**/*.test-helper.ts", "**/*TestHarness.tsx"],
+      "rules": {
+        "no-restricted-imports": ["error", {
+          "patterns": [
+            { "regex": "^\\.{1,2}/(?:.*/)?(stitches|model|drawing|export|canvas|storage|state|ui|analytics|analyticsFailure|chartProgress|platform)(?:/|\\.tsx?$|$)", "message": "util/はほかの層をimportできません（packages/editor-core/README.md「依存の向き」）。" },
+            { "regex": "^react(?:-dom)?(?:/|$)", "message": "この層ではreactとreact-domをimportできません（packages/editor-core/README.md「依存の向き」）。" },
+            { "regex": "\\.test-helper(?:\\.[cm]?[jt]sx?)?$", "message": "本番コードから*.test-helperをimportできません。" },
+            { "regex": "^@knitting-editor/editor-core(?:/|$)", "message": "同じパッケージをパッケージ名でimportできません。相対パスでimportしてください。" }
+          ]
+        }]
+      }
+    },
+    {
+      "files": ["packages/editor-core/stitches/**"],
+      "excludeFiles": ["**/*.test.ts", "**/*.test.tsx", "**/*.test-helper.ts", "**/*TestHarness.tsx"],
+      "rules": {
+        "no-restricted-imports": ["error", {
+          "patterns": [
+            { "regex": "^\\.{1,2}/(?:.*/)?(model|drawing|export|canvas|storage|state|ui|analytics|analyticsFailure|chartProgress|platform)(?:/|\\.tsx?$|$)", "message": "stitches/はutilだけをimportできます（packages/editor-core/README.md「依存の向き」）。" },
+            { "regex": "^react(?:-dom)?(?:/|$)", "message": "この層ではreactとreact-domをimportできません（packages/editor-core/README.md「依存の向き」）。" },
+            { "regex": "\\.test-helper(?:\\.[cm]?[jt]sx?)?$", "message": "本番コードから*.test-helperをimportできません。" },
+            { "regex": "^@knitting-editor/editor-core(?:/|$)", "message": "同じパッケージをパッケージ名でimportできません。相対パスでimportしてください。" }
+          ]
+        }]
+      }
+    },
+    {
+      "files": ["packages/editor-core/model/**"],
+      "excludeFiles": ["**/*.test.ts", "**/*.test.tsx", "**/*.test-helper.ts", "**/*TestHarness.tsx"],
+      "rules": {
+        "no-restricted-imports": ["error", {
+          "patterns": [
+            { "regex": "^\\.{1,2}/(?:.*/)?(drawing|export|canvas|storage|state|ui|analytics|analyticsFailure|chartProgress|platform)(?:/|\\.tsx?$|$)", "message": "model/はutil・stitchesだけをimportできます（packages/editor-core/README.md「依存の向き」）。" },
+            { "regex": "^react(?:-dom)?(?:/|$)", "message": "この層ではreactとreact-domをimportできません（packages/editor-core/README.md「依存の向き」）。" },
+            { "regex": "\\.test-helper(?:\\.[cm]?[jt]sx?)?$", "message": "本番コードから*.test-helperをimportできません。" },
+            { "regex": "^@knitting-editor/editor-core(?:/|$)", "message": "同じパッケージをパッケージ名でimportできません。相対パスでimportしてください。" }
+          ]
+        }]
+      }
+    },
+    {
+      "files": ["packages/editor-core/drawing/**"],
+      "excludeFiles": ["**/*.test.ts", "**/*.test.tsx", "**/*.test-helper.ts", "**/*TestHarness.tsx"],
+      "rules": {
+        "no-restricted-imports": ["error", {
+          "patterns": [
+            { "regex": "^\\.{1,2}/(?:.*/)?(export|canvas|storage|state|ui|analytics|analyticsFailure|chartProgress|platform)(?:/|\\.tsx?$|$)", "message": "drawing/はutil・stitches・modelだけをimportできます（packages/editor-core/README.md「依存の向き」）。" },
+            { "regex": "^react(?:-dom)?(?:/|$)", "message": "この層ではreactとreact-domをimportできません（packages/editor-core/README.md「依存の向き」）。" },
+            { "regex": "\\.test-helper(?:\\.[cm]?[jt]sx?)?$", "message": "本番コードから*.test-helperをimportできません。" },
+            { "regex": "^@knitting-editor/editor-core(?:/|$)", "message": "同じパッケージをパッケージ名でimportできません。相対パスでimportしてください。" }
+          ]
+        }]
+      }
+    },
+    {
+      "files": ["packages/editor-core/export/**"],
+      "excludeFiles": ["**/*.test.ts", "**/*.test.tsx", "**/*.test-helper.ts", "**/*TestHarness.tsx"],
+      "rules": {
+        "no-restricted-imports": ["error", {
+          "patterns": [
+            { "regex": "^\\.{1,2}/(?:.*/)?(canvas|storage|state|ui|analytics|analyticsFailure|chartProgress|platform)(?:/|\\.tsx?$|$)", "message": "export/はutil・stitches・model・drawingだけをimportできます（packages/editor-core/README.md「依存の向き」）。" },
+            { "regex": "^react(?:-dom)?(?:/|$)", "message": "この層ではreactとreact-domをimportできません（packages/editor-core/README.md「依存の向き」）。" },
+            { "regex": "\\.test-helper(?:\\.[cm]?[jt]sx?)?$", "message": "本番コードから*.test-helperをimportできません。" },
+            { "regex": "^@knitting-editor/editor-core(?:/|$)", "message": "同じパッケージをパッケージ名でimportできません。相対パスでimportしてください。" }
+          ]
+        }]
+      }
+    },
+    {
+      "files": ["packages/editor-core/canvas/**"],
+      "excludeFiles": ["**/*.test.ts", "**/*.test.tsx", "**/*.test-helper.ts", "**/*TestHarness.tsx"],
+      "rules": {
+        "no-restricted-imports": ["error", {
+          "patterns": [
+            { "regex": "^\\.{1,2}/(?:.*/)?(export|storage|state|ui|analytics|analyticsFailure|chartProgress|platform)(?:/|\\.tsx?$|$)", "message": "canvas/はutil・stitches・model・drawingだけをimportできます（packages/editor-core/README.md「依存の向き」）。" },
+            { "regex": "\\.test-helper(?:\\.[cm]?[jt]sx?)?$", "message": "本番コードから*.test-helperをimportできません。" },
+            { "regex": "^@knitting-editor/editor-core(?:/|$)", "message": "同じパッケージをパッケージ名でimportできません。相対パスでimportしてください。" }
+          ]
+        }]
+      }
+    },
+    {
+      "files": ["packages/editor-core/storage/**"],
+      "excludeFiles": ["**/*.test.ts", "**/*.test.tsx", "**/*.test-helper.ts", "**/*TestHarness.tsx"],
+      "rules": {
+        "no-restricted-imports": ["error", {
+          "patterns": [
+            { "regex": "^\\.{1,2}/(?:.*/)?(drawing|export|canvas|state|ui|analytics|analyticsFailure|chartProgress|platform)(?:/|\\.tsx?$|$)", "message": "storage/はutil・stitches・modelだけをimportできます（packages/editor-core/README.md「依存の向き」）。" },
+            { "regex": "^react(?:-dom)?(?:/|$)", "message": "この層ではreactとreact-domをimportできません（packages/editor-core/README.md「依存の向き」）。" },
+            { "regex": "\\.test-helper(?:\\.[cm]?[jt]sx?)?$", "message": "本番コードから*.test-helperをimportできません。" },
+            { "regex": "^@knitting-editor/editor-core(?:/|$)", "message": "同じパッケージをパッケージ名でimportできません。相対パスでimportしてください。" }
+          ]
+        }]
+      }
+    },
+    {
+      "files": ["packages/editor-core/state/**"],
+      "excludeFiles": ["**/*.test.ts", "**/*.test.tsx", "**/*.test-helper.ts", "**/*TestHarness.tsx"],
+      "rules": {
+        "no-restricted-imports": ["error", {
+          "patterns": [
+            { "regex": "^\\.{1,2}/(?:.*/)?(ui|analytics|analyticsFailure|chartProgress|platform)(?:/|\\.tsx?$|$)", "message": "state/はutil・stitches・model・drawing・export・canvas・storageだけをimportできます（packages/editor-core/README.md「依存の向き」）。" },
+            { "regex": "\\.test-helper(?:\\.[cm]?[jt]sx?)?$", "message": "本番コードから*.test-helperをimportできません。" },
+            { "regex": "^@knitting-editor/editor-core(?:/|$)", "message": "同じパッケージをパッケージ名でimportできません。相対パスでimportしてください。" }
+          ]
+        }]
+      }
+    },
+    {
+      "files": ["packages/editor-core/*.ts", "packages/editor-core/*.tsx"],
+      "excludeFiles": ["**/*.test.ts", "**/*.test.tsx", "**/*.test-helper.ts", "**/*TestHarness.tsx"],
+      "rules": {
+        "no-restricted-imports": ["error", {
+          "patterns": [
+            { "regex": "^\\.{1,2}/(?:.*/)?ui(?:/|\\.tsx?$|$)", "message": "ルートのファイルはuiをimportできません（packages/editor-core/README.md「依存の向き」）。" },
+            { "regex": "\\.test-helper(?:\\.[cm]?[jt]sx?)?$", "message": "本番コードから*.test-helperをimportできません。" },
+            { "regex": "^@knitting-editor/editor-core(?:/|$)", "message": "同じパッケージをパッケージ名でimportできません。相対パスでimportしてください。" }
+          ]
+        }]
+      }
+    },
+    {
+      "files": ["packages/editor-core/ui/**"],
+      "excludeFiles": ["**/*.test.ts", "**/*.test.tsx", "**/*.test-helper.ts", "**/*TestHarness.tsx"],
+      "rules": {
+        "no-restricted-imports": ["error", {
+          "patterns": [
+            { "regex": "\\.test-helper(?:\\.[cm]?[jt]sx?)?$", "message": "本番コードから*.test-helperをimportできません。" },
+            { "regex": "^@knitting-editor/editor-core(?:/|$)", "message": "同じパッケージをパッケージ名でimportできません。相対パスでimportしてください。" }
+          ]
+        }]
+      }
+    },
+    {
+      "files": ["src/**", "ios/Web/src/**"],
+      "excludeFiles": ["**/*.test.ts", "**/*.test.tsx", "**/*.test-helper.ts", "**/*TestHarness.tsx"],
+      "rules": {
+        "no-restricted-imports": ["error", {
+          "patterns": [
+            { "regex": "\\.test-helper(?:\\.[cm]?[jt]sx?)?$", "message": "本番コードから*.test-helperをimportできません。" }
+          ]
+        }]
+      }
+    }
   ]
 }

@@ -1,4 +1,4 @@
-import { normalizeGuideLines, type GuideLine } from '../model/guideLines';
+import { normalizeGuideLines } from '../model/guideLines';
 import { BackupLimitError, InvalidBackupError } from './backupErrors';
 import { openDB, unwrap, type DBSchema, type IDBPDatabase } from 'idb';
 import { Board, cellStitchId, packCell, type PatternBlock } from '../model/Board';
@@ -7,23 +7,9 @@ import { isRepresentableDateTime } from '../util/dateTime';
 import { compareDocuments } from './documentOrder';
 import { BACKUP_LIMITS } from './backupCodec';
 import { runBackupTask } from './backupTask';
+import type { ChartDocument, ImportBackupResult } from './chartDocument';
 export { BACKUP_LIMITS, UNREADABLE_BACKUP_MESSAGE } from './backupCodec';
-
-export interface ChartDocument {
-  id: string;
-  name: string;
-  rows: number;
-  cols: number;
-  cells: ArrayBuffer;
-  /**
-   * 盤面の地の色（`#rrggbb`）。選んでいない編み図には無く、白として描く（`backgroundColorOf`）。
-   * `.knit`にもそのまま入る。この項目を知らない古い版で読み込んでも、白い地で表示されるだけになる。
-   */
-  backgroundColor?: string;
-  guideLines?: GuideLine[];
-  createdAt: number;
-  updatedAt: number;
-}
+export type { ChartDocument, ImportBackupResult } from './chartDocument';
 
 interface SettingsRecord { key: string; value: string | boolean | number }
 
@@ -31,11 +17,6 @@ interface KnittingDB extends DBSchema {
   documents: { key: string; value: ChartDocument; indexes: { updatedAt: number } };
   blocks: { key: string; value: PatternBlock; indexes: { createdAt: number } };
   settings: { key: string; value: SettingsRecord };
-}
-
-export interface ImportBackupResult {
-  count: number;
-  documents: ChartDocument[];
 }
 
 const DB_NAME = 'knitting-editor-v2';

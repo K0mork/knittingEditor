@@ -5,7 +5,8 @@ import interopFixtureBase64 from '../../../ios/test-fixtures/knitting-editor-v2-
 import { renderThumbnail, ThumbnailCache } from '../model/thumbnail';
 import { STITCH_BY_KEY } from '../stitches/catalog';
 import { base64ToBytes } from '../util/base64';
-import { boardFromDocument, createDocument, exportBackup, importBackup, initializeStorage, listDocuments, type ChartDocument } from './database';
+import { boardFromDocument, createDocument, exportBackup, importBackup, initializeStorage, listDocuments } from './database';
+import type { ChartDocument } from './chartDocument';
 
 /**
  * 縮小画像は保存せず、保存済みのセル配列から作る。ここでは、保存形式を変えていないこと

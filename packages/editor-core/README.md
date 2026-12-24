@@ -7,19 +7,22 @@ Web版（ルートの`src/`）とiOS版（`ios/Web/src/`）が共有する実装
 
 | 範囲 | 内容 |
 |---|---|
-| `model/` | packed盤面、色、記号の配置、編み図一覧の縮小画像（`thumbnail.ts`）。ReactにもDOMにも依存しない。 |
-| `stitches/` | 記号カタログとベクター記号。`catalog.ts`と`glyphs.ts`は一体で扱う。 |
+| `model/` | packed盤面、色、記号の配置、編み図一覧の縮小画像（`thumbnail.ts`）。 |
+| `stitches/` | 記号カタログと、記号の定義・SVG・PDF描画命令。`catalog.ts`と`glyphs.ts`は一体で扱う。 |
+| `drawing/` | 盤面・PNG・PDFで共有するCanvas描画（記号、罫線、点線、番号の間引き）。Reactを使わない。 |
 | `storage/` | IndexedDBと`.knit`バックアップの入出力・検証。 |
 | `export/` | PNG描画、PDF Worker、PDFの用紙分割計算。Canvas APIを使う。 |
 | `canvas/` | 盤面のCanvasコンポーネント。Reactを使う。 |
 | `state/` | 編集セッション。読み込み・自動保存・即時保存・編み図切り替えを1本にまとめる。 |
 | `ui/` | 編集画面（`useEditorController.ts`が状態と操作、`EditorView.tsx`が画面）、記号ピッカー、盤面設定、出力設定と、それらが使う共通フック。 |
-| `util/` | エラー文言への変換、base64変換などの小さな共通処理。 |
+| `util/` | エラー文言への変換、base64変換、Workerの起動などの小さな共通処理。 |
 | `analytics.ts` | 分析イベントの受け口の型と、盤面寸法・件数のバケット。送信の実装は置かない。 |
+| `analyticsFailure.ts` | 例外を分析用の固定分類（`FAILURE_REASONS`）へ変換する。 |
+| `chartProgress.ts` | 制作量・編集日・編集後の出力の区分と端末内の重複排除。Web版で解析が有効なときだけ動かす。 |
 | `styles/` | 共通CSS。環境で変える寸法はカスタムプロパティで受け取る。 |
 | `platform.ts` | WebとiOSで実装が分かれるhost機能の型。 |
 
-`model/`はReactとDOMから独立させる。`export/`と`canvas/`はブラウザAPIを使うが、
+層の分け方とimportできる向きは「依存の向き」に従う。`export/`と`canvas/`はブラウザAPIを使うが、
 Web固有・iOS固有の分岐は持たない。分岐が要るものは`platform.ts`へ足すのではなく、
 まず各ビルド側に置けないかを検討する。`platform.ts`には、両方で実際に呼ばれる操作だけを置く。
 
@@ -31,6 +34,35 @@ PDFのページ数は`export/pdfLayout.ts`をPDF Workerと共有し、用紙寸�
 ここへ置かないもの: SEO、分析、旧Safari移行、`WKWebView`ブリッジ、Files・共有シート、
 そして`App.tsx`と`styles.css`（両ビルドで内容が異なる。`App.tsx`は共通の編集画面へ差分を渡すだけにする）。差分の一覧は
 [`docs/WEB_SYNC.md`](../../docs/WEB_SYNC.md)にある。
+
+## 依存の向き
+
+```
+util → stitches → model → drawing → { export, canvas, storage } → state → ルート（analytics.ts・analyticsFailure.ts・chartProgress.ts・platform.ts）→ ui
+```
+
+層は左にある層と自分自身だけをimportできる。`export`・`canvas`・`storage`は互いをimportせず、
+`storage`は`drawing`もimportしない。`util`・`stitches`・`model`・`drawing`・`export`・`storage`では
+`react`と`react-dom`を使わない。この向きは`npm run lint`（`.oxlintrc.json`の`no-restricted-imports`）が、
+`model`と`stitches`がDOM APIに依存しないことは`npm run typecheck`（`tsconfig.model.json`）が検査する。
+同じパッケージをパッケージ名でimportすることと、本番コードから`*.test-helper`をimportすることも禁止する。
+テスト（`*.test.ts(x)`・`*.test-helper.ts`・`*TestHarness.tsx`）は層の規則から除く。
+層のディレクトリを足すときは、`.oxlintrc.json`の各層の規則にも足す。
+
+## 変更するときに見る場所
+
+| 変えたいこと | 見る場所 |
+|---|---|
+| 記号を足す | `stitches/catalog.ts`・`stitches/glyphs.ts`（描画は`drawing/drawGlyph.ts`・`drawing/drawCell.ts`） |
+| 盤面の編集規則 | `model/Board.ts`・`model/BoardHistory.ts` |
+| 保存形式・移行 | `storage/database.ts`・`storage/chartDocument.ts`（旧`localStorage`からの移行はWeb版の`src/storage/database.ts`） |
+| `.knit` | `storage/backupCodec.ts`・`storage/backupTask.ts`・`storage/backup.worker.ts` |
+| PNG | `export/exporters.ts`・`export/annotations.ts`・`export/credit.ts` |
+| PDF | `export/pdf.worker.ts`・`export/pdfLayout.ts` |
+| 盤面の操作（ポインタ・表示位置） | `canvas/useBoardPointers.ts`・`canvas/useBoardViewport.ts`・`canvas/BoardCanvas.tsx` |
+| 編集画面の部品・操作 | `ui/useEditorController.ts`・`ui/EditorView.tsx` |
+| 計測 | `analytics.ts`・`analyticsFailure.ts`・`chartProgress.ts`（送信はWeb版の`src/analytics.ts`） |
+| 環境で違う処理 | `platform.ts`（実装はWeb版の`src/platform.ts`とiOS版の`ios/Web/src/platform.ts`） |
 
 ## 永続記号IDスナップショット
 

@@ -1,14 +1,14 @@
-import { drawGuideLine } from '../canvas/guideLines';
+import { drawGuideLine } from '../drawing/guideLines';
 import pdfWorkerUrl from './pdf.worker.ts?worker&url';
 import { createWorkerTask } from '../util/workerStarter';
 import { annotationHeights, exportLegend, type ExportAnnotations } from './annotations';
 import { packCell, type Board } from '../model/Board';
 import { boardSurface, DEFAULT_BACKGROUND_COLOR } from '../model/boardColors';
-import { drawCell } from '../stitches/drawCell';
-import { strokeGrid, type GridLineStyle } from '../canvas/strokeGrid';
+import { drawCell } from '../drawing/drawCell';
+import { strokeGrid, type GridLineStyle } from '../drawing/strokeGrid';
 import type { PdfLayoutOptions } from './pdfLayout';
 import type { PdfRequest, PdfResponse } from './pdf.worker';
-import { labelStride, showsLabel } from './labels';
+import { labelStride, showsLabel } from '../drawing/labels';
 import { PngCanvasError } from './pngErrors';
 import { CREDIT_NAME, CREDIT_URL, creditQr } from './credit';
 

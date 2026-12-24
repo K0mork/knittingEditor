@@ -3,7 +3,7 @@ import { createWorkerTask, WorkerVersionError, WorkerStartError, WorkerProcessin
 
 const fallback = '処理できませんでした。';
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
-function setup(failures: number) {
+function setup(failures: number, keepError?: (error: unknown) => boolean) {
   const urls: string[] = [];
   const terminate = vi.fn();
   const revoke = vi.fn();
@@ -24,7 +24,7 @@ function setup(failures: number) {
     }
     postMessage() { queueMicrotask(() => this.onmessage?.({ data: 'done' })); }
   });
-  const task = createWorkerTask('/worker.js');
+  const task = createWorkerTask('/worker.js', keepError);
   const receive = vi.fn((data: string) => `received ${data}`);
   const run = () => task.run<string, string>((worker) => worker.postMessage({}), receive, fallback);
   return { task, run, urls, revoke, terminate, download, isMissing, loader, receive };
@@ -224,6 +224,17 @@ it('marks response errors after ready as processing failures', async () => {
   await expect(state.task.run((worker) => worker.postMessage({}), () => {
     throw new Error('処理エラー');
   }, fallback)).rejects.toBeInstanceOf(WorkerProcessingError);
+});
+
+it('rejects only errors accepted by keepError without wrapping them', async () => {
+  class KeptError extends Error {}
+  const state = setup(0, (error) => error instanceof KeptError);
+  state.receive.mockImplementation(() => { throw new KeptError('元の文面'); });
+  const kept = await state.run().catch((error: unknown) => error);
+  expect(kept).toBeInstanceOf(KeptError);
+  expect(kept).toHaveProperty('message', '元の文面');
+  state.receive.mockImplementation(() => { throw new Error('包む文面'); });
+  await expect(state.run()).rejects.toBeInstanceOf(WorkerProcessingError);
 });
 
 it('ignores messages after the result and settles with the first response only', async () => {

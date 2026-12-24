@@ -4,9 +4,9 @@
 
 ## 共通コード
 
-`packages/editor-core`は、Web版とiOS版が共有する盤面モデル、記号カタログとベクター記号、IndexedDBと`.knit`入出力、PNG/PDF出力、盤面Canvasコンポーネント、そして編集画面そのもの（状態と操作の`ui/useEditorController.ts`、画面の`ui/EditorView.tsx`）を提供する。Web版の`src/`とアプリ版の`ios/Web/src/`は共通コードを直接importし、環境固有の差分だけを持つ。再エクスポートだけのファイルは置かない。共通コードのテストもこのパッケージに置き、ルートの`npm test`が実行する。
+`packages/editor-core`は、Web版とiOS版が共有する盤面モデル、記号カタログとベクター記号、盤面・PNG・PDFで共有する描画（`drawing/`）、IndexedDBと`.knit`入出力、PNG/PDF出力、盤面Canvasコンポーネント、そして編集画面そのもの（状態と操作の`ui/useEditorController.ts`、画面の`ui/EditorView.tsx`）を提供する。Web版の`src/`とアプリ版の`ios/Web/src/`は共通コードを直接importし、環境固有の差分だけを持つ。再エクスポートだけのファイルは置かない。共通コードのテストもこのパッケージに置き、ルートの`npm test`が実行する。
 
-`model/`はReactにもDOMにも依存させない。`export/`と`canvas/`はブラウザAPIを使うが、Web固有・iOS固有の分岐を持たない。共通化しないファイルとその理由は[`WEB_SYNC.md`](WEB_SYNC.md)の表を正とする。
+層の分け方とimportできる向きは[`packages/editor-core/README.md`](../packages/editor-core/README.md)の「依存の向き」を正とする。`export/`と`canvas/`はブラウザAPIを使うが、Web固有・iOS固有の分岐を持たない。共通化しないファイルとその理由は[`WEB_SYNC.md`](WEB_SYNC.md)の表を正とする。
 
 `packages/*`またはルートの依存・共通ビルド設定に変更がある場合は、マージ前にWeb検証とiOS Webの型検査・Vitestを行い、Simulatorを使うiOS検証はマージ後のFull iOS validationで行う（iOSアプリは手動リリースなので、マージ前のSimulatorは省く）。Web固有コードはWeb検証、iOS固有コードはiOS検証を行う。IndexedDBのDB名、アプリの固定origin、`.knit`の形式・バージョン・カタログバージョン、永続記号IDは互換試験なしに変更しない。
 
