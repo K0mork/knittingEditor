@@ -2,6 +2,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Board } from '../model/Board';
+import type { KnitRows } from '../model/knitProgress';
 import type { ChartDocument } from '../storage/database';
 import {
   mergeSavedDocument, useEditorSession, type EditorSession, type EditorSessionOptions, type SaveTrigger,
@@ -394,6 +395,35 @@ describe('useEditorSession', () => {
     await act(async () => { await view.session.switchDocument(chart('a', 10)); });
     expect(view.session.backgroundColor).toBe('#ffffff');
     await view.unmount();
+  });
+
+  it('flushes an unsaved row before replacing the progress store', async () => {
+    const write = vi.fn(async (_id: string, _rows: KnitRows): Promise<void> => undefined);
+    const storage = { read: vi.fn(async (_id: string): Promise<KnitRows> => ({})), write };
+    const view = await renderSession({ knitProgressStorage: storage });
+    try {
+      await act(async () => { await view.session.knitProgress!.load(); });
+      view.session.knitProgress!.progress.moveTo('pro', 3);
+      write.mockRejectedValueOnce(new Error('quota'));
+      await act(async () => { expect(await view.session.knitProgress!.flush()).toBe(false); });
+      await act(async () => { expect(await view.session.switchDocument(chart('b', 20))).toBe('switched'); });
+      expect(write.mock.calls.filter(([id]) => id === 'a')).toEqual([['a', { pro: 3 }], ['a', { pro: 3 }]]);
+      expect(view.session.activeDocument?.id).toBe('b');
+    } finally { await view.unmount(); }
+  });
+
+  it('still switches when retrying the unsaved row fails again', async () => {
+    const write = vi.fn(async (_id: string, _rows: KnitRows): Promise<void> => { throw new Error('quota'); });
+    const storage = { read: vi.fn(async (_id: string): Promise<KnitRows> => ({})), write };
+    const view = await renderSession({ knitProgressStorage: storage });
+    try {
+      await act(async () => { await view.session.knitProgress!.load(); });
+      view.session.knitProgress!.progress.moveTo('pro', 3);
+      await act(async () => { expect(await view.session.knitProgress!.flush()).toBe(false); });
+      await act(async () => { expect(await view.session.switchDocument(chart('b', 20))).toBe('switched'); });
+      expect(view.session.activeDocument?.id).toBe('b');
+      expect(write).toHaveBeenCalledTimes(2);
+    } finally { await view.unmount(); }
   });
 });
 

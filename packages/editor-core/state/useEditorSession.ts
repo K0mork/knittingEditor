@@ -178,17 +178,22 @@ export function useEditorSession(options: EditorSessionOptions): EditorSession {
   const writeDocument = useCallback(async (opened: ChartDocument, target: Board, trigger: SaveTrigger): Promise<SaveOutcome> => {
     const documentId = opened.id;
     const knit = knitProgressRef.current?.board === target ? knitProgressRef.current : undefined;
-    let document = opened;
-    if (knit && !knit.progress.loaded) {
-      // 段番号を読む前に段を増減した盤面だけを保存すると、段番号が古い並びのまま残る。
-      await knit.load();
-      if (activeDocumentRef.current?.id === documentId) document = activeDocumentRef.current;
-    }
+    const document = opened;
     const generation = editGenerationRef.current;
     let saved: ChartDocument;
     let knitRows: ReturnType<KnitProgressStore['rowsToSave']>;
     try {
-      saved = await saveDocument({ ...document, backgroundColor: backgroundRef.current }, target, () => (knitRows = knit?.rowsToSave()));
+      saved = await saveDocument({ ...document, backgroundColor: backgroundRef.current }, target, {
+        needsStoredRows: () => Boolean(knit && !knit.progress.loaded),
+        rows: (stored, isNewDocument) => {
+          if (!knit) return undefined;
+          // 段番号をまだ読み込んでいなければ、盤面と同じトランザクションで読んだ値から段の増減へ追従させる。
+          if (stored) knit.applyStoredRows(stored);
+          // 競合で新しい編み図になる場合は、新しい側に記録が無いので今の段番号をすべて書く。
+          knitRows = isNewDocument ? knit.allRows() : knit.rowsToSave();
+          return knitRows;
+        },
+      });
     } catch (error) {
       setSaveFailed(true);
       const reported = reportedFailureGenerationRef.current === generation;
@@ -341,6 +346,8 @@ export function useEditorSession(options: EditorSessionOptions): EditorSession {
       if (outcome === 'failed' || outcome === 'pending') return outcome;
     }
     const activeId = activeDocumentRef.current?.id;
+    // 段番号の保存に失敗していたら、切り替えで失わないよう一度だけ書き直す。再度の失敗では切り替えを止めない。
+    await knitProgressRef.current?.flush();
     const nextBoard = boardFromDocument(document);
     if (remember) await setSetting('activeDocumentId', document.id);
     // 設定の書き込み中にも描画・取り消しは届く。盤面と履歴を破棄せず再試行してもらう。

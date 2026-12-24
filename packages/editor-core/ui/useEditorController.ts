@@ -80,7 +80,15 @@ export interface EditorControllerOptions {
  * 戻り値は道具・パネル・編集・範囲・編み図・ブロック・出力・バックアップ・通知などの役割ごとにまとめる。
  */
 export function useEditorController(options: EditorControllerOptions) {
-  const { platform, askText, askConfirm } = options;
+  const { platform, askText: hostAskText, askConfirm: hostAskConfirm } = options;
+  // 開いている名前・確認のダイアログの数。編み進めモードへ入る処理が、その上に重ならないように見る。
+  const openPromptsRef = useRef(0);
+  const trackPrompt = useCallback(<T,>(answer: Promise<T>) => {
+    openPromptsRef.current += 1;
+    return answer.finally(() => { openPromptsRef.current -= 1; });
+  }, []);
+  const askText = useCallback<EditorControllerOptions['askText']>((...args) => trackPrompt(hostAskText(...args)), [hostAskText, trackPrompt]);
+  const askConfirm = useCallback<EditorControllerOptions['askConfirm']>((...args) => trackPrompt(hostAskConfirm(...args)), [hostAskConfirm, trackPrompt]);
   const { analytics, metric, trackerRef } = useEditorAnalytics({ sender: options.analytics });
   const recordedCellsRef = useRef<Uint32Array | undefined>(undefined);
   const tools = useEditorTools({ analytics });
@@ -135,13 +143,13 @@ export function useEditorController(options: EditorControllerOptions) {
 
   const saveFailedRef = useRef(session.saveFailed);
   saveFailedRef.current = session.saveFailed;
-  const backupReminder = useBackupReminder(activeDocument, session.saveFailed && session.dirty);
-  const { countEdit } = backupReminder;
-
   const reportFailure = createReportFailure({ analytics, notify, saveFailedRef });
   const { knitProgress } = session;
   const loadKnitProgress = useCallback(() => knitProgress?.load() ?? Promise.resolve(true), [knitProgress]);
-  const knit = useKnitMode({ activeDocumentId, loadProgress: loadKnitProgress, saveNow, notify });
+  const hasOpenPrompt = useCallback(() => openPromptsRef.current > 0, []);
+  const knit = useKnitMode({ activeDocumentId, loadProgress: loadKnitProgress, saveNow, notify, hasOpenPrompt });
+  const backupReminder = useBackupReminder(activeDocument, session.saveFailed && session.dirty, knit.active);
+  const { countEdit } = backupReminder;
   const { strokeChanged, commitStroke, changed, undo, redo } = useEditCommands({
     analytics, metric, markChanged, commitEdit, board, recordedCellsRef, countEdit, sessionUndo, sessionRedo, announce,
     setSelection: tools.setSelection, locked: knit.active,

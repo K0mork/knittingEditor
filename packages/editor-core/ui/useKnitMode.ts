@@ -13,6 +13,8 @@ export interface KnitModeOptions {
   loadProgress: () => Promise<boolean>;
   saveNow: () => Promise<SaveOutcome>;
   notify: (text: string) => void;
+  /** 名前や確認のダイアログを開いているか。開いていればモードへ入らない。 */
+  hasOpenPrompt?: () => boolean;
 }
 
 export interface KnitMode {
@@ -32,7 +34,7 @@ export interface KnitMode {
  * 盤面を書き換える経路を止めるのは、この状態を受け取る盤面・ショートカット・画面の側。
  * バックアップの復元などで別の編み図に替わったら、編集の状態へ戻す。
  */
-export function useKnitMode({ activeDocumentId, loadProgress, saveNow, notify }: KnitModeOptions): KnitMode {
+export function useKnitMode({ activeDocumentId, loadProgress, saveNow, notify, hasOpenPrompt }: KnitModeOptions): KnitMode {
   const [knitDocumentId, setKnitDocumentId] = useState<string>();
   // 別の編み図へ替わったら、描画中に状態を戻す。元の編み図へ戻っても編み進めモードを復活させない。
   if (knitDocumentId !== undefined && knitDocumentId !== activeDocumentId) setKnitDocumentId(undefined);
@@ -53,13 +55,15 @@ export function useKnitMode({ activeDocumentId, loadProgress, saveNow, notify }:
       if (outcome === 'pending' || outcome === 'failed') return false;
       // 保存を待つ間に別の編み図へ替わったら入らない。
       if (activeDocumentIdRef.current !== documentId) return false;
+      // 保存を待つ間に名前・確認のダイアログを開いていたら、その上にモードを重ねない。
+      if (hasOpenPrompt?.()) return false;
       prepare();
       setKnitDocumentId(documentId);
       return true;
     } finally {
       enteringRef.current = false;
     }
-  }, [loadProgress, saveNow, notify]);
+  }, [loadProgress, saveNow, notify, hasOpenPrompt]);
 
   const exit = useCallback(() => setKnitDocumentId(undefined), []);
 

@@ -5,6 +5,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import type { EditorAnalytics } from '../analytics';
 import { Board } from '../model/Board';
 import { SAVE_RESULT_UNKNOWN, type EditorPlatform } from '../platform';
+import * as database from '../storage/database';
 import { deleteBlock, initializeStorage, listBlocks, saveBlock, type ChartDocument } from '../storage/database';
 import { EditorView, GESTURE_HINT_DURATION_MS, watchHeaderLayout, type EditorViewProps } from './EditorView';
 import { saveErrorMessage, useEditorController, type EditorControllerOptions } from './useEditorController';
@@ -659,6 +660,71 @@ describe('EditorView knitting mode', () => {
     await click('編集に戻る');
     expect(editor().tools.mode).toBe('draw');
   });
+
+  it('ignores Ctrl/Cmd+V in knitting mode for a block copied before entering and keeps the tool mode', async () => {
+    const { container, click, editor } = await renderEditor({}, { knitting: {} });
+    const board = editor().session.board!;
+    await act(async () => {
+      board.place(0, 0, 'knit', '#123456');
+      editor().edits.changed();
+      editor().range.setSelection({ top: 0, left: 0, bottom: 0, right: 0 });
+    });
+    await act(async () => { editor().range.copySelection(); });
+    expect(editor().tools.mode).toBe('paste');
+    await click('編む');
+    await waitUntil(() => container.querySelector('.knit-row-controls') !== null);
+    expect(editor().tools.mode).toBe('draw');
+    const before = board.valueAt(0, 0);
+    for (const modifier of [{ ctrlKey: true }, { metaKey: true }]) {
+      await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'v', ...modifier })); });
+    }
+    await click('編集に戻る');
+    expect(editor().tools.mode).toBe('draw');
+    expect(board.valueAt(0, 0)).toBe(before);
+    expect(container.querySelector('.paste-actions')).toBeNull();
+  });
+
+  it.each(['askText', 'askConfirm'] as const)('stays in the editor when %s opens while entering waits for the save', async (kind) => {
+    let resolveText!: (value: string | null) => void;
+    let resolveConfirm!: (value: boolean) => void;
+    const askText = vi.fn(() => new Promise<string | null>((resolve) => { resolveText = resolve; }));
+    const askConfirm = vi.fn(() => new Promise<boolean>((resolve) => { resolveConfirm = resolve; }));
+    const ui = await renderEditor({ autosaveDelayMs: 60_000, askText, askConfirm }, { knitting: {} });
+    let saveStartedResolve!: () => void;
+    const saveStarted = new Promise<void>((resolve) => { saveStartedResolve = resolve; });
+    let releaseSave!: () => void;
+    const originalSave = database.saveDocument;
+    const saveSpy = vi.spyOn(database, 'saveDocument').mockImplementationOnce(async (...args) => {
+      saveStartedResolve();
+      await new Promise<void>((resolve) => { releaseSave = resolve; });
+      return originalSave(...args);
+    });
+    try {
+      await act(async () => {
+        ui.editor().session.board!.place(0, 0, 'knit', '#123456');
+        ui.editor().session.changed();
+      });
+      let entering!: Promise<boolean>;
+      await act(async () => { entering = ui.editor().knitting.enter(); });
+      await act(async () => {
+        await saveStarted;
+        if (kind === 'askText') void ui.editor().dialogs.askText('編み図名を入力してください', '名前');
+        else void ui.editor().dialogs.askConfirm('削除しますか？');
+      });
+      await act(async () => {
+        releaseSave();
+        expect(await entering).toBe(false);
+      });
+      expect(ui.editor().knitting.active).toBe(false);
+    } finally {
+      await act(async () => {
+        resolveText?.(null);
+        resolveConfirm?.(false);
+        await Promise.resolve();
+      });
+      saveSpy.mockRestore();
+    }
+  });
 });
 
 describe('EditorView knit rows', () => {
@@ -881,5 +947,22 @@ describe('EditorView knit full screen', () => {
     canvas.setPointerCapture = () => {};
     await tap(canvas, 300);
     expect(editor().knitting.row).toBe(1);
+  });
+
+  it('never reports the mode as inactive while entering and leaving full screen', async () => {
+    const onActiveChange = vi.fn();
+    const { container, click, editor } = await renderEditor({}, { knitting: { onActiveChange, chooseFullScreenOrientation: true } });
+    await click('編む');
+    await waitUntil(() => container.querySelector('.knit-row-controls') !== null);
+    expect(onActiveChange).toHaveBeenLastCalledWith(true);
+    const callsAfterEntering = onActiveChange.mock.calls.length;
+    await click('全画面（縦）');
+    expect(editor().knitting.fullScreen.active).toBe(true);
+    expect(onActiveChange.mock.calls.slice(callsAfterEntering)).not.toContainEqual([false]);
+    await act(async () => { container.querySelector<HTMLButtonElement>('button[aria-label="全画面を終える"]')!.click(); });
+    expect(editor().knitting.active).toBe(true);
+    expect(onActiveChange.mock.calls.slice(callsAfterEntering)).not.toContainEqual([false]);
+    await click('編集に戻る');
+    expect(onActiveChange).toHaveBeenLastCalledWith(false);
   });
 });

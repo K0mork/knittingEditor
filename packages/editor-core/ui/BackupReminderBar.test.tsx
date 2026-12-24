@@ -11,8 +11,8 @@ import {
 } from '../storage/database';
 import { AUTOSAVE_DELAY_MS } from '../state/useEditorSession';
 import { BACKUP_REMINDER_IDLE_MS } from '../state/useBackupReminder';
-import { EditorView } from './EditorView';
-import { useEditorController } from './useEditorController';
+import { EditorView, type EditorViewProps } from './EditorView';
+import { useEditorController, type EditorControllerOptions } from './useEditorController';
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean | undefined;
@@ -56,7 +56,12 @@ async function pointer(type: 'pointerdown' | 'pointerup' | 'pointercancel', poin
  * 編集画面を開く。`withHostNotice`ではホストの案内（Web版のアプリの案内に当たる）を渡し、
  * 案内の「閉じる」で渡すのをやめる。
  */
-async function renderEditor(saved: boolean | undefined = undefined, withHostNotice = false) {
+async function renderEditor(
+  saved: boolean | undefined = undefined,
+  withHostNotice = false,
+  options: Partial<EditorControllerOptions> = {},
+  view: Partial<Omit<EditorViewProps, 'editor'>> = {},
+) {
   const platform: EditorPlatform = {
     saveFile: vi.fn(async () => saved === undefined ? SAVE_RESULT_UNKNOWN : { saved: Promise.resolve(saved) }),
   };
@@ -66,13 +71,14 @@ async function renderEditor(saved: boolean | undefined = undefined, withHostNoti
       platform,
       askText: async () => null,
       askConfirm: async () => false,
+      ...options,
     });
     const [noticeShown, setNoticeShown] = useState(withHostNotice);
     const notice = noticeShown ? <section className="backup-reminder" aria-label="ホストの案内">
       <p>ホストからの案内</p>
       <button onClick={() => setNoticeShown(false)}>案内を閉じる</button>
     </section> : undefined;
-    return <EditorView editor={editor} renderTitle={(status) => <h1>{status}</h1>} backupNote="案内" notice={notice} />;
+    return <EditorView editor={editor} renderTitle={(status) => <h1>{status}</h1>} backupNote="案内" notice={notice} {...view} />;
   }
   const container = document.createElement('div');
   document.body.append(container);
@@ -242,6 +248,36 @@ describe('backup reminder', () => {
       await act(async () => { vi.advanceTimersByTime(AUTOSAVE_DELAY_MS); });
       await waitUntil(() => container.querySelector('h1')?.textContent?.includes('保存済み') === true);
       expect(notice()).not.toBeNull();
+      await act(async () => { vi.advanceTimersByTime(BACKUP_REMINDER_IDLE_MS); });
+      expect(notice()).toBeNull();
+    } finally {
+      failing.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it('clears a shown save failure when knitting starts after a successful save and does not bring it back', async () => {
+    await createDocument('編み進めの編み図');
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const failing = vi.spyOn(storage, 'saveDocument').mockRejectedValue(new DOMException('full', 'QuotaExceededError'));
+    try {
+      const { container, click } = await renderEditor(undefined, false, { knitAccess: 'pro' }, { knitting: {} });
+      const notice = () => container.querySelector('.backup-reminder[aria-label="保存の失敗"]');
+      await click('盤面');
+      await click('上に段');
+      await click('閉じる');
+      await act(async () => { vi.advanceTimersByTime(AUTOSAVE_DELAY_MS); });
+      await waitUntil(() => container.querySelector('h1')?.textContent?.includes('保存失敗') === true);
+      await act(async () => { vi.advanceTimersByTime(BACKUP_REMINDER_IDLE_MS); });
+      expect(notice()).not.toBeNull();
+
+      failing.mockRestore();
+      await click('編む');
+      await waitUntil(() => container.querySelector('.action-bar')?.textContent === '編集に戻る全画面');
+      expect(notice()).toBeNull();
+      // 編み進めモードを抜けた直後にも、成功済みの保存の失敗帯を戻さない。
+      await click('編集に戻る');
+      expect(notice()).toBeNull();
       await act(async () => { vi.advanceTimersByTime(BACKUP_REMINDER_IDLE_MS); });
       expect(notice()).toBeNull();
     } finally {
