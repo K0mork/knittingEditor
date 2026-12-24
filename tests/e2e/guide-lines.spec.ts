@@ -1,23 +1,5 @@
-import { resizeBoardFromInitialView } from './board-helpers';
-import { downloadInsteadOfShare, expect, test, type Page } from './fixtures';
-
-async function savedLines(page: Page) {
-  return page.evaluate(async () => {
-    const request = indexedDB.open('knitting-editor-v2');
-    const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
-    });
-    try {
-      const get = db.transaction('documents').objectStore('documents').getAll();
-      const documents = await new Promise<Array<{ guideLines?: Array<{ col: number; top: number; bottom: number }> }>>((resolve, reject) => {
-        get.onsuccess = () => resolve(get.result);
-        get.onerror = () => reject(get.error);
-      });
-      return documents.flatMap((document) => document.guideLines ?? []);
-    } finally { db.close(); }
-  });
-}
+import { resizeBoardFromInitialView, savedLines } from './board-helpers';
+import { downloadInsteadOfShare, expect, test } from './fixtures';
 
 for (const input of ['tap', 'drag'] as const) {
   test(`線を${input}で引き、保存・再読み込み・消去・履歴に反映する`, { tag: '@wide' }, async ({ page }) => {
