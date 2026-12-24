@@ -160,6 +160,13 @@ describe('checkLiveSite', () => {
     expect(lines.log[0]).toContain('/icon-512-maskable.png: HTTP 404');
   });
 
+  it('reports analytics.js of the static pages when it is gone', async () => {
+    const site = fakeSite({ overrides: { '/analytics.js': () => new Response('gone', { status: 404 }) } });
+    const { lines, deps } = recorder();
+    await expect(checkLiveSite({ origin: ORIGIN, attempts: 1, intervalMs: 0 }, { ...deps, fetch: site.fetch })).resolves.toBe(false);
+    expect(lines.log[0]).toBe('attempt 1/1:\n  /analytics.js: HTTP 404');
+  });
+
   it('reports a file of the listed versions that the site no longer returns', async () => {
     const site = fakeSite({ overrides: { '/assets/index-old.js': () => new Response('gone', { status: 404 }) } });
     const { lines, deps } = recorder();

@@ -20,6 +20,8 @@ const MANIFEST = {
     { src: '/icon-512-maskable.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
   ],
 };
+// 公開元のドメイン。配信物のCNAMEはこの値だけにする。
+const CNAME = 'knittingeditor.com';
 
 /** 配信物のmanifestの内容を確かめる。問題の説明を返す（問題がなければ`undefined`）。 */
 export function verifyWebAppManifest(text) {
@@ -36,9 +38,16 @@ export function verifyWebAppManifest(text) {
   return problems.length > 0 ? `manifest.webmanifestの${problems.join('・')}が想定と違います` : undefined;
 }
 
+/** 配信物のCNAMEが公開元のドメインだけを指すか確かめる。問題の説明を返す（問題がなければ`undefined`）。 */
+export function verifyCname(text) {
+  return text === CNAME || text === `${CNAME}\n` ? undefined : `CNAMEが${CNAME}ではありません`;
+}
+
 async function main() {
-  const required = ['index.html', 'robots.txt', 'sitemap.xml', 'llms.txt', 'favicon.ico', 'icon-192.png', 'icon-512.png', 'icon-512-maskable.png', 'apple-touch-icon.png', 'og-image.png', 'app-store-badge.svg', 'analytics.js', 'manifest.webmanifest', 'guide/index.html', 'templates/index.html', 'stitches/index.html', 'chart-basics/index.html', 'support/index.html', 'privacy/index.html', 'privacy/app/index.html', 'third-party-notices/index.html'];
+  const required = ['index.html', 'robots.txt', 'sitemap.xml', 'llms.txt', 'favicon.ico', 'icon-192.png', 'icon-512.png', 'icon-512-maskable.png', 'apple-touch-icon.png', 'og-image.png', 'app-store-badge.svg', 'analytics.js', 'CNAME', 'manifest.webmanifest', 'guide/index.html', 'templates/index.html', 'stitches/index.html', 'chart-basics/index.html', 'support/index.html', 'privacy/index.html', 'privacy/app/index.html', 'third-party-notices/index.html'];
   for (const file of required) await stat(join('dist', file));
+  const cnameProblem = verifyCname(await readFile(join('dist', 'CNAME'), 'utf8'));
+  if (cnameProblem) throw new Error(cnameProblem);
   const assets = await readdir(join('dist', 'assets'));
 
   const ogImage = await readFile(join('dist', 'og-image.png'));
