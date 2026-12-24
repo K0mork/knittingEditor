@@ -17,5 +17,5 @@
   - `tests/e2e/backup-pipeline.spec.ts`の20件のバックアップのテストは、復元が速く終わると、処理中の表示を見に行く前に消えて失敗することがあった（手元の3並列で1回）。表示が出たことをページの中で記録して確かめる形にした。表示を出さないようにすると失敗することを確かめた。
 - 検証:
   - `npm run typecheck`、`npm run lint`、`npm test`（111ファイル・1338件）、`sh ios/scripts/check-app-store-docs.sh`、`npm run build`、`npm run check:dist`が成功した。
-  - `CI=1 npm run test:e2e`（3並列）: 546件成功、8件skip、上のテスト1件が失敗した。直した後は、そのテストを3プロジェクトで6回ずつ実行して18回とも成功した。
+  - `CI=1 npm run test:e2e`（3並列）: 546件成功、8件skip、上のテスト1件が失敗した。直した後は、そのテストを3プロジェクトで6回ずつ実行して18回とも成功し、全体も547件成功、8件skipだった。
 - デプロイ影響: ワークフローと`playwright.config.ts`の変更なので、マージ後の`main`のrunでPagesへの配信も走る。配信する中身は変わらない。そのrunで、`unit`・`web`・`ci-gate`・`deploy`・`smoke`が成功し、`ios`がskipされることと、`Full iOS validation`の`release_archive`がXcode 27.3で成功することを確かめる。
