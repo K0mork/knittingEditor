@@ -47,7 +47,7 @@
       "rules": {
         "no-restricted-imports": ["error", {
           "patterns": [
-            { "regex": "(^|/)\\.\\./(stitches|model|drawing|export|canvas|storage|state|ui|analytics|analyticsFailure|chartProgress|platform)(?:/|\\.tsx?$|$)", "message": "util/はほかの層をimportできません（packages/editor-core/README.md「依存の向き」）。" },
+            { "regex": "^\\.{1,2}/(?:.*/)?(stitches|model|drawing|export|canvas|storage|state|ui|analytics|analyticsFailure|chartProgress|platform)(?:/|\\.tsx?$|$)", "message": "util/はほかの層をimportできません（packages/editor-core/README.md「依存の向き」）。" },
             { "regex": "^react(?:-dom)?(?:/|$)", "message": "この層ではreactとreact-domをimportできません（packages/editor-core/README.md「依存の向き」）。" },
             { "regex": "\\.test-helper(?:\\.[cm]?[jt]sx?)?$", "message": "本番コードから*.test-helperをimportできません。" },
             { "regex": "^@knitting-editor/editor-core(?:/|$)", "message": "同じパッケージをパッケージ名でimportできません。相対パスでimportしてください。" }
@@ -61,7 +61,7 @@
       "rules": {
         "no-restricted-imports": ["error", {
           "patterns": [
-            { "regex": "(^|/)\\.\\./(model|drawing|export|canvas|storage|state|ui|analytics|analyticsFailure|chartProgress|platform)(?:/|\\.tsx?$|$)", "message": "stitches/はutilだけをimportできます（packages/editor-core/README.md「依存の向き」）。" },
+            { "regex": "^\\.{1,2}/(?:.*/)?(model|drawing|export|canvas|storage|state|ui|analytics|analyticsFailure|chartProgress|platform)(?:/|\\.tsx?$|$)", "message": "stitches/はutilだけをimportできます（packages/editor-core/README.md「依存の向き」）。" },
             { "regex": "^react(?:-dom)?(?:/|$)", "message": "この層ではreactとreact-domをimportできません（packages/editor-core/README.md「依存の向き」）。" },
             { "regex": "\\.test-helper(?:\\.[cm]?[jt]sx?)?$", "message": "本番コードから*.test-helperをimportできません。" },
             { "regex": "^@knitting-editor/editor-core(?:/|$)", "message": "同じパッケージをパッケージ名でimportできません。相対パスでimportしてください。" }
@@ -75,7 +75,7 @@
       "rules": {
         "no-restricted-imports": ["error", {
           "patterns": [
-            { "regex": "(^|/)\\.\\./(drawing|export|canvas|storage|state|ui|analytics|analyticsFailure|chartProgress|platform)(?:/|\\.tsx?$|$)", "message": "model/はutil・stitchesだけをimportできます（packages/editor-core/README.md「依存の向き」）。" },
+            { "regex": "^\\.{1,2}/(?:.*/)?(drawing|export|canvas|storage|state|ui|analytics|analyticsFailure|chartProgress|platform)(?:/|\\.tsx?$|$)", "message": "model/はutil・stitchesだけをimportできます（packages/editor-core/README.md「依存の向き」）。" },
             { "regex": "^react(?:-dom)?(?:/|$)", "message": "この層ではreactとreact-domをimportできません（packages/editor-core/README.md「依存の向き」）。" },
             { "regex": "\\.test-helper(?:\\.[cm]?[jt]sx?)?$", "message": "本番コードから*.test-helperをimportできません。" },
             { "regex": "^@knitting-editor/editor-core(?:/|$)", "message": "同じパッケージをパッケージ名でimportできません。相対パスでimportしてください。" }
@@ -89,7 +89,7 @@
       "rules": {
         "no-restricted-imports": ["error", {
           "patterns": [
-            { "regex": "(^|/)\\.\\./(export|canvas|storage|state|ui|analytics|analyticsFailure|chartProgress|platform)(?:/|\\.tsx?$|$)", "message": "drawing/はutil・stitches・modelだけをimportできます（packages/editor-core/README.md「依存の向き」）。" },
+            { "regex": "^\\.{1,2}/(?:.*/)?(export|canvas|storage|state|ui|analytics|analyticsFailure|chartProgress|platform)(?:/|\\.tsx?$|$)", "message": "drawing/はutil・stitches・modelだけをimportできます（packages/editor-core/README.md「依存の向き」）。" },
             { "regex": "^react(?:-dom)?(?:/|$)", "message": "この層ではreactとreact-domをimportできません（packages/editor-core/README.md「依存の向き」）。" },
             { "regex": "\\.test-helper(?:\\.[cm]?[jt]sx?)?$", "message": "本番コードから*.test-helperをimportできません。" },
             { "regex": "^@knitting-editor/editor-core(?:/|$)", "message": "同じパッケージをパッケージ名でimportできません。相対パスでimportしてください。" }
@@ -103,7 +103,7 @@
       "rules": {
         "no-restricted-imports": ["error", {
           "patterns": [
-            { "regex": "(^|/)\\.\\./(canvas|storage|state|ui|analytics|analyticsFailure|chartProgress|platform)(?:/|\\.tsx?$|$)", "message": "export/はutil・stitches・model・drawingだけをimportできます（packages/editor-core/README.md「依存の向き」）。" },
+            { "regex": "^\\.{1,2}/(?:.*/)?(canvas|storage|state|ui|analytics|analyticsFailure|chartProgress|platform)(?:/|\\.tsx?$|$)", "message": "export/はutil・stitches・model・drawingだけをimportできます（packages/editor-core/README.md「依存の向き」）。" },
             { "regex": "^react(?:-dom)?(?:/|$)", "message": "この層ではreactとreact-domをimportできません（packages/editor-core/README.md「依存の向き」）。" },
             { "regex": "\\.test-helper(?:\\.[cm]?[jt]sx?)?$", "message": "本番コードから*.test-helperをimportできません。" },
             { "regex": "^@knitting-editor/editor-core(?:/|$)", "message": "同じパッケージをパッケージ名でimportできません。相対パスでimportしてください。" }
@@ -117,7 +117,7 @@
       "rules": {
         "no-restricted-imports": ["error", {
           "patterns": [
-            { "regex": "(^|/)\\.\\./(export|storage|state|ui|analytics|analyticsFailure|chartProgress|platform)(?:/|\\.tsx?$|$)", "message": "canvas/はutil・stitches・model・drawingだけをimportできます（packages/editor-core/README.md「依存の向き」）。" },
+            { "regex": "^\\.{1,2}/(?:.*/)?(export|storage|state|ui|analytics|analyticsFailure|chartProgress|platform)(?:/|\\.tsx?$|$)", "message": "canvas/はutil・stitches・model・drawingだけをimportできます（packages/editor-core/README.md「依存の向き」）。" },
             { "regex": "\\.test-helper(?:\\.[cm]?[jt]sx?)?$", "message": "本番コードから*.test-helperをimportできません。" },
             { "regex": "^@knitting-editor/editor-core(?:/|$)", "message": "同じパッケージをパッケージ名でimportできません。相対パスでimportしてください。" }
           ]
@@ -130,7 +130,7 @@
       "rules": {
         "no-restricted-imports": ["error", {
           "patterns": [
-            { "regex": "(^|/)\\.\\./(drawing|export|canvas|state|ui|analytics|analyticsFailure|chartProgress|platform)(?:/|\\.tsx?$|$)", "message": "storage/はutil・stitches・modelだけをimportできます（packages/editor-core/README.md「依存の向き」）。" },
+            { "regex": "^\\.{1,2}/(?:.*/)?(drawing|export|canvas|state|ui|analytics|analyticsFailure|chartProgress|platform)(?:/|\\.tsx?$|$)", "message": "storage/はutil・stitches・modelだけをimportできます（packages/editor-core/README.md「依存の向き」）。" },
             { "regex": "^react(?:-dom)?(?:/|$)", "message": "この層ではreactとreact-domをimportできません（packages/editor-core/README.md「依存の向き」）。" },
             { "regex": "\\.test-helper(?:\\.[cm]?[jt]sx?)?$", "message": "本番コードから*.test-helperをimportできません。" },
             { "regex": "^@knitting-editor/editor-core(?:/|$)", "message": "同じパッケージをパッケージ名でimportできません。相対パスでimportしてください。" }
@@ -144,7 +144,7 @@
       "rules": {
         "no-restricted-imports": ["error", {
           "patterns": [
-            { "regex": "(^|/)\\.\\./(ui|analytics|analyticsFailure|chartProgress|platform)(?:/|\\.tsx?$|$)", "message": "state/はutil・stitches・model・drawing・export・canvas・storageだけをimportできます（packages/editor-core/README.md「依存の向き」）。" },
+            { "regex": "^\\.{1,2}/(?:.*/)?(ui|analytics|analyticsFailure|chartProgress|platform)(?:/|\\.tsx?$|$)", "message": "state/はutil・stitches・model・drawing・export・canvas・storageだけをimportできます（packages/editor-core/README.md「依存の向き」）。" },
             { "regex": "\\.test-helper(?:\\.[cm]?[jt]sx?)?$", "message": "本番コードから*.test-helperをimportできません。" },
             { "regex": "^@knitting-editor/editor-core(?:/|$)", "message": "同じパッケージをパッケージ名でimportできません。相対パスでimportしてください。" }
           ]
@@ -152,17 +152,12 @@
       }
     },
     {
-      "files": [
-        "packages/editor-core/analytics.ts",
-        "packages/editor-core/analyticsFailure.ts",
-        "packages/editor-core/chartProgress.ts",
-        "packages/editor-core/platform.ts"
-      ],
+      "files": ["packages/editor-core/*.ts", "packages/editor-core/*.tsx"],
       "excludeFiles": ["**/*.test.ts", "**/*.test.tsx", "**/*.test-helper.ts", "**/*TestHarness.tsx"],
       "rules": {
         "no-restricted-imports": ["error", {
           "patterns": [
-            { "regex": "(^|/)(?:\\.\\.?/)+ui(?:/|\\.tsx?$|$)", "message": "ルートのファイルはuiをimportできません（packages/editor-core/README.md「依存の向き」）。" },
+            { "regex": "^\\.{1,2}/(?:.*/)?ui(?:/|\\.tsx?$|$)", "message": "ルートのファイルはuiをimportできません（packages/editor-core/README.md「依存の向き」）。" },
             { "regex": "\\.test-helper(?:\\.[cm]?[jt]sx?)?$", "message": "本番コードから*.test-helperをimportできません。" },
             { "regex": "^@knitting-editor/editor-core(?:/|$)", "message": "同じパッケージをパッケージ名でimportできません。相対パスでimportしてください。" }
           ]

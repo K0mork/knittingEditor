@@ -6,12 +6,16 @@
   },
   "include": [
     "packages/editor-core/model/**/*.ts",
-    "packages/editor-core/stitches/**/*.ts"
+    "packages/editor-core/model/**/*.tsx",
+    "packages/editor-core/stitches/**/*.ts",
+    "packages/editor-core/stitches/**/*.tsx"
   ],
   "exclude": [
     "packages/editor-core/model/**/*.test.ts",
+    "packages/editor-core/model/**/*.test.tsx",
     "packages/editor-core/model/**/*.test-helper.ts",
     "packages/editor-core/stitches/**/*.test.ts",
+    "packages/editor-core/stitches/**/*.test.tsx",
     "packages/editor-core/stitches/**/*.test-helper.ts"
   ]
 }
