@@ -59,6 +59,44 @@ it.each(['session', 'controller'] as const)('keeps edits and history during the 
   } finally { await view.unmount(); }
 });
 
+it.each(['autosave', 'background'] as const)('explains why a switch stops when the %s it waited for fails', async (trigger) => {
+  const view = await renderEditor();
+  const board = view.editor.session.board!;
+  let fail!: () => void;
+  vi.spyOn(database, 'saveDocument').mockImplementationOnce(() => new Promise((_resolve, reject) => {
+    fail = () => reject(new DOMException('test quota', 'QuotaExceededError'));
+  }));
+  try {
+    await act(async () => {
+      board.place(0, 0, 'knit', '#123456');
+      view.editor.session.changed();
+      view.editor.session.commitEdit();
+    });
+    let saving!: Promise<unknown>;
+    let switching!: Promise<unknown>;
+    await act(async () => { saving = view.editor.session.saveNow(trigger); });
+    await act(async () => { switching = view.editor.charts.switchDocument(view.other); });
+    expect(view.editor.notices.message).toBe('');
+    await act(async () => {
+      fail();
+      expect(await saving).toBe('failed');
+      expect(await switching).toBe('failed');
+    });
+    expect(view.editor.notices.message).toBe('変更を保存できませんでした。バックアップを書き出してください。');
+    // 止めた切り替えは、未保存の盤面と履歴を残す。
+    expect(view.editor.session.activeDocument?.id).toBe(view.source.id);
+    expect(view.editor.session.board).toBe(board);
+    expect(board.valueAt(0, 0)).not.toBe(0);
+    expect(view.editor.session.canUndo).toBe(true);
+    expect(view.editor.session.dirty).toBe(true);
+    expect(view.editor.session.saveFailed).toBe(true);
+    // 保存できるようになれば、その編集を保存してから切り替える。
+    await act(async () => { expect(await view.editor.charts.switchDocument(view.other)).toBe('switched'); });
+    const saved = (await database.listDocuments()).find((item) => item.id === view.source.id)!;
+    expect(new Uint32Array(saved.cells)[0]).toBe(board.valueAt(0, 0));
+  } finally { await view.unmount(); }
+});
+
 it.each(['draw', 'undo'] as const)('saves %s arriving while a new document is created', async (edit) => {
   const view = await renderEditor();
   const board = view.editor.session.board!;

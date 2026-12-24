@@ -863,6 +863,47 @@ for (const action of ['switch', 'restore'] as const) {
   });
 }
 
+test('explains why a switch stops when the autosave in progress fails', async ({ page }) => {
+  await page.getByRole('button', { name: '編み図', exact: true }).click();
+  await page.getByRole('button', { name: '新しい編み図を複製', exact: true }).click();
+  await expect(page.locator('.document')).toHaveCount(2);
+  const canvas = page.getByLabel('編み図編集盤面');
+
+  // 自動保存の書き込み中に別の編み図を選び、その直後に書き込みを1回だけ失敗させる。
+  await page.evaluate(() => {
+    const board = document.querySelector<HTMLCanvasElement>('.board-canvas')!;
+    board.setPointerCapture = () => {};
+    const original = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (this: IDBObjectStore, ...args: Parameters<IDBObjectStore['put']>) {
+      if (this.name !== 'documents') return original.apply(this, args);
+      IDBObjectStore.prototype.put = original;
+      document.querySelector<HTMLButtonElement>('.document:not(.active) .document-open')!.click();
+      throw new DOMException('test quota', 'QuotaExceededError');
+    };
+    const rect = board.getBoundingClientRect();
+    for (const type of ['pointerdown', 'pointerup']) {
+      board.dispatchEvent(new PointerEvent(type, {
+        bubbles: true, cancelable: true, pointerId: 7, pointerType: 'mouse',
+        clientX: rect.left + 75, clientY: rect.top + 75, button: 0, isPrimary: true,
+      }));
+    }
+  });
+
+  await expect(page.locator('.toast')).toHaveText('変更を保存できませんでした。バックアップを書き出してください。');
+  await expect(page.locator('.app-document-name')).toContainText('保存失敗');
+  await expect(page.locator('.app-document-name')).not.toContainText('コピー');
+  await expect(page.locator('.drawer')).toBeVisible();
+  await expect(canvas).toHaveAttribute('aria-label', /記号1個/);
+
+  // 保存できるようになってから選び直すと、止めた編集を保存して切り替える。
+  await page.locator('.document').filter({ hasText: 'コピー' }).locator('.document-open').click();
+  await expect(page.locator('.app-document-name')).toContainText('コピー');
+  await expect(canvas).toHaveAttribute('aria-label', /記号0個/);
+  await page.getByRole('button', { name: '編み図', exact: true }).click();
+  await page.locator('.document').filter({ hasNotText: 'コピー' }).locator('.document-open').click();
+  await expect(canvas).toHaveAttribute('aria-label', /記号1個/);
+});
+
 test('explains why a switch is blocked by an edit that lands during the save', async ({ page }) => {
   await page.getByRole('button', { name: '編み図', exact: true }).click();
   await page.getByRole('button', { name: '新しい編み図を複製', exact: true }).click();
