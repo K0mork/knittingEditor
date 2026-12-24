@@ -46,6 +46,20 @@ describe('failedTests', () => {
   it('returns nothing for a failure outside the tests', () => {
     expect(failedTests('xcodebuild: error: Unable to find a device matching the provided destination specifier')).toEqual([]);
   });
+
+  it('keeps the last result of a retried test but always keeps one that exceeded the time allowance', () => {
+    const log = [
+      "Test Case '-[X testRetried]' failed (10.000 seconds).",
+      "Test Case '-[X testRetried]' passed (2.000 seconds).",
+      "Test Case '-[X testSkipped]' failed (10.000 seconds).",
+      "Test Case '-[X testSkipped]' skipped (0.001 seconds).",
+      "Test Case '-[X testExceeded]' exceeded execution time allowance of 3 minutes. The test may have hung.",
+      "Test Case '-[X testExceeded]' passed (200.000 seconds).",
+      "Test Case '-[X testFailedTwice]' failed (10.000 seconds).",
+      "Test Case '-[X testFailedTwice]' failed (11.000 seconds).",
+    ].join('\n');
+    expect(failedTests(log)).toEqual(['X/testExceeded', 'X/testFailedTwice']);
+  });
 });
 
 describe('findRecurring', () => {
@@ -111,16 +125,24 @@ describe('issueBody', () => {
 
 const html = (id) => `https://github.com/o/r/actions/runs/${id}`;
 
-function fakeGitHub({ attempt = 1, runs = [], jobs, logs, issues = [] }) {
+const iphoneJob = 'ios_full (iPhone 17)';
+const ipadJob = 'ios_full (iPad (A16))';
+const timeoutAnnotation = { message: 'The job has exceeded the maximum execution time of 45m0s' };
+
+function fakeGitHub({ attempt = 1, conclusion = 'failure', runs = [], jobs, logs, annotations = {}, issues = [] }) {
   const posts = [];
   const request = async (path, { method = 'GET', body } = {}) => {
     if (method === 'POST') {
       posts.push({ path, body });
       return path === '/issues' ? { number: 500 } : null;
     }
-    if (path === '/actions/runs/10') return { id: 10, created_at: '2026-11-04T12:12:00Z', html_url: html(10), head_sha: 'abc', run_attempt: attempt };
+    if (path === '/actions/runs/10') {
+      return { id: 10, created_at: '2026-11-04T12:12:00Z', html_url: html(10), head_sha: 'abc', run_attempt: attempt, conclusion };
+    }
     const jobsMatch = path.match(/^\/actions\/runs\/(\d+)\/attempts\/(\d+)\/jobs/);
     if (jobsMatch) return { jobs: jobs[`${jobsMatch[1]}/${jobsMatch[2]}`] ?? [] };
+    const annotationsMatch = path.match(/^\/check-runs\/(\d+)\/annotations\?per_page=100$/);
+    if (annotationsMatch) return annotations[annotationsMatch[1]] ?? [];
     const logMatch = path.match(/^\/actions\/jobs\/(\d+)\/logs$/);
     if (logMatch) {
       if (logs[logMatch[1]] instanceof Error) throw logs[logMatch[1]];
@@ -128,7 +150,7 @@ function fakeGitHub({ attempt = 1, runs = [], jobs, logs, issues = [] }) {
     }
     const runsMatch = path.match(/^\/actions\/workflows\/ios-full\.yml\/runs\?branch=main&created=%3E%3D2026-10-21T12%3A12%3A00Z&per_page=100&page=(\d+)$/);
     if (runsMatch) {
-      const all = [{ id: 10, created_at: '2026-11-04T12:12:00Z', html_url: html(10), run_attempt: attempt, conclusion: 'failure' }, ...runs];
+      const all = [{ id: 10, created_at: '2026-11-04T12:12:00Z', html_url: html(10), run_attempt: attempt, conclusion }, ...runs];
       const page = Number(runsMatch[1]);
       return { workflow_runs: all.slice((page - 1) * 100, page * 100) };
     }
@@ -140,6 +162,8 @@ function fakeGitHub({ attempt = 1, runs = [], jobs, logs, issues = [] }) {
 
 const failedJob = (id) => ({ id, conclusion: 'failure' });
 const passedJob = (id) => ({ id, conclusion: 'success' });
+const cancelledJob = (id, name) => ({ id, name, conclusion: 'cancelled' });
+const timedOutJob = (id, name) => ({ id, name, conclusion: 'timed_out' });
 
 describe('handleFailure', () => {
   it('reruns the failed jobs of a first failure without opening an issue', async () => {
@@ -226,6 +250,132 @@ describe('handleFailure', () => {
     expect(output.join('\n')).toContain('注意: https://github.com/o/r/actions/runs/10/attempts/1のログを読めませんでした');
   });
 
+  it('does not report a test that passed on the built-in retry even if an earlier run failed it', async () => {
+    const failedTwice = [
+      "Test Case '-[knittingEditorUITests.KnittingEditorUITests testFlaky]' failed (10.000 seconds).",
+      "Test Case '-[knittingEditorUITests.KnittingEditorUITests testFlaky]' failed (11.000 seconds).",
+    ].join('\n');
+    const retryPassed = [
+      "Test Case '-[knittingEditorUITests.KnittingEditorUITests testFlaky]' failed (10.000 seconds).",
+      "Test Case '-[knittingEditorUITests.KnittingEditorUITests testFlaky]' passed (2.000 seconds).",
+    ].join('\n');
+    const { github, posts } = fakeGitHub({
+      runs: [{ id: 7, created_at: '2026-11-01T00:00:00Z', html_url: html(7), run_attempt: 1, conclusion: 'failure' }],
+      jobs: { '10/1': [failedJob(1)], '7/1': [failedJob(2)] },
+      logs: { 1: retryPassed, 2: failedTwice },
+    });
+    const result = await handleFailure({ github, runId: '10', attempt: 1, log: () => {} });
+    expect(result).toMatchObject({ tests: [], recurring: [], rerun: true, report: null });
+    expect(posts.map(({ path }) => path)).toEqual(['/actions/runs/10/rerun-failed-jobs']);
+  });
+
+  it('reruns the single job that hit the time limit on a cancelled run', async () => {
+    const { github, posts } = fakeGitHub({
+      conclusion: 'cancelled',
+      jobs: { '10/1': [cancelledJob(1, iphoneJob), passedJob(2)] },
+      annotations: { 1: [timeoutAnnotation] },
+      logs: { 1: '' },
+    });
+    const output = [];
+    const result = await handleFailure({ github, runId: '10', attempt: 1, log: (text) => output.push(text) });
+    expect(result).toMatchObject({ tests: [], rerun: true, report: null });
+    expect(posts).toEqual([{ path: '/actions/jobs/1/rerun', body: undefined }]);
+    expect(output.join('\n')).toContain(`実行時間の上限を超えたジョブ: \`${iphoneJob}\``);
+  });
+
+  it('reruns the whole run when several jobs hit the time limit', async () => {
+    const { github, posts } = fakeGitHub({
+      conclusion: 'timed_out',
+      jobs: { '10/1': [timedOutJob(1, iphoneJob), timedOutJob(2, ipadJob)] },
+      logs: { 1: '', 2: '' },
+    });
+    const output = [];
+    const result = await handleFailure({ github, runId: '10', attempt: 1, log: (text) => output.push(text) });
+    expect(result).toMatchObject({ tests: [], rerun: true, report: null });
+    expect(posts).toEqual([{ path: '/actions/runs/10/rerun', body: undefined }]);
+    expect(output.join('\n')).toContain(`\`${iphoneJob}\`、\`${ipadJob}\``);
+  });
+
+  it('opens an issue naming the job when the second attempt hits the time limit', async () => {
+    const { github, posts } = fakeGitHub({
+      attempt: 2,
+      conclusion: 'cancelled',
+      jobs: { '10/2': [cancelledJob(1, iphoneJob)] },
+      annotations: { 1: [timeoutAnnotation] },
+      logs: { 1: '' },
+    });
+    const result = await handleFailure({ github, runId: '10', attempt: 2, log: () => {} });
+    expect(result).toMatchObject({ tests: [], rerun: false, report: 'rerun-failed' });
+    expect(posts.map(({ path }) => path)).toEqual(['/issues']);
+    expect(posts[0].body.body).toContain(`- \`${iphoneJob}\``);
+    expect(posts[0].body.body).toContain('ログから特定できませんでした');
+  });
+
+  it('does not rerun a timed-out run when a later run exists', async () => {
+    const { github, posts } = fakeGitHub({
+      conclusion: 'cancelled',
+      runs: [{ id: 11, created_at: '2026-11-04T23:46:00Z', html_url: html(11), run_attempt: 1, conclusion: null }],
+      jobs: { '10/1': [cancelledJob(1, iphoneJob)] },
+      annotations: { 1: [timeoutAnnotation] },
+      logs: { 1: '' },
+    });
+    const output = [];
+    const result = await handleFailure({ github, runId: '10', attempt: 1, log: (text) => output.push(text) });
+    expect(result).toMatchObject({ newerRunExists: true, rerun: false, report: null });
+    expect(posts).toEqual([]);
+    expect(output.join('\n')).toContain(iphoneJob);
+  });
+
+  it('does nothing for a run cancelled by a person', async () => {
+    const { github, posts } = fakeGitHub({
+      conclusion: 'cancelled',
+      jobs: { '10/1': [cancelledJob(1, iphoneJob)] },
+      annotations: { 1: [{ message: 'The job was canceled by K0mork.' }] },
+      logs: { 1: '' },
+    });
+    const output = [];
+    const result = await handleFailure({ github, runId: '10', attempt: 1, log: (text) => output.push(text) });
+    expect(result).toMatchObject({ tests: [], rerun: false, report: null });
+    expect(posts).toEqual([]);
+    expect(output.join('\n')).toContain('実行は取り消されました');
+  });
+
+  it('does nothing for a cancelled run even if a job had failed before', async () => {
+    const { github, posts } = fakeGitHub({
+      conclusion: 'cancelled',
+      jobs: { '10/1': [failedJob(1), cancelledJob(2, ipadJob)] },
+      logs: { 1: seedProbeLog },
+    });
+    expect(await handleFailure({ github, runId: '10', attempt: 1, log: () => {} })).toMatchObject({ rerun: false, report: null });
+    expect(posts).toEqual([]);
+  });
+
+  it('still reruns a failed run whose jobs cannot be read', async () => {
+    const { github, posts } = fakeGitHub({ jobs: {}, logs: {} });
+    const request = async (path, options) => {
+      if (path.includes('/jobs?')) throw new Error('503');
+      return github.request(path, options);
+    };
+    const output = [];
+    const result = await handleFailure({ github: { request }, runId: '10', attempt: 1, log: (text) => output.push(text) });
+    expect(result).toMatchObject({ tests: [], rerun: true, report: null });
+    expect(posts.map(({ path }) => path)).toEqual(['/actions/runs/10/rerun-failed-jobs']);
+    expect(output.join('\n')).toContain('のログを読めませんでした: 503');
+  });
+
+  it('does nothing for a run cancelled by a newer push', async () => {
+    const { github, posts } = fakeGitHub({
+      conclusion: 'cancelled',
+      jobs: { '10/1': [cancelledJob(1, iphoneJob), cancelledJob(2, ipadJob)] },
+      logs: { 1: '', 2: '' },
+    });
+    const output = [];
+    const result = await handleFailure({ github, runId: '10', attempt: 1, log: (text) => output.push(text) });
+    expect(result).toMatchObject({ tests: [], rerun: false, report: null });
+    expect(posts).toEqual([]);
+    expect(output.join('\n')).toContain('実行は取り消されました');
+  });
+
   it('changes nothing in a dry run', async () => {
     const { github, posts } = fakeGitHub({
       attempt: 2,
@@ -253,6 +403,7 @@ describe('createGitHub', () => {
     expect(calls[0].url).toBe('https://api.github.com/repos/o/r/actions/runs/1');
     expect(calls[0].init.headers.Authorization).toBe('Bearer t');
     expect(calls[2].init.method).toBe('POST');
+    for (const call of calls) expect(call.init.signal).toBeInstanceOf(AbortSignal);
   });
 
   it('throws with the status when GitHub refuses a request', async () => {
@@ -265,19 +416,22 @@ describe('workflows', () => {
   const failureWorkflow = readFileSync(new URL('../.github/workflows/ios-full-failure.yml', import.meta.url), 'utf8');
   const fullWorkflow = readFileSync(new URL('../.github/workflows/ios-full.yml', import.meta.url), 'utf8');
 
-  it('runs after a failed main run of the full iOS validation workflow', () => {
+  it('runs after a failed, cancelled, or timed-out main run of the full iOS validation workflow', () => {
     const name = fullWorkflow.match(/^name: (.+)$/m)[1];
     expect(failureWorkflow).toContain(`workflows: [${name}]`);
     expect(failureWorkflow).toContain('types: [completed]');
     expect(failureWorkflow).toContain("github.event.workflow_run.conclusion == 'failure'");
+    expect(failureWorkflow).toContain("github.event.workflow_run.conclusion == 'cancelled'");
+    expect(failureWorkflow).toContain("github.event.workflow_run.conclusion == 'timed_out'");
     expect(failureWorkflow).toContain("github.event.workflow_run.head_branch == 'main'");
     expect(failureWorkflow).toContain('RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}');
     expect(failureWorkflow).toContain('node scripts/ios-full-failure.mjs');
   });
 
-  it('grants only the rerun and issue permissions to the failure job', () => {
+  it('grants only the rerun, annotation, and issue permissions to the failure job', () => {
     expect(failureWorkflow).toMatch(/^permissions:\n {2}contents: read\n/m);
-    expect(failureWorkflow).toMatch(/permissions:\n {6}actions: write\n {6}contents: read\n {6}issues: write\n/);
+    expect(failureWorkflow).toMatch(/permissions:\n {6}actions: write\n {6}checks: read\n {6}contents: read\n {6}issues: write\n/);
+    expect(failureWorkflow).toContain('timeout-minutes: 10');
   });
 
   it('leaves failure handling out of the full iOS validation workflow', () => {

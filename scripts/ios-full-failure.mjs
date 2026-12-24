@@ -3,6 +3,8 @@
 // ランナーの遅さで時々落ちるため、1回目の失敗では失敗したジョブを1回だけ再実行し、次のときだけIssueにする。
 // - 再実行でも失敗した。
 // - 失敗したテストが、過去14日以内の`main`の別の実行でもジョブを失敗させていた。
+// 実行時間の上限（timeout-minutes）で止まったジョブは`cancelled`になるため、取り消された実行は
+// ジョブの注釈で時間切れかどうかを見る。新しいpushや人が取り消しただけの実行は何もしない。
 // 方針はルートのAGENTS.mdの「Intermittent iOS test failures」に書いてある。
 import { appendFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -14,15 +16,27 @@ export const ISSUE_LABELS = ['bug', 'priority:P1', 'platform:ios'];
 export const RECURRENCE_WINDOW_DAYS = 14;
 const WORKFLOW_FILE = 'ios-full.yml';
 const DAY_MS = 24 * 60 * 60 * 1000;
+const REQUEST_TIMEOUT_MS = 30_000;
+const TIMEOUT_ANNOTATION = /exceeded the maximum execution time/i;
 
-// xcodebuildのログで、テストの失敗と実行時間の上限の超過を表す行から「クラス/メソッド」を取り出す。
+// xcodebuildのログで、テストの結果と実行時間の上限の超過を表す行から「クラス/メソッド」を取り出す。
 // 上限を超えたテストは、ランナーの再起動後に「passed」と出てもジョブを失敗させるので、超過も失敗に数える。
-const testCasePattern = /Test Case '-\[(?:\w+\.)?(\w+) (test\w*)\]' (?:failed \(|exceeded execution time allowance)/g;
+// -retry-tests-on-failureの再試行は同じテストの行を続けて出すので、最後の結果がfailedのものだけを失敗とする。
+const testCasePattern = /Test Case '-\[(?:\w+\.)?(\w+) (test\w*)\]' (failed \(|passed \(|skipped \(|exceeded execution time allowance)/g;
 
 export function failedTests(log) {
-  const tests = new Set();
-  for (const match of log.matchAll(testCasePattern)) tests.add(`${match[1]}/${match[2]}`);
-  return [...tests].sort();
+  const exceeded = new Set();
+  const lastResultFailed = new Map();
+  for (const match of log.matchAll(testCasePattern)) {
+    const test = `${match[1]}/${match[2]}`;
+    if (match[3] === 'exceeded execution time allowance') {
+      exceeded.add(test);
+      continue;
+    }
+    lastResultFailed.set(test, match[3] === 'failed (');
+  }
+  const failed = [...lastResultFailed].filter(([, isFailed]) => isFailed).map(([test]) => test);
+  return [...new Set([...exceeded, ...failed])].sort();
 }
 
 // previousRunsは、過去の実行ごとの { url, tests }。
@@ -49,7 +63,12 @@ function formatTests(tests) {
   return tests.map((test) => `- \`${test}\``).join('\n');
 }
 
-export function issueBody({ report, commit, runUrl, tests, recurring, rerun }) {
+function formatTimedOutJobs(timedOutJobs) {
+  if (timedOutJobs.length === 0) return [];
+  return ['', '実行時間の上限を超えたジョブ:', ...timedOutJobs.map(({ name }) => `- \`${name}\``)];
+}
+
+export function issueBody({ report, commit, runUrl, tests, recurring, rerun, timedOutJobs = [] }) {
   if (report === 'rerun-failed') {
     return [
       'iOSの全検証が、失敗したジョブの再実行でも失敗しました。該当コミットの失敗ジョブとログを確認してください。',
@@ -59,6 +78,7 @@ export function issueBody({ report, commit, runUrl, tests, recurring, rerun }) {
       '',
       '失敗したテスト:',
       formatTests(tests),
+      ...formatTimedOutJobs(timedOutJobs),
     ].join('\n');
   }
   const lines = recurring.map(({ test, previousRuns }) => `- \`${test}\`（前の失敗: ${previousRuns.join('、')}）`);
@@ -71,6 +91,7 @@ export function issueBody({ report, commit, runUrl, tests, recurring, rerun }) {
     '',
     '繰り返し失敗したテスト:',
     ...lines,
+    ...formatTimedOutJobs(timedOutJobs),
   ].join('\n');
 }
 
@@ -88,6 +109,7 @@ export function createGitHub({ token, repository, fetchImpl = fetch }) {
         ...(body ? { 'Content-Type': 'application/json' } : {}),
       },
       body: body ? JSON.stringify(body) : undefined,
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
     const content = await response.text();
     if (!response.ok) throw new Error(`${method} ${path} failed: ${response.status} ${content}`);
@@ -97,14 +119,39 @@ export function createGitHub({ token, repository, fetchImpl = fetch }) {
   return { request };
 }
 
-async function failedTestsOfAttempt(github, runId, attempt) {
+// 注釈は取り消されたジョブだけで読む。
+async function hasTimeoutAnnotation(github, jobId) {
+  const annotations = await github.request(`/check-runs/${jobId}/annotations?per_page=100`);
+  return annotations.some((annotation) => TIMEOUT_ANNOTATION.test(annotation.message ?? ''));
+}
+
+// 失敗として扱うジョブと、実行時間の上限で止まったかどうかを返す。
+async function failedJobsOfAttempt(github, runId, attempt) {
   const { jobs } = await github.request(`/actions/runs/${runId}/attempts/${attempt}/jobs?per_page=100`);
-  const tests = new Set();
-  for (const job of jobs.filter((candidate) => candidate.conclusion === 'failure')) {
-    const log = await github.request(`/actions/jobs/${job.id}/logs`, { text: true });
-    for (const test of failedTests(log)) tests.add(test);
+  const failed = [];
+  for (const job of jobs) {
+    if (job.conclusion === 'failure') {
+      failed.push({ id: job.id, name: job.name, timedOut: false });
+    } else if (job.conclusion === 'timed_out') {
+      failed.push({ id: job.id, name: job.name, timedOut: true });
+    } else if (job.conclusion === 'cancelled' && await hasTimeoutAnnotation(github, job.id)) {
+      failed.push({ id: job.id, name: job.name, timedOut: true });
+    }
   }
-  return [...tests].sort();
+  return failed;
+}
+
+// 実行全体の結論がfailureなら失敗したジョブだけを再実行する。時間切れで止まった実行はcancelledになり、
+// rerun-failed-jobsが取り消されたジョブを含むか文書化されていないので、1ジョブならそのジョブ、そうでなければ実行全体を再実行する。
+function rerunTarget(run, runId, timedOutJobs) {
+  if (run.conclusion === 'failure') {
+    return { path: `/actions/runs/${runId}/rerun-failed-jobs`, label: '失敗したジョブ' };
+  }
+  if (timedOutJobs.length === 1) {
+    const [{ id, name }] = timedOutJobs;
+    return { path: `/actions/jobs/${id}/rerun`, label: `実行時間の上限を超えたジョブ\`${name}\`` };
+  }
+  return { path: `/actions/runs/${runId}/rerun`, label: '実行全体' };
 }
 
 async function listMainRuns(github, since) {
@@ -136,15 +183,36 @@ export async function handleFailure({ github, runId, attempt, dryRun = false, lo
   const runUrl = `${run.html_url}/attempts/${attempt}`;
   // ログを読めなくても、再実行とIssueの判断は止めない。読めなかったことは要約に残す。
   const warnings = [];
-  const readFailedTests = async (id, number, url) => {
+  const readAttempt = async (id, number, url) => {
     try {
-      return await failedTestsOfAttempt(github, id, number);
+      const jobs = await failedJobsOfAttempt(github, id, number);
+      const tests = new Set();
+      for (const job of jobs) {
+        try {
+          const jobLog = await github.request(`/actions/jobs/${job.id}/logs`, { text: true });
+          for (const test of failedTests(jobLog)) tests.add(test);
+        } catch (error) {
+          warnings.push(`${url}のログを読めませんでした: ${error.message}`);
+        }
+      }
+      return { jobs, tests: [...tests].sort() };
     } catch (error) {
       warnings.push(`${url}のログを読めませんでした: ${error.message}`);
-      return [];
+      return { jobs: [], tests: [] };
     }
   };
-  const tests = await readFailedTests(runId, attempt, runUrl);
+  const { jobs, tests } = await readAttempt(runId, attempt, runUrl);
+  const timedOutJobs = jobs.filter((job) => job.timedOut);
+  // 人や後の実行が取り消した実行は、その前に失敗したジョブがあっても調べない。
+  if (run.conclusion !== 'failure' && timedOutJobs.length === 0) {
+    const summary = [
+      `Run: ${runUrl}`,
+      '実行は取り消されました。実行時間の上限を超えたジョブは見つからなかったので、再実行もIssueの作成もしません。',
+      ...warnings.map((warning) => `注意: ${warning}`),
+    ];
+    log(summary.join('\n\n'));
+    return { tests: [], recurring: [], newerRunExists: false, rerun: false, report: null };
+  }
   const runs = await listMainRuns(github, new Date(createdAt.getTime() - RECURRENCE_WINDOW_DAYS * DAY_MS));
   const others = runs.filter((candidate) => candidate.id !== run.id);
   const newerRunExists = others.some((candidate) => new Date(candidate.created_at) > createdAt);
@@ -156,7 +224,7 @@ export async function handleFailure({ github, runId, attempt, dryRun = false, lo
       && (candidate.run_attempt > 1 || candidate.conclusion === 'failure'));
     for (const candidate of previous) {
       const url = `${candidate.html_url}/attempts/1`;
-      recurringCandidates.push({ url, tests: await readFailedTests(candidate.id, 1, url) });
+      recurringCandidates.push({ url, tests: (await readAttempt(candidate.id, 1, url)).tests });
     }
   }
   const recurring = findRecurring(tests, recurringCandidates);
@@ -165,20 +233,22 @@ export async function handleFailure({ github, runId, attempt, dryRun = false, lo
   const summary = [
     `Run: ${runUrl}`,
     `失敗したテスト:\n${formatTests(tests)}`,
+    `実行時間の上限を超えたジョブ: ${timedOutJobs.length > 0 ? timedOutJobs.map(({ name }) => `\`${name}\``).join('、') : 'なし'}`,
     `繰り返し失敗したテスト: ${recurring.length > 0 ? recurring.map(({ test }) => `\`${test}\``).join('、') : 'なし'}`,
     `後の実行: ${newerRunExists ? 'あり' : 'なし'}`,
     ...warnings.map((warning) => `注意: ${warning}`),
   ];
 
   if (action.report) {
-    const body = issueBody({ report: action.report, commit: run.head_sha, runUrl, tests, recurring, rerun: action.rerun });
+    const body = issueBody({ report: action.report, commit: run.head_sha, runUrl, tests, recurring, rerun: action.rerun, timedOutJobs });
     summary.push(`Issue: ${dryRun ? `作成またはコメントする（dry run）\n\n${body}` : await reportIssue(github, body)}`);
   } else {
     summary.push('Issue: 作らない');
   }
   if (action.rerun) {
-    if (!dryRun) await github.request(`/actions/runs/${runId}/rerun-failed-jobs`, { method: 'POST' });
-    summary.push(`再実行: 失敗したジョブを再実行${dryRun ? 'する（dry run）' : 'しました'}`);
+    const target = rerunTarget(run, runId, timedOutJobs);
+    if (!dryRun) await github.request(target.path, { method: 'POST' });
+    summary.push(`再実行: ${target.label}を再実行${dryRun ? 'する（dry run）' : 'しました'}`);
   } else {
     summary.push(`再実行: しない（${attempt >= 2 ? '再実行の結果' : '後の実行があるため'}）`);
   }
