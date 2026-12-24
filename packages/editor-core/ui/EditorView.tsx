@@ -238,7 +238,12 @@ export function EditorView({ editor, renderTitle, onGuideClick, requestRestore, 
         </nav>
         : <nav className="action-bar" aria-label="操作メニュー">
           {ACTION_BAR_PANELS.map((item) => <button key={item.panel} aria-controls="app-drawer" aria-expanded={panel === item.panel} onClick={() => panels.togglePanel(item.panel)}>{item.label}</button>)}
-          {knitting && <button type="button" className="knit-entry" aria-label={knitting.entryNote ? `編む、${knitting.entryNote}` : undefined} onClick={() => { if (knitting.onEnter) knitting.onEnter(); else void editor.knitting.enter(); }}>編む{knitting.entryNote && <small className="knit-entry-note">{knitting.entryNote}</small>}</button>}
+          {knitting && <button type="button" className="knit-entry" aria-label={knitting.entryNote ? `編む、${knitting.entryNote}` : undefined} onClick={(event) => {
+            // WebKitはクリックしたボタンへフォーカスを移さないので、案内を閉じたあと戻せるよう明示的に移す。
+            event.currentTarget.focus();
+            if (knitting.onEnter) knitting.onEnter();
+            else void editor.knitting.enter();
+          }}>編む{knitting.entryNote && <small className="knit-entry-note">{knitting.entryNote}</small>}</button>}
           {/* 上の道具列は狭い画面で余白が無いので、親指の届く操作メニューに置く。盤面には重ねない。 */}
           <HistoryButtons className={panel === 'grid' ? 'history-tools grid-panel-open' : 'history-tools'}
             undoTitle={history.undo} redoTitle={history.redo} canUndo={session.canUndo} canRedo={session.canRedo}

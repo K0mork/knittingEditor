@@ -482,4 +482,201 @@ describe('App Pro trial flow', () => {
     expect(rowControls()).toBeNull();
     expect(toast()).toBe('Proを使えるようになりました');
   });
+
+  it('offers only restoring on a device that has confirmed Pro before, also while the entitlement is unknown', async () => {
+    window.localStorage.setItem(PRO_CONFIRMED_KEY, '1');
+    await renderApp();
+    await sendStore({ pro: null, displayPrice: PRICE, state: 'loading' });
+    await click(entry());
+    await click(dialogButton('Proの購入・復元'));
+    for (const pro of [null, false] as const) {
+      await sendStore({ pro, displayPrice: PRICE, state: pro === null ? 'loading' : 'ready' });
+      expect(dialog()?.querySelector('#pro-dialog-description')?.textContent)
+        .toContain('以前、この端末でProを確認しています。「購入を復元」をお試しください。');
+      expect([...dialog()!.querySelectorAll('.app-dialog-actions button')].map((button) => button.textContent))
+        .toEqual(['購入を復元', '閉じる']);
+      expect(dialog()?.textContent).not.toContain(PRICE);
+    }
+  });
+
+  it('switches the documents purchase dialog to restore-only when Pro is lost while it is open', async () => {
+    await renderApp();
+    await sendStore({ pro: true, displayPrice: PRICE, state: 'ready' });
+    await click(container.querySelector('.header-document')!);
+    await waitUntil(() => container.querySelector('.documents-note button') !== null);
+    await click(container.querySelector<HTMLButtonElement>('.documents-note button')!);
+    expect(dialog()?.querySelector('#pro-dialog-description')?.textContent).toBe('Proを使えます。');
+    await sendStore({ pro: false, displayPrice: PRICE, state: 'ready' });
+    expect(dialog()?.querySelector('#pro-dialog-description')?.textContent)
+      .toContain('以前、この端末でProを確認しています。「購入を復元」をお試しください。');
+    expect([...dialog()!.querySelectorAll('.app-dialog-actions button')].map((button) => button.textContent))
+      .toEqual(['購入を復元', '閉じる']);
+    expect(dialog()?.textContent).not.toContain(PRICE);
+  });
+
+  it('keeps a new dialog and its requested row when a restore result arrives from a closed dialog', async () => {
+    await renderApp();
+    await enterTrial();
+    await moveToTrialLimit();
+    await click(nextStep());
+    await waitUntil(() => dialog() !== null);
+    await click(dialogButton('購入を復元'));
+    await sendStore({ state: 'restoring' });
+    await click(dialogButton('閉じる'));
+    expect(dialog()).toBeNull();
+    await click(nextStep());
+    await waitUntil(() => dialog() !== null);
+    expect(dialogTitle()).toBe('棒針編み図エディタ Pro');
+    await sendStore({ pro: false, displayPrice: PRICE, state: 'ready' });
+    expect(dialogTitle()).toBe('棒針編み図エディタ Pro');
+    expect(dialog()?.querySelector('.pro-dialog-status')?.textContent).toBe('');
+    await click(dialogButton('購入'));
+    await sendStore({ pro: true, displayPrice: PRICE, state: 'ready' });
+    await waitUntil(() => dialog() === null);
+    expect(announced()).toBe('11段目');
+  });
+
+  it('does not show a restore result for a restore that was running when the page loaded', async () => {
+    await renderApp();
+    await sendStore({ pro: false, displayPrice: PRICE, state: 'ready' });
+    await click(entry());
+    await click(dialogButton('Proの購入・復元'));
+    expect(dialogTitle()).toBe('棒針編み図エディタ Pro');
+    await sendStore({ state: 'restoring' });
+    await sendStore({ state: 'ready' });
+    expect(dialogTitle()).toBe('棒針編み図エディタ Pro');
+    expect(dialog()?.querySelector('.pro-dialog-status')?.textContent).toBe('');
+  });
+
+  it('closes a restored result without entering the mode when Pro is lost', async () => {
+    await renderApp();
+    await sendStore({ pro: false, displayPrice: PRICE, state: 'ready' });
+    await click(entry());
+    await click(dialogButton('Proの購入・復元'));
+    await click(dialogButton('購入を復元'));
+    await sendStore({ state: 'restoring' });
+    await sendStore({ pro: true, state: 'restoring' });
+    await sendStore({ pro: true, state: 'ready' });
+    expect(dialogTitle()).toBe('購入を復元しました');
+    expect(rowControls()).toBeNull();
+    await sendStore({ pro: false, displayPrice: PRICE, state: 'ready' });
+    expect(dialog()).toBeNull();
+    expect(rowControls()).toBeNull();
+  });
+
+  it('enters the stored row directly without the trial note when Pro is allowed but the price failed', async () => {
+    await storage.saveKnitRows(documentId, { pro: 12 });
+    await renderApp();
+    await sendStore({ pro: true, displayPrice: null, state: 'failed', failure: 'productUnavailable' });
+    await click(entry());
+    await waitUntil(() => rowControls() !== null);
+    expect(dialog()).toBeNull();
+    expect(container.querySelector('.knit-trial-note')).toBeNull();
+    expect(announced()).toBe('12段目');
+    expect(currentRow().textContent).toBe('12段 / 20段');
+  });
+
+  it('shows only Proを使えます in the documents dialog when Pro is allowed but the price failed', async () => {
+    await renderApp();
+    await sendStore({ pro: true, displayPrice: null, state: 'failed', failure: 'productUnavailable' });
+    await click(container.querySelector('.header-document')!);
+    await waitUntil(() => container.querySelector('.documents-note button') !== null);
+    await click(container.querySelector<HTMLButtonElement>('.documents-note button')!);
+    await waitUntil(() => dialog() !== null);
+    expect(dialog()?.querySelector('#pro-dialog-description')?.textContent).toBe('Proを使えます。');
+    expect([...dialog()!.querySelectorAll('.app-dialog-actions button')].map((button) => button.textContent))
+      .toEqual(['閉じる']);
+    expect(dialog()?.querySelector('.pro-dialog-status')).toBeNull();
+    expect(dialog()?.textContent).not.toContain('価格');
+    expect(dialog()?.textContent).not.toContain('サポート');
+  });
+
+  it.each([
+    ['notFound', '購入が見つかりませんでした'],
+    ['failed', '購入を復元できませんでした'],
+  ] as const)('does not enter the mode when closing a %s restore result opened from 編む', async (result, title) => {
+    await renderApp();
+    await sendStore({ pro: false, displayPrice: PRICE, state: 'ready' });
+    await click(entry());
+    await click(dialogButton('Proの購入・復元'));
+    await click(dialogButton('購入を復元'));
+    await sendStore({ state: 'restoring' });
+    if (result === 'failed') await sendStore({ state: 'failed', failure: 'restoreFailed' });
+    else await sendStore({ state: 'ready' });
+    expect(dialogTitle()).toBe(title);
+    await click(dialogButton('閉じる'));
+    expect(dialog()).toBeNull();
+    expect(rowControls()).toBeNull();
+  });
+
+  it('returns focus to the entry button after closing the start dialog', async () => {
+    await renderApp();
+    await sendStore({ pro: false, displayPrice: PRICE, state: 'ready' });
+    await click(entry());
+    await click(dialogButton('閉じる'));
+    expect(document.activeElement).toBe(entry());
+  });
+
+  it('returns focus to the documents button after closing the Pro dialog', async () => {
+    await renderApp();
+    await sendStore({ pro: false, displayPrice: PRICE, state: 'ready' });
+    await click(container.querySelector('.header-document')!);
+    await waitUntil(() => container.querySelector('.documents-note button') !== null);
+    const note = container.querySelector<HTMLButtonElement>('.documents-note button')!;
+    await click(note);
+    expect(dialog()).not.toBeNull();
+    await click(dialogButton('閉じる'));
+    expect(document.activeElement).toBe(note);
+  });
+
+  it('returns focus to the row control after closing the guide dialog', async () => {
+    await renderApp();
+    await enterTrial();
+    await moveToTrialLimit();
+    const step = nextStep();
+    await click(step);
+    await waitUntil(() => dialog() !== null);
+    await click(dialogButton('閉じる'));
+    expect(document.activeElement).toBe(step);
+  });
+
+  it('returns focus to the row number after closing its input dialog', async () => {
+    await renderApp();
+    await enterTrial();
+    const current = currentRow();
+    await click(current);
+    await waitUntil(() => container.querySelector('.app-dialog input') !== null);
+    await click(dialogButton('キャンセル'));
+    expect(document.activeElement).toBe(current);
+  });
+
+  it('returns focus to the row number after the purchase dialog opened from it closes', async () => {
+    await renderApp();
+    await enterTrial();
+    await moveToTrialLimit();
+    const current = currentRow();
+    await click(current);
+    await waitUntil(() => container.querySelector('.app-dialog input') !== null);
+    const input = container.querySelector<HTMLInputElement>('.app-dialog input')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '11');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await click(dialogButton('決定'));
+    await waitUntil(() => dialogTitle() === '棒針編み図エディタ Pro');
+    await click(dialogButton('閉じる'));
+    expect(document.activeElement).toBe(current);
+  });
+
+  it('returns focus to the button that opened the new-chart prompt', async () => {
+    await renderApp();
+    await click(container.querySelector('.header-document')!);
+    await waitUntil(() => container.querySelector('.panel-actions button') !== null);
+    const create = container.querySelector<HTMLButtonElement>('.panel-actions button')!;
+    expect(create.textContent).toBe('新しい編み図');
+    await click(create);
+    await waitUntil(() => container.querySelector('.app-dialog input') !== null);
+    await click(dialogButton('キャンセル'));
+    expect(document.activeElement).toBe(create);
+  });
 });

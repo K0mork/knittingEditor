@@ -190,4 +190,11 @@ describe('useProStore', () => {
     await act(async () => { send({ pro: true, displayPrice: null, state: 'ready' }); });
     expect(ui.current().restoreResult).toBe('restored');
   });
+
+  it('does not report a restore that was already running when the page loaded', async () => {
+    const ui = renderProStore();
+    await act(async () => { send({ pro: false, displayPrice: null, state: 'restoring' }); });
+    await act(async () => { send({ pro: false, displayPrice: null, state: 'ready' }); });
+    expect(ui.current().restoreResult).toBeUndefined();
+  });
 });

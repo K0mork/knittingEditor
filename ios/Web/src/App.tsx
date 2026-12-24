@@ -36,7 +36,8 @@ type ProDialogOrigin =
   | { origin: 'entry'; documentId: string | undefined }
   | { origin: 'locked' | 'documents' };
 type ProDialogState = ProDialogOrigin & (
-  | { kind: 'start' | 'restore' | 'purchase' }
+  | { kind: 'start' | 'restore' }
+  | { kind: 'purchase'; explicitPurchase?: boolean }
   | { kind: 'restoreResult'; result: ProRestoreResult }
 );
 
@@ -80,22 +81,26 @@ export default function App() {
   const activeDocumentIdRef = useRef(activeDocumentId);
   const proDialogRef = useRef(proDialog);
   const previousProRef = useRef<boolean | null>(proStatus.pro);
+  const proStatusRef = useRef(proStatus);
   const { restoreResult } = pro;
-  // 以前Proを確認した端末では、購入の説明より先に復元だけを案内する。
-  const purchaseKind = pro.seenBefore && proStatus.pro === false ? 'restore' : 'purchase';
-  const purchaseKindRef = useRef<'restore' | 'purchase'>(purchaseKind);
-  purchaseKindRef.current = purchaseKind;
   const paymentRequestedRef = useRef(false);
+  // 復元の結果は、その復元を始めた案内にだけ見せる。
+  const restoreOwnerRef = useRef<ProDialogState | undefined>(undefined);
   editorRef.current = editor;
   activeDocumentIdRef.current = activeDocumentId;
   proDialogRef.current = proDialog;
+  proStatusRef.current = proStatus;
   const openStartDialog = useCallback(() => {
     setProDialog({ kind: 'start', origin: 'entry', documentId: activeDocumentIdRef.current });
   }, []);
-  const openPurchaseFromDocuments = useCallback(() => setProDialog({ kind: purchaseKindRef.current, origin: 'documents' }), []);
+  const openPurchaseFromDocuments = useCallback(() => setProDialog({ kind: 'purchase', origin: 'documents' }), []);
   // 開始前の案内からは復元か購入の案内へ、復元の結果からは購入の案内へ進む。
   const openPurchase = useCallback(() => {
-    setProDialog((current) => current && { ...current, kind: current.kind === 'start' ? purchaseKindRef.current : 'purchase' });
+    setProDialog((current) => {
+      if (!current) return current;
+      if (current.kind === 'restoreResult') return { ...current, kind: 'purchase', explicitPurchase: true };
+      return { ...current, kind: 'purchase' };
+    });
   }, []);
   const enterFromProDialog = useCallback((from: ProDialogState) => {
     if (from.origin === 'entry' && from.documentId !== undefined && from.documentId === activeDocumentIdRef.current) {
@@ -105,11 +110,15 @@ export default function App() {
   const closeProDialog = useCallback(() => {
     const closing = proDialogRef.current;
     setProDialog(undefined);
+    restoreOwnerRef.current = undefined;
     dismissLockedRow();
-    if (closing?.kind === 'restoreResult' && closing.result === 'restored') enterFromProDialog(closing);
+    if (closing?.kind === 'restoreResult' && closing.result === 'restored' && proStatusRef.current.pro === true) {
+      enterFromProDialog(closing);
+    }
   }, [dismissLockedRow, enterFromProDialog]);
   const startTrial = useCallback(() => {
     setProDialog(undefined);
+    restoreOwnerRef.current = undefined;
     void editorRef.current.knitting.enter();
   }, []);
   const purchasePro = useCallback(() => {
@@ -118,9 +127,14 @@ export default function App() {
   }, [requestProPurchase]);
   const restorePro = useCallback(() => {
     paymentRequestedRef.current = true;
+    restoreOwnerRef.current = proDialogRef.current;
     requestProRestore();
   }, [requestProRestore]);
-  const proDocumentsNote = useMemo(() => <p><button type="button" onClick={openPurchaseFromDocuments}>Pro（購入・復元）</button></p>, [openPurchaseFromDocuments]);
+  const proDocumentsNote = useMemo(() => <p><button type="button" onClick={(event) => {
+    // WebKitはクリックしたボタンへフォーカスを移さないので、案内を閉じたあと戻せるよう明示的に移す。
+    event.currentTarget.focus();
+    openPurchaseFromDocuments();
+  }}>Pro（購入・復元）</button></p>, [openPurchaseFromDocuments]);
   // 編み進めモード（Pro）の入口を出し、出入りをネイティブ側へ伝えて、画面の自動消灯・ステータスバー・向きを切り替える。
   const chooseFullScreenOrientation = useCanFixOrientation();
   const isPro = proStatus.pro === true;
@@ -141,16 +155,29 @@ export default function App() {
 
   useEffect(() => {
     if (lockedRow === undefined) return;
-    setProDialog((current) => current?.origin === 'locked' ? current : { kind: purchaseKindRef.current, origin: 'locked' });
+    setProDialog((current) => current?.origin === 'locked' ? current : { kind: 'purchase', origin: 'locked' });
   }, [lockedRow]);
 
   // 復元が終わったら、その結果だけを示す。案内を閉じた後に終わったときは出さない。
   useEffect(() => {
     if (restoreResult === undefined) return;
-    setProDialog((current) => current?.kind === 'restore' || current?.kind === 'purchase'
+    const owner = restoreOwnerRef.current;
+    restoreOwnerRef.current = undefined;
+    if (owner === undefined) return;
+    setProDialog((current) => current === owner && (current.kind === 'restore' || current.kind === 'purchase')
       ? { ...current, kind: 'restoreResult', result: restoreResult }
       : current);
   }, [restoreResult]);
+
+  // 失効などでProを使えなくなったら、復元できた結果を残さず閉じる。
+  useEffect(() => {
+    if (proStatus.pro === true) return;
+    const current = proDialogRef.current;
+    if (current?.kind !== 'restoreResult' || current.result !== 'restored') return;
+    setProDialog(undefined);
+    restoreOwnerRef.current = undefined;
+    dismissLockedRow();
+  }, [dismissLockedRow, proStatus.pro]);
 
   // Proが確認できたら案内を閉じ、「編む」から開いた場合は同じ編み図のままならモードへ入る。
   // 復元で確認できたときは、結果の画面を閉じてから続ける。
@@ -166,6 +193,7 @@ export default function App() {
     }
     if (openDialog) {
       setProDialog(undefined);
+      restoreOwnerRef.current = undefined;
       enterFromProDialog(openDialog);
     }
     if (previous === false || paymentRequestedRef.current) {
@@ -307,6 +335,7 @@ export default function App() {
       kind={proDialog.kind}
       status={proStatus}
       seenBefore={pro.seenBefore}
+      purchaseChosen={proDialog.kind === 'purchase' && proDialog.explicitPurchase === true}
       restoreResult={proDialog.kind === 'restoreResult' ? proDialog.result : undefined}
       onClose={closeProDialog}
       onStartTrial={startTrial}

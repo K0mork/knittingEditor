@@ -113,6 +113,51 @@ describe('ProDialogs start dialog', () => {
     expect(view.container.textContent).not.toContain('未購入');
   });
 
+  it('shows the actual state on a previously confirmed device instead of saying Pro was not found', async () => {
+    const cases = [
+      [statusOf({ pro: false, state: 'pending' }), '購入手続きの完了待ちです。'],
+      [statusOf({ pro: false, state: 'purchasing' }), '購入の手続き中です。'],
+      [statusOf({ pro: false, state: 'restoring' }), '購入を復元しています。'],
+      [statusOf({ pro: false, state: 'failed', failure: 'purchaseFailed' }), '購入できませんでした。もう一度お試しください。'],
+      [statusOf({ pro: false, state: 'failed', failure: 'productUnavailable' }), '価格を取得できませんでした。'],
+    ] as const;
+    for (const [status, expected] of cases) {
+      const view = await renderProDialogs({ status, seenBefore: true });
+      const text = view.container.querySelector('#pro-dialog-description')!.textContent!;
+      expect(text).toContain(expected);
+      expect(text).not.toContain('Proの購入が見つかりません');
+      await cleanup?.();
+      cleanup = undefined;
+    }
+    for (const status of [
+      statusOf({ pro: false, state: 'ready' }),
+      statusOf({ pro: false, state: 'failed', failure: 'restoreFailed' }),
+    ]) {
+      const view = await renderProDialogs({ status, seenBefore: true });
+      expect(view.container.querySelector('#pro-dialog-description')!.textContent)
+        .toContain('Proの購入が見つかりません。「Proの購入・復元」から復元できます。');
+      await cleanup?.();
+      cleanup = undefined;
+    }
+  });
+
+  it('focuses Pro（購入・復元） first when it is the primary button of the start dialog', async () => {
+    const view = await renderProDialogs({ status: statusOf({ pro: false }), seenBefore: true });
+    view.focusFrame();
+    expect(document.activeElement).toBe(view.button('Proの購入・復元'));
+  });
+
+  it('announces price and status changes in the start dialog without reading the opening text twice', async () => {
+    const view = await renderProDialogs({ status: statusOf({ pro: null, state: 'loading' }), seenBefore: true });
+    const liveText = () => [...view.container.querySelectorAll('[role="status"], [aria-live]')]
+      .map((element) => element.textContent).join('');
+    expect(liveText()).toBe('');
+    await view.update({ status: statusOf({ pro: null, displayPrice: PRICE, state: 'loading' }) });
+    expect(liveText()).toContain(PRICE);
+    await view.update({ status: statusOf({ pro: false, displayPrice: PRICE, state: 'pending' }) });
+    expect(liveText()).toContain('購入手続きの完了待ちです。');
+  });
+
   it('requests the status again when moving from the start dialog to the purchase dialog', async () => {
     const view = await renderProDialogs();
     expect(view.props.onRequestStatus).toHaveBeenCalledTimes(1);
@@ -138,7 +183,7 @@ describe('ProDialogs purchase dialog', () => {
     const view = await renderProDialogs({ kind: 'purchase', status: statusOf({ displayPrice: PRICE }) });
     expect(view.container.querySelector('#pro-dialog-title')?.textContent).toBe('棒針編み図エディタ Pro');
     const description = view.container.querySelector('#pro-dialog-description')!;
-    expect(description.textContent).toContain('編み進めモードで、すべての段を使えます。一度の購入で使え、追加の定期料金はありません。');
+    expect(description.textContent).toContain('編み進めモードで、すべての段を使えます。買い切りで、追加の定期料金はありません。');
     expect(description.textContent).toContain(`価格：${PRICE}`);
     expect(description.textContent).not.toContain('約束');
     const link = description.querySelector('a')!;
@@ -200,7 +245,11 @@ describe('ProDialogs purchase dialog', () => {
     expect(view.labels()).toEqual(['購入を復元', '閉じる']);
     expect(view.button('購入を復元').className).toBe('primary');
     // 価格を出していないので、価格の取得状況も出さない。
-    for (const status of [statusOf({ state: 'loading' }), statusOf({ state: 'failed', failure: 'productUnavailable' })]) {
+    for (const status of [
+      statusOf({ state: 'loading' }),
+      statusOf({ state: 'failed', failure: 'productUnavailable' }),
+      statusOf({ state: 'failed', failure: 'purchaseFailed' }),
+    ]) {
       await view.update({ status });
       expect(view.container.querySelector('.pro-dialog-status')?.textContent).toBe('');
       expect(view.labels()).toEqual(['購入を復元', '閉じる']);
@@ -252,6 +301,16 @@ describe('ProDialogs purchase dialog', () => {
     expect(view.container.querySelector('.pro-dialog-status')).toBeNull();
     expect(view.container.querySelector('a')).toBeNull();
     expect(view.props.onRequestStatus).toHaveBeenCalledOnce();
+  });
+
+  it('announces a price change in the purchase dialog without reading the opening price twice', async () => {
+    const view = await renderProDialogs({ kind: 'purchase', status: statusOf({ displayPrice: null, state: 'ready' }) });
+    const liveText = () => [...view.container.querySelectorAll('[role="status"], [aria-live]')]
+      .map((element) => element.textContent).join('');
+    expect(liveText()).toBe('');
+    await view.update({ status: statusOf({ displayPrice: PRICE, state: 'ready' }) });
+    expect(liveText()).toContain(PRICE);
+    expect(view.container.querySelector('#pro-dialog-description')!.textContent).toContain(`価格：${PRICE}`);
   });
 
   it('keeps focus inside the dialog when buttons become aria-disabled', async () => {

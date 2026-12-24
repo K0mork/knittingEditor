@@ -1,0 +1,14 @@
+# 2026-12-24 — Proの購入・復元ダイアログを直す
+
+- 影響: iOS版のPro購入・復元の案内と使い方の文言を直した（`feat/pro`向け）。Web版の画面は変わらない。
+  - 購入・復元の案内は、開いたときに決めた種類ではなく現在の状態で出し分ける。以前Proを確認した端末では、利用権限の確認中も失効後も、価格と「購入」を出さず復元だけにする。復元の結果から「購入に進む」を選んだときだけ、Proを失っていても購入の案内を出し続ける。
+  - 復元の結果は、その復元を始めた案内にだけ出し、別の案内や読み直し前の復元には出さない。復元できた結果は、Proを失ったらモードへ入らずに閉じ、Proを使えるときだけ「続ける」でモードへ入る。
+  - 以前Proを確認した端末の開始前の案内は、待機中・手続き中・失敗などの実際の状態を文で示し、購入が見つからない文は状態が準備完了か復元失敗のときだけにする。復元だけの案内では購入失敗の文を出さない。
+  - 案内を閉じたら、開いた操作（「編む」、編み図の「Pro（購入・復元）」、段送り・段番号、アプリ内ダイアログを開いた操作）へフォーカスを戻す。開始前の案内で「Proの購入・復元」が主なボタンのときは、そこへ最初にフォーカスする。
+  - 開始前の案内の価格・状態と購入の案内の価格の変化を読み上げ、開いたときに説明と同じ文を二度読ませない。購入の案内の「サポート」は見た目を変えずタップ範囲を44pt以上にする。
+  - 復元の結果の3つのボタンは幅375〜430pxで一列に収め、幅320px（表示拡大）では折り返してよいことにコメントと計画を合わせる。
+  - 購入の案内の文を「買い切りで、追加の定期料金はありません。」にし、使い方に「無料で試す」で始める案内を足す。
+- 主なファイル: `ios/Web/src/App.tsx`、`ios/Web/src/ProDialogs.tsx`、`ios/Web/src/proStore.ts`、`ios/Web/src/AppDialog.tsx`、`ios/Web/src/styles.css`、`ios/Web/public/guide/index.html`、`packages/editor-core/ui/EditorView.tsx`、`packages/editor-core/ui/KnitRowControls.tsx`、`packages/editor-core/ui/hooks.ts`、`ios/docs/PRO_PLAN.md`
+- テスト: `App.pro.test.tsx`・`ProDialogs.test.tsx`・`proStore.test.tsx`・`AppDialog.test.tsx`を追加・更新。`scripts/guide-content.test.mjs`に使い方の文の確認を追加し、ボタンの折り返しと「サポート」の押せる範囲を測る`tests/e2e/ios-pro-dialog-layout.spec.ts`を追加。文字を変えた既存の期待値と、`autoFocus`を外した確認のフォーカス手順を更新した。
+- 検証: （リーダーが記入）
+- デプロイ影響: なし（`feat/pro`へのマージではPagesもアプリも配信されない）

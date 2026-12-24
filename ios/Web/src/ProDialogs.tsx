@@ -1,4 +1,4 @@
-import { useEffect, useRef, type MouseEvent } from 'react';
+import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { useModalFocus } from '@knitting-editor/editor-core/ui/hooks';
 import type { NativeStoreStatus } from './nativeBridge';
 import type { ProRestoreResult } from './proStore';
@@ -10,6 +10,8 @@ export interface ProDialogsProps {
   kind: ProDialogKind;
   status: NativeStoreStatus;
   seenBefore: boolean;
+  /** 復元の結果から「購入に進む」を選び、Proを失っていても購入の案内を出す。 */
+  purchaseChosen?: boolean;
   restoreResult: ProRestoreResult | undefined;
   onClose: () => void;
   onStartTrial: () => void;
@@ -19,8 +21,9 @@ export interface ProDialogsProps {
   onRestore: () => void;
 }
 
-const PURCHASE_FEATURES = '編み進めモードで、すべての段を使えます。一度の購入で使え、追加の定期料金はありません。';
+const PURCHASE_FEATURES = '編み進めモードで、すべての段を使えます。買い切りで、追加の定期料金はありません。';
 const SUPPORT_URL = 'https://knittingeditor.com/support/';
+const RESTORE_MISSING_TEXT = 'Proの購入が見つかりません。「Proの購入・復元」から復元できます。';
 
 function startBody(status: NativeStoreStatus): string {
   return status.displayPrice !== null
@@ -30,8 +33,35 @@ function startBody(status: NativeStoreStatus): string {
 
 /** 復元だけを案内している間の文。価格は出していないので、価格の取得状況には触れない。 */
 function restoreStatusText(status: NativeStoreStatus): string {
-  if (status.state === 'loading' || (status.state === 'failed' && status.failure === 'productUnavailable')) return '';
+  if (status.state === 'loading') return '';
+  if (status.state === 'failed' && (status.failure === 'productUnavailable' || status.failure === 'purchaseFailed')) return '';
   return purchaseStatusText(status);
+}
+
+/** 以前Proを確認した端末の開始前案内に出す、実際の状態の文。 */
+function startRestoreStatusText(status: NativeStoreStatus): string {
+  if (status.state === 'ready' || (status.state === 'failed' && status.failure === 'restoreFailed')) return RESTORE_MISSING_TEXT;
+  return purchaseStatusText(status);
+}
+
+/**
+ * 開いたときに説明として読まれる文と重ならないよう、変化したときだけ読み上げる文を返す。
+ * 最初の描画では空にしておき、値が変わったときだけ更新する。
+ */
+function useChangedAnnouncement(priceText: string, statusText: string): string {
+  const previousRef = useRef({ priceText, statusText });
+  const [announcement, setAnnouncement] = useState('');
+  useEffect(() => {
+    const previous = previousRef.current;
+    const changed: string[] = [];
+    if (previous.priceText !== priceText && priceText !== '') changed.push(priceText);
+    if (previous.statusText !== statusText && statusText !== '') changed.push(statusText);
+    const anyChanged = previous.priceText !== priceText || previous.statusText !== statusText;
+    previousRef.current = { priceText, statusText };
+    if (changed.length > 0) setAnnouncement(changed.join(' '));
+    else if (anyChanged) setAnnouncement('');
+  }, [priceText, statusText]);
+  return announcement;
 }
 
 const RESTORE_RESULTS: Record<ProRestoreResult, { title: string; body: string }> = {
@@ -65,12 +95,29 @@ function purchaseStatusText(status: NativeStoreStatus): string {
  * どちらの案内も閉じる操作だけは常に使えるようにし、Escapeと背景のタップでも閉じる。
  */
 export function ProDialogs({
-  kind, status, seenBefore, restoreResult,
+  kind, status, seenBefore, purchaseChosen = false, restoreResult,
   onClose, onStartTrial, onOpenPurchase, onRequestStatus, onPurchase, onRestore,
 }: ProDialogsProps) {
+  const restoreFirst = seenBefore && status.pro === false;
+  // 確認が終わるまでの間も、以前Proを確認した端末では、価格と「購入」を一度も見せない。
+  const restoreOnly = kind === 'restore' || (kind === 'purchase' && !purchaseChosen && seenBefore && status.pro !== true);
+  const startPriceText = status.displayPrice !== null ? `価格：${status.displayPrice}` : '';
+  const startStatusText = status.pro === null
+    ? '購入の状態を確認しています。'
+    : restoreFirst ? startRestoreStatusText(status) : '';
+  const purchasePriceText = kind !== 'start' && kind !== 'restoreResult' && status.pro !== true && !restoreOnly && status.displayPrice !== null
+    ? `価格：${status.displayPrice}` : '';
+  const announcement = useChangedAnnouncement(
+    kind === 'start' ? startPriceText : purchasePriceText,
+    kind === 'start' ? startStatusText : '',
+  );
+  // 開いたときの主なボタンは、開いたときの状態で決める。状態が変わってもフォーカスを動かし直さない。
+  const initialSelectorRef = useRef(kind === 'start' && restoreFirst
+    ? '.app-dialog-actions button.primary:not([disabled]):not([aria-disabled="true"])'
+    : '.app-dialog-actions a.primary, .app-dialog-actions button.primary:not([disabled]):not([aria-disabled="true"]), .app-dialog-actions button:not([disabled]):not([aria-disabled="true"])');
   const dialogRef = useModalFocus<HTMLElement>(
     onClose,
-    '.app-dialog-actions a.primary, .app-dialog-actions button.primary:not([disabled]):not([aria-disabled="true"]), .app-dialog-actions button:not([disabled]):not([aria-disabled="true"])',
+    initialSelectorRef.current,
   );
   const requestStatusRef = useRef(onRequestStatus);
   requestStatusRef.current = onRequestStatus;
@@ -86,11 +133,11 @@ export function ProDialogs({
   let actions;
   if (kind === 'start') {
     title = '編み進めモード';
-    const restoreFirst = seenBefore && status.pro === false;
+    const startStateText = status.pro !== null && restoreFirst ? startRestoreStatusText(status) : '';
     description = <>
       <p>{startBody(status)}</p>
       {status.pro === null && <p>購入の状態を確認しています。</p>}
-      {restoreFirst && <p>Proの購入が見つかりません。「Proの購入・復元」から復元できます。</p>}
+      {startStateText !== '' && <p>{startStateText}</p>}
     </>;
     actions = <>
       <button type="button" className={restoreFirst ? undefined : 'primary'} onClick={onStartTrial}>無料で試す</button>
@@ -113,7 +160,6 @@ export function ProDialogs({
       description = <p>Proを使えます。</p>;
       actions = <button type="button" className="primary" onClick={onClose}>閉じる</button>;
     } else {
-      const restoreOnly = kind === 'restore';
       const purchaseDisabled = status.displayPrice === null
         || status.state === 'purchasing' || status.state === 'restoring'
         || (status.state === 'failed' && (status.failure === 'productUnavailable' || status.failure === 'unverified'));
@@ -142,6 +188,7 @@ export function ProDialogs({
       aria-labelledby="pro-dialog-title" aria-describedby="pro-dialog-description">
       <h2 id="pro-dialog-title">{title}</h2>
       <div id="pro-dialog-description" className="pro-dialog-body">{description}</div>
+      <p className="visually-hidden" role="status" aria-live="polite" aria-atomic="true">{announcement}</p>
       <div className="app-dialog-actions">{actions}</div>
     </section>
   </div>;
