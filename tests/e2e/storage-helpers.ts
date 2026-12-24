@@ -1,5 +1,11 @@
 import { expect, type Page } from './fixtures';
 
+/*
+ * 端末内（IndexedDB）の保存内容を、アプリの読み書きの処理を通さずに読み書きする。
+ * 保存データを守るテスト（`stored-chart-preservation`・`overlapping-stitch-repair`・`legacy-migration`）の検査は、
+ * ここの読み出しの誤りに左右されないよう、各ファイルに置いたままにする。
+ */
+
 const DB_NAME = 'knitting-editor-v2';
 
 export interface StoredChart {
@@ -26,10 +32,7 @@ type StorageOperation =
   | { type: 'putChart'; chart: ChartSeed }
   | { type: 'updateFirstChart'; changes: Partial<StoredChart> };
 
-/**
- * 端末内（IndexedDB）を、アプリの処理を通さずに操作する。
- * トランザクションを1つだけ作り、操作を順に実行して完了を待つ。
- */
+/** 1つのトランザクションで操作を順に実行し、完了を待つ。`cells`は`page.evaluate`の境界を数値の配列で渡す。 */
 async function runStorage(page: Page, operations: StorageOperation[]): Promise<unknown[]> {
   return page.evaluate(async ({ dbName, operations }) => {
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
