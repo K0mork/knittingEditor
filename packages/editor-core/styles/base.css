@@ -259,7 +259,7 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .action-bar > button { flex: 1 0 0; min-width: max-content; }
 /* 編み進めモードの操作メニュー。文字のボタンを同じ幅で並べ、アイコンボタンは44ptの押せる範囲で右端に置く。 */
 .action-bar.knit-actions > .knit-action-icon { flex: 0 0 auto; width: 44px; min-width: 44px; height: 44px; min-height: 44px; padding: 0; display: grid; place-items: center; }
-.knit-action-icon svg { width: 1.4rem; max-width: 24px; height: 1.4rem; max-height: 24px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.knit-action-icon svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 /* 文字が大きく1行に収まらないときは、元に戻す・やり直すだけ次の行へ回す。 */
 .history-tools.grid-panel-open { display: none; }
 .history-tools { display: flex; flex: 0 0 auto; gap: 6px; margin-left: auto; }

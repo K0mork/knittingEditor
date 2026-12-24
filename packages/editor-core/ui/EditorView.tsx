@@ -93,12 +93,12 @@ function SideSwitchIcon() {
   </svg>;
 }
 
-/** 画面の向きを回すアイコン。端末の枠と、その周りの曲がった矢印。 */
+/** 画面の向きを変えるアイコン。傾けた端末と、その周りを回る2本の矢印。 */
 function TurnScreenIcon() {
   return <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-    <rect x="8" y="5" width="8" height="15" rx="2" />
-    <path d="M5.5 9.5a8 8 0 0 1 13 0" />
-    <path d="M16 5.5 18.5 9.5l-4 1.5" />
+    <rect x="8.4" y="5.4" width="7.2" height="13.2" rx="1.6" transform="rotate(-45 12 12)" />
+    <path d="M15 2.6a9.9 9.9 0 0 1 6.4 6.4M9 21.4A9.9 9.9 0 0 1 2.6 15" />
+    <path d="M18.3 2l-3.3.6 1.4 3M5.7 22l3.3-.6-1.4-3" />
   </svg>;
 }
 
