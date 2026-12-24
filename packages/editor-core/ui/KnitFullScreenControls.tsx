@@ -14,12 +14,18 @@ export interface KnitFullScreenControlsProps {
  * 同じ操作のボタンが別にあるので、読み上げの対象にはしない。
  */
 function TapMargin({ side, onTap }: { side: 'previous' | 'next'; onTap: () => void }) {
-  const downRef = useRef({ x: 0, y: 0, time: 0 });
+  const tapRef = useRef<{ x: number; y: number; time: number } | undefined>(undefined);
+  // なぞった後に元の位置へ戻しても、タップには戻さない。
+  const cancelIfMoved = (event: { clientX: number; clientY: number }) => {
+    const tap = tapRef.current;
+    if (tap && Math.hypot(event.clientX - tap.x, event.clientY - tap.y) > TAP_SLOP) tapRef.current = undefined;
+  };
   return <div className={`knit-full-screen-margin ${side}`} aria-hidden="true"
-    onPointerDown={(event) => { downRef.current = { x: event.clientX, y: event.clientY, time: event.timeStamp }; }}
+    onPointerDown={(event) => { tapRef.current = { x: event.clientX, y: event.clientY, time: event.timeStamp }; }}
+    onPointerMove={cancelIfMoved}
     onClick={(event) => {
-      const { x, y, time } = downRef.current;
-      if (event.timeStamp - time <= TAP_MAX_DURATION_MS && Math.hypot(event.clientX - x, event.clientY - y) <= TAP_SLOP) onTap();
+      cancelIfMoved(event);
+      if (tapRef.current && event.timeStamp - tapRef.current.time <= TAP_MAX_DURATION_MS) onTap();
     }} />;
 }
 

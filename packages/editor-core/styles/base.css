@@ -432,6 +432,8 @@ button:disabled { opacity: .45; cursor: not-allowed; }
   /* 操作メニューは折り返して全部見せる（originの挙動）。余白だけ詰めて盤面を確保する。 */
   .app-shell[data-large-text] .action-bar { gap: 6px; padding-top: 4px; padding-bottom: calc(4px + env(safe-area-inset-bottom)); }
   .app-shell[data-large-text] .action-bar button { padding-inline: max(3px, 8px - .1em); }
+  /* 幅320pxで文字が最大のときだけ2行になる。折り返したアイコンも右端に揃える。 */
+  .app-shell[data-large-text] .action-bar.knit-actions { justify-content: flex-end; }
 }
 
 /*

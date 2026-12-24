@@ -1025,8 +1025,8 @@ describe('EditorView knit full screen', () => {
     expect(nextZone.getAttribute('aria-hidden')).toBe('true');
     expect(container.querySelectorAll('[aria-label="前の段へ"]')).toHaveLength(1);
     expect(container.querySelectorAll('[aria-label="次の段へ"]')).toHaveLength(1);
-    const press = (target: HTMLElement, { moved = 0, held = 100 } = {}) => act(async () => {
-      for (const [type, x, time] of [['pointerdown', 10, 0], ['click', 10 + moved, held]] as const) {
+    const press = (target: HTMLElement, { moved = 0, held = 100, via = 10 } = {}) => act(async () => {
+      for (const [type, x, time] of [['pointerdown', 10, 0], ['pointermove', via, held / 2], ['click', 10 + moved, held]] as const) {
         const event = new MouseEvent(type, { bubbles: true, clientX: x, clientY: 200 });
         Object.defineProperty(event, 'timeStamp', { value: 1000 + time });
         target.dispatchEvent(event);
@@ -1039,6 +1039,7 @@ describe('EditorView knit full screen', () => {
     expect(editor().knitting.row).toBe(2);
     // なぞったときと長く押したときは、盤面と同じく段を変えない。
     await press(nextZone, { moved: 11 });
+    await press(nextZone, { via: 150 });
     await press(nextZone, { held: 501 });
     expect(editor().knitting.row).toBe(2);
     await act(async () => container.querySelector<HTMLButtonElement>('.knit-full-screen-exit')!.click());
