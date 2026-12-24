@@ -2,7 +2,7 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import * as annotations from '../export/annotations';
-import { validatePngSize } from '../export/exporters';
+import { validatePngSize } from '../export/pngLayout';
 import { Board } from '../model/Board';
 import { ExportControls, LEGEND_SETTLE_MS } from './ExportControls';
 

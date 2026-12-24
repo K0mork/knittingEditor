@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { downloadBlob } from '@knitting-editor/editor-core/export/exporters';
+import { downloadBlob } from '@knitting-editor/editor-core/export/downloadBlob';
 import { NATIVE_EXPORT_FINISHED_EVENT } from './nativeBridge';
 import { iosPlatform } from './platform';
 
-vi.mock('@knitting-editor/editor-core/export/exporters', () => ({ downloadBlob: vi.fn() }));
+vi.mock('@knitting-editor/editor-core/export/downloadBlob', () => ({ downloadBlob: vi.fn() }));
 
 afterEach(() => {
   delete window.webkit;

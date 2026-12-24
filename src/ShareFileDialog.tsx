@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { downloadBlob } from '@knitting-editor/editor-core/export/exporters';
+import { downloadBlob } from '@knitting-editor/editor-core/export/downloadBlob';
 import { useModalFocus } from '@knitting-editor/editor-core/ui/hooks';
 
 /** 共有したら`true`、閉じる・取り消しなら`false`、共有できずダウンロードへ切り替えたら`undefined`。 */

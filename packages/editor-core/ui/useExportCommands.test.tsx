@@ -1,6 +1,7 @@
 import { act } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import * as exporters from '../export/exporters';
+import * as pdfRenderer from '../export/pdfRenderer';
+import * as pngRenderer from '../export/pngRenderer';
 import { PngCanvasError } from '../export/pngErrors';
 import { WorkerVersionError } from '../util/workerStarter';
 import * as database from '../storage/database';
@@ -18,7 +19,7 @@ describe('worker version notification', () => {
       await act(async () => { await editor.session.saveNow(); });
       expect(editor.session.saveFailed).toBe(true);
     }
-    vi.spyOn(exporters, 'renderPdf').mockRejectedValue(new WorkerVersionError());
+    vi.spyOn(pdfRenderer, 'renderPdf').mockRejectedValue(new WorkerVersionError());
     await act(async () => { await editor.exports.runPdfExport({ layout: 'single', orientation: 'portrait', cellMillimeters: 5 }); });
     expect(editor.notices.message).toContain('サイトが更新されました');
     if (failed) {
@@ -31,7 +32,7 @@ describe('worker version notification', () => {
 });
 
 it('reports the category for export failures', async () => {
-  vi.spyOn(exporters, 'renderPng').mockRejectedValue(new WorkerVersionError());
+  vi.spyOn(pngRenderer, 'renderPng').mockRejectedValue(new WorkerVersionError());
   await act(async () => { await editor.exports.runPngExport(24); });
   expect(track).toHaveBeenCalledWith('operation_failed', {
     operation_name: 'png_export', failure_reason: 'site_updated',
@@ -39,7 +40,7 @@ it('reports the category for export failures', async () => {
 });
 
 it('does not hand a PNG to the save screen when the canvas could not be allocated', async () => {
-  vi.spyOn(exporters, 'renderPng').mockRejectedValue(new PngCanvasError());
+  vi.spyOn(pngRenderer, 'renderPng').mockRejectedValue(new PngCanvasError());
   await act(async () => { await editor.exports.runPngExport(7); });
   expect(saveFile).not.toHaveBeenCalled();
   expect(editor.notices.busy).toBeUndefined();
@@ -50,8 +51,8 @@ it('does not hand a PNG to the save screen when the canvas could not be allocate
 });
 
 it.each(['png', 'pdf'] as const)('clears busy and reports a %s file handoff failure without recording success', async (format) => {
-  vi.spyOn(exporters, 'renderPng').mockResolvedValue(new Blob(['png']));
-  vi.spyOn(exporters, 'renderPdf').mockResolvedValue(new Blob(['pdf']));
+  vi.spyOn(pngRenderer, 'renderPng').mockResolvedValue(new Blob(['png']));
+  vi.spyOn(pdfRenderer, 'renderPdf').mockResolvedValue(new Blob(['pdf']));
   let rejectSave!: (error: Error) => void;
   saveFile.mockReturnValueOnce(new Promise((_, reject) => { rejectSave = reject; }));
   let exporting!: Promise<void>;
@@ -74,8 +75,8 @@ it.each(['png', 'pdf'] as const)('clears busy and reports a %s file handoff fail
 it.each(['png', 'pdf'] as const)('records the %s board size from the start of the export even if the board is resized meanwhile', async (format) => {
   let finishRender!: (blob: Blob) => void;
   const rendering = new Promise<Blob>((resolve) => { finishRender = resolve; });
-  vi.spyOn(exporters, 'renderPng').mockReturnValue(rendering);
-  vi.spyOn(exporters, 'renderPdf').mockReturnValue(rendering);
+  vi.spyOn(pngRenderer, 'renderPng').mockReturnValue(rendering);
+  vi.spyOn(pdfRenderer, 'renderPdf').mockReturnValue(rendering);
   let exporting!: Promise<void>;
   await act(async () => {
     exporting = format === 'png' ? editor.exports.runPngExport(24)

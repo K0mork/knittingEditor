@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Board, packCell } from '../model/Board';
 import { boardSurface } from '../model/boardColors';
 import { STITCHES, STITCH_BY_KEY } from '../stitches/catalog';
-import { buildPdf, pdfGuideLine, pdfMajorGridWidth, pdfMinorGridWidth, type PdfRequest } from './pdf.worker';
+import { buildPdf, pdfGuideLine, pdfMajorGridWidth, pdfMinorGridWidth, type PdfRequest } from './pdfDocument';
 import { PDF_CREDIT_FOOTER, PDF_CREDIT_QR, pdfPageLayout } from './pdfLayout';
 import { pdfStreams as decodedStreams } from './pdfStreams.test-helper';
 

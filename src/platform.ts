@@ -1,5 +1,5 @@
 import { SAVE_RESULT_UNKNOWN, type EditorPlatform } from '@knitting-editor/editor-core/platform';
-import { downloadBlob } from '@knitting-editor/editor-core/export/exporters';
+import { downloadBlob } from '@knitting-editor/editor-core/export/downloadBlob';
 import { isIPhoneOrIPad } from './appleDevice';
 
 /**
