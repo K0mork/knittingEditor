@@ -42,7 +42,7 @@ export interface BackupReminder {
  * 書き出したとき、「あとで」を押したときだけ変わる。編集中に帯が出て盤面がずれないよう、
  * 編集回数と時刻はこの時点で取り込み、描画のたびには読まない。
  */
-export function useBackupReminder(activeDocument: ChartDocument | undefined, saveFailing = false): BackupReminder {
+export function useBackupReminder(activeDocument: ChartDocument | undefined, saveFailing = false, knitting = false): BackupReminder {
   const [opened, setOpened] = useState<OpenedDocumentStatus>();
   const [snoozedUntil, setSnoozedUntil] = useState<number | null>();
   // 編集回数は手を止めるまで`editsRef`にだけ数え、止めたら`edits`へ移す。
@@ -54,6 +54,8 @@ export function useBackupReminder(activeDocument: ChartDocument | undefined, sav
   saveFailingRef.current = saveFailing;
   const noticePendingRef = useRef(false);
   const [saveFailureShown, setSaveFailureShown] = useState(false);
+  // 編み進めモードには保存が成功してから入るので、前の失敗の帯が残っていても、待たずに消す。
+  const staleFailure = knitting && !saveFailing;
   const idleTimerRef = useRef<number | undefined>(undefined);
   // 画面に置かれている指・ポインタ。1つでもある間は待ち時間を数えない。
   const pointersRef = useRef(new Set<number>());
@@ -101,9 +103,15 @@ export function useBackupReminder(activeDocument: ChartDocument | undefined, sav
   }, [clearIdleTimer, scheduleIdleCheck]);
 
   useEffect(() => {
+    if (staleFailure) {
+      // 編集に戻ったときに、古い失敗の帯を出し直さない。
+      noticePendingRef.current = false;
+      setSaveFailureShown(false);
+      return;
+    }
     noticePendingRef.current = saveFailing !== saveFailureShown;
     if (noticePendingRef.current) scheduleIdleCheck();
-  }, [saveFailing, saveFailureShown, scheduleIdleCheck]);
+  }, [staleFailure, saveFailing, saveFailureShown, scheduleIdleCheck]);
 
   useEffect(() => {
     // 盤面は指を置いたまま描き続けるので、指を置いた時点で待ち時間を止め、離してから数え直す。
@@ -191,5 +199,5 @@ export function useBackupReminder(activeDocument: ChartDocument | undefined, sav
     : undefined;
 
   const loaded = current !== undefined && snoozedUntil !== undefined;
-  return { lastBackupAt: current?.lastBackupAt, loaded, kind, saveFailureShown, countEdit, recordExport, snooze };
+  return { lastBackupAt: current?.lastBackupAt, loaded, kind, saveFailureShown: saveFailureShown && !staleFailure, countEdit, recordExport, snooze };
 }

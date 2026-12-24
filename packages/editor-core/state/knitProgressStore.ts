@@ -32,14 +32,29 @@ export class KnitProgressStore {
   load(): Promise<boolean> {
     if (this.progress.loaded || !this.storage) return Promise.resolve(true);
     this.loading ??= this.storage.read(this.documentId).then((rows) => {
-      this.saved = this.progress.load(rows);
+      // 保存のトランザクションで先に読み込んでいれば、後から届いた値で上書きしない。
+      if (!this.progress.loaded) this.applyStoredRows(rows);
       return true;
-    }, () => false).finally(() => { this.loading = undefined; });
+    }, () => this.progress.loaded).finally(() => { this.loading = undefined; });
     return this.loading;
   }
 
-  /** 盤面と一緒に保存する段番号。読めていない間は`undefined`にし、保存済みの記録を変えない。 */
+  /**
+   * 盤面の保存と同じトランザクションで読んだ保存済みの段番号を反映する。
+   * すでに別の読み込みが済んでいれば上書きしない。
+   */
+  applyStoredRows(rows: KnitRows): void {
+    if (this.progress.loaded) return;
+    this.saved = this.progress.load(rows);
+  }
+
+  /** 盤面と一緒に保存する段番号。保存済みの値と違うものだけを返し、読めていない間は`undefined`。 */
   rowsToSave(): KnitRows | undefined {
+    return this.storage ? this.unsaved() : undefined;
+  }
+
+  /** 今の段番号をすべて返す。競合で新しい編み図として保存するときに引き継ぐ。 */
+  allRows(): KnitRows | undefined {
     return this.storage && this.progress.loaded ? this.progress.rows() : undefined;
   }
 

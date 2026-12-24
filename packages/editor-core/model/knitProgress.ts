@@ -76,7 +76,7 @@ export class KnitProgress {
     for (const access of ['pro', 'trial'] as const) {
       const row = stored[access];
       // 整数でない値は壊れた記録なので、無いものとして扱う。
-      if (Number.isInteger(row)) this.followers[access] = new RowFollower(opened, row!);
+      if (Number.isInteger(row)) this.followers[access] = new RowFollower(opened, Math.min(row!, knitRowLimit(opened.length, access)));
     }
     const initial = this.rows();
     this.unread = undefined;

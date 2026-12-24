@@ -26,6 +26,10 @@ export interface KnitMode {
   exit: () => void;
 }
 
+function openModals(): Element[] {
+  return Array.from(document.querySelectorAll('[aria-modal="true"]'));
+}
+
 /**
  * 編み進めモード（Pro）に入っているかを、開いている編み図ごとに持つ。
  *
@@ -45,6 +49,8 @@ export function useKnitMode({ activeDocumentId, loadProgress, saveNow, notify }:
     const documentId = activeDocumentIdRef.current;
     if (documentId === undefined || enteringRef.current) return false;
     enteringRef.current = true;
+    // 開始の案内を閉じて入るときは、閉じる前の案内がまだ画面に残っていることがある。
+    const closing = openModals();
     try {
       if (!await loadProgress()) { notify(KNIT_PROGRESS_LOAD_ERROR_MESSAGE); return false; }
       const outcome = await saveNow();
@@ -53,6 +59,8 @@ export function useKnitMode({ activeDocumentId, loadProgress, saveNow, notify }:
       if (outcome === 'pending' || outcome === 'failed') return false;
       // 保存を待つ間に別の編み図へ替わったら入らない。
       if (activeDocumentIdRef.current !== documentId) return false;
+      // 保存を待つ間にダイアログを開いていたら、その後ろでモードへ切り替えない。
+      if (openModals().some((modal) => !closing.includes(modal))) return false;
       prepare();
       setKnitDocumentId(documentId);
       return true;

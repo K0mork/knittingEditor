@@ -30,6 +30,30 @@ describe('KnitProgressStore', () => {
     expect(storage.write.mock.calls).toEqual([['a', { trial: 5 }]]);
   });
 
+  it('offers only the row numbers that differ from what is stored', async () => {
+    const { store } = setUp({ pro: 12, trial: 4 });
+    await store.load();
+    expect(store.rowsToSave()).toBeUndefined();
+    store.progress.moveTo('trial', 5);
+    expect(store.rowsToSave()).toEqual({ trial: 5 });
+  });
+
+  it('keeps the rows loaded by a save when a separate load finishes later', async () => {
+    const { storage, board, store } = setUp({ pro: 12 });
+    let release!: (rows: KnitRows) => void;
+    storage.read.mockImplementationOnce(() => new Promise<KnitRows>((resolve) => { release = resolve; }));
+    const loading = store.load();
+    board.resize(21, 2);
+    store.progress.follow(board.rowLayout);
+    store.applyStoredRows({ pro: 12 });
+    release({ pro: 12 });
+    expect(await loading).toBe(true);
+    expect(store.progress.rows()).toEqual({ pro: 13 });
+    // 読み込みが済んだ後は、保存側が古い値で上書きしない。
+    store.applyStoredRows({ pro: 4 });
+    expect(store.progress.rows()).toEqual({ pro: 13 });
+  });
+
   it('does not write back a stored row beyond the board until the row moves', async () => {
     const { storage, store } = setUp({ pro: 80 });
     await store.load();

@@ -5,7 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { KnitAccess } from '../model/knitProgress';
 import * as database from '../storage/database';
 import { useEditorController, type EditorController } from './useEditorController';
-import { KNIT_PROGRESS_LOAD_ERROR_MESSAGE } from './useKnitMode';
 import { KNIT_ROW_SAVE_ERROR_MESSAGE } from './useKnitRow';
 
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean | undefined; }
@@ -130,7 +129,7 @@ describe('resuming the last knitted row', () => {
     expect(await database.getKnitRows(first.id)).toEqual({ pro: 13, trial: 5 });
   });
 
-  it('waits for the stored row before saving a board edited right after opening', async () => {
+  it('saves the board with the followed row without waiting for a separate load', async () => {
     await database.saveKnitRows(first.id, { pro: 12 });
     await quit();
     const read = database.getKnitRows;
@@ -145,10 +144,77 @@ describe('resuming the last knitted row', () => {
     await insertRow(1);
     let saving!: Promise<unknown>;
     await act(async () => { saving = editor.session.saveNow(); });
-    expect((await database.listDocuments()).find((item) => item.id === first.id)!.rows).toBe(20);
-    await act(async () => { release(); expect(await saving).toBe('saved'); });
-    expect((await database.listDocuments()).find((item) => item.id === first.id)!.rows).toBe(21);
-    expect(await database.getKnitRows(first.id)).toEqual({ pro: 13 });
+    let outcome: unknown;
+    try {
+      await act(async () => {
+        outcome = await Promise.race([saving, new Promise((resolve) => setTimeout(() => resolve('waiting'), 50))]);
+      });
+      expect(outcome).toBe('saved');
+      expect((await database.listDocuments()).find((item) => item.id === first.id)!.rows).toBe(21);
+      expect(await database.getKnitRows(first.id)).toEqual({ pro: 13 });
+    } finally {
+      await act(async () => { release(); await saving; });
+    }
+    // 遅れて終わった読み込みが、保存で読み込んだ段番号を上書きしない。
+    expect(editor.session.knitProgress?.progress.rows()).toEqual({ pro: 13 });
+    expect(editor.knitting.row).toBe(13);
+  });
+
+  it('saves the followed rows of a conflict copy under the new chart id', async () => {
+    await database.saveKnitRows(first.id, { pro: 12, trial: 4 });
+    await quit();
+    await launch();
+    await edit(() => editor.session.board!.place(0, 0, 'knit', '#123456'));
+    await database.renameDocument(first.id, '別のタブの名前');
+    await act(async () => {
+      expect(await editor.session.saveNow()).toBe('saved');
+    });
+    const savedId = editor.session.activeDocument?.id;
+    expect(savedId).toBeDefined();
+    expect(savedId).not.toBe(first.id);
+    expect(await database.getKnitRows(savedId!)).toEqual({ pro: 12, trial: 4 });
+    expect(await database.getKnitRows(first.id)).toEqual({ pro: 12, trial: 4 });
+  });
+
+  it('writes followed rows to a conflict copy when the separate load failed', async () => {
+    await database.saveKnitRows(first.id, { pro: 12 });
+    await quit();
+    const read = vi.spyOn(database, 'getKnitRows').mockRejectedValue(new Error('unreadable'));
+    let savedId: string | undefined;
+    try {
+      await launch();
+      await edit(() => editor.session.board!.place(0, 0, 'knit', '#123456'));
+      await database.renameDocument(first.id, '別のタブの名前');
+      await act(async () => {
+        expect(await editor.session.saveNow()).toBe('saved');
+      });
+      savedId = editor.session.activeDocument?.id;
+      expect(savedId).toBeDefined();
+      expect(savedId).not.toBe(first.id);
+    } finally { read.mockRestore(); }
+    expect(await database.getKnitRows(savedId!)).toEqual({ pro: 12 });
+    expect(await database.getKnitRows(first.id)).toEqual({ pro: 12 });
+  });
+
+  it('does not write row numbers that did not change with the board', async () => {
+    await database.saveKnitRows(first.id, { pro: 12, trial: 4 });
+    await quit();
+    await launch();
+    await act(async () => { expect(await editor.session.knitProgress!.load()).toBe(true); });
+    await edit(() => editor.session.board!.place(0, 0, 'knit', '#123456'));
+    const originalPut = IDBObjectStore.prototype.put;
+    const put = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (this: IDBObjectStore, value, key) {
+      return originalPut.call(this, value, key);
+    });
+    try {
+      await save();
+      const rowWrites = put.mock.calls.filter(([value]) => {
+        const rowKey = (value as { key?: string }).key;
+        return rowKey === `knitProgress:${first.id}` || rowKey === `knitTrialProgress:${first.id}`;
+      });
+      expect(rowWrites).toEqual([]);
+    } finally { put.mockRestore(); }
+    expect(await database.getKnitRows(first.id)).toEqual({ pro: 12, trial: 4 });
   });
 
   it('keeps the purchased row while the purchase is not confirmed', async () => {
@@ -195,23 +261,57 @@ describe('resuming the last knitted row', () => {
     expect(await database.getKnitRows(first.id)).toEqual({ pro: 2 });
   });
 
-  it('does not start from the first row over a record it could not read', async () => {
+  it('stores the followed row right after a save that could not read it', async () => {
     await database.saveKnitRows(first.id, { pro: 12 });
     await quit();
-    const read = vi.spyOn(database, 'getKnitRows').mockRejectedValue(new Error('unreadable'));
+    const load = vi.spyOn(database, 'getKnitRows').mockRejectedValueOnce(new Error('unreadable'));
+    const originalGet = IDBObjectStore.prototype.get;
+    let failures = 0;
+    const read = vi.spyOn(IDBObjectStore.prototype, 'get').mockImplementation(function (this: IDBObjectStore, key) {
+      if (this.name !== 'settings' || key !== `knitProgress:${first.id}` || failures > 0) return originalGet.call(this, key);
+      failures += 1;
+      const request = { onerror: undefined as ((event: Event) => void) | undefined };
+      void Promise.resolve().then(() => request.onerror?.(new Event('error', { cancelable: true })));
+      return request as unknown as IDBRequest;
+    });
+    try {
+      await launch();
+      await insertRow(1);
+      await save();
+      expect(failures).toBe(1);
+      await vi.waitFor(async () => { expect(await database.getKnitRows(first.id)).toEqual({ pro: 13 }); });
+    } finally { read.mockRestore(); load.mockRestore(); }
+    // 開き直しても、段を足した後の同じ段から始まる。
+    await quit();
     await launch();
-    // 読めない間に段を足して保存しても、記録は消さず、読めた後に元の段へ追従する。
-    await insertRow(1);
-    await save();
-    await act(async () => { expect(await editor.knitting.enter()).toBe(false); });
-    expect(editor.knitting.active).toBe(false);
-    expect(editor.notices.message).toBe(KNIT_PROGRESS_LOAD_ERROR_MESSAGE);
-    read.mockRestore();
+    await act(async () => { expect(await editor.session.knitProgress!.load()).toBe(true); });
+    expect(editor.session.knitProgress!.progress.rows()).toEqual({ pro: 13 });
+  });
+
+  it('saves the chart even when the stored row cannot be read, and follows the row once it can', async () => {
+    await database.saveKnitRows(first.id, { pro: 12 });
+    await quit();
+    const load = vi.spyOn(database, 'getKnitRows').mockRejectedValue(new Error('unreadable'));
+    const originalGet = IDBObjectStore.prototype.get;
+    const read = vi.spyOn(IDBObjectStore.prototype, 'get').mockImplementation(function (this: IDBObjectStore, key) {
+      if (this.name !== 'settings' || key !== `knitProgress:${first.id}`) return originalGet.call(this, key);
+      const request = { onerror: undefined as ((event: Event) => void) | undefined };
+      void Promise.resolve().then(() => request.onerror?.(new Event('error', { cancelable: true })));
+      return request as unknown as IDBRequest;
+    });
+    try {
+      await launch();
+      await insertRow(1);
+      await save();
+      expect((await database.listDocuments()).find((item) => item.id === first.id)!.rows).toBe(21);
+    } finally { read.mockRestore(); load.mockRestore(); }
+    // 読めなかった記録は、消しも書き換えもしない。
     expect(await database.getKnitRows(first.id)).toEqual({ pro: 12 });
+    await edit(() => editor.session.board!.place(0, 0, 'knit', '#123456'));
+    await save();
+    expect(await database.getKnitRows(first.id)).toEqual({ pro: 13 });
     await knit();
     expect(editor.knitting.row).toBe(13);
-    await act(async () => { expect(await editor.knitting.saveRow()).toBe(true); });
-    expect(await database.getKnitRows(first.id)).toEqual({ pro: 13 });
   });
 
   it('stores nothing in the Web version', async () => {

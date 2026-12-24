@@ -149,6 +149,16 @@ describe('KnitProgress', () => {
     const broken = knit(8, { pro: Number.NaN, trial: 2.5 });
     expect(broken.progress.rows()).toEqual({});
   });
+
+  it('clamps a stored trial row to the free rows before following row changes', () => {
+    const chart = knit(20, { trial: 15 });
+    expect(chart.progress.rows()).toEqual({ trial: 10 });
+    expect(chart.progress.row('trial')).toBe(10);
+    chart.remove(10);
+    // 保存された15段目をそのまま追うと、表示は10段目でも追従先がずれる。
+    expect(chart.progress.rows()).toEqual({ trial: 9 });
+    expect(chart.progress.row('trial')).toBe(9);
+  });
 });
 
 describe('knitRowLimit', () => {

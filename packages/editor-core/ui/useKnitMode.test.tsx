@@ -11,6 +11,7 @@ let root: Root | undefined;
 afterEach(() => {
   act(() => root?.unmount());
   root = undefined;
+  document.body.innerHTML = '';
 });
 
 function renderKnitMode(saveNow: () => Promise<SaveOutcome>, loadProgress = async () => true) {
@@ -82,6 +83,26 @@ describe('useKnitMode', () => {
     ui.setDocument('b');
     await act(async () => { finish('saved'); expect(await first).toBe(false); });
     expect(ui.knit().active).toBe(false);
+  });
+
+  it('does not enter behind a dialog that opened while the save was running', async () => {
+    let finish!: (outcome: SaveOutcome) => void;
+    const saveNow = vi.fn(() => new Promise<SaveOutcome>((resolve) => { finish = resolve; }));
+    const ui = renderKnitMode(saveNow);
+    const prepare = vi.fn();
+    let entering!: Promise<boolean>;
+    await act(async () => { entering = ui.knit().enter(prepare); });
+    document.body.innerHTML = '<section role="dialog" aria-modal="true"></section>';
+    await act(async () => { finish('saved'); expect(await entering).toBe(false); });
+    expect(ui.knit().active).toBe(false);
+    expect(prepare).not.toHaveBeenCalled();
+  });
+
+  it('enters from a dialog that is still on the screen while it closes', async () => {
+    document.body.innerHTML = '<section role="dialog" aria-modal="true"></section>';
+    const ui = renderKnitMode(async () => 'idle');
+    await act(async () => { expect(await ui.knit().enter(() => {})).toBe(true); });
+    expect(ui.knit().active).toBe(true);
   });
 
   it('returns to editing when another chart opens and does not come back with the first chart', async () => {

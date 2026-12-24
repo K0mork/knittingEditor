@@ -135,13 +135,12 @@ export function useEditorController(options: EditorControllerOptions) {
 
   const saveFailedRef = useRef(session.saveFailed);
   saveFailedRef.current = session.saveFailed;
-  const backupReminder = useBackupReminder(activeDocument, session.saveFailed && session.dirty);
-  const { countEdit } = backupReminder;
-
   const reportFailure = createReportFailure({ analytics, notify, saveFailedRef });
   const { knitProgress } = session;
   const loadKnitProgress = useCallback(() => knitProgress?.load() ?? Promise.resolve(true), [knitProgress]);
   const knit = useKnitMode({ activeDocumentId, loadProgress: loadKnitProgress, saveNow, notify });
+  const backupReminder = useBackupReminder(activeDocument, session.saveFailed && session.dirty, knit.active);
+  const { countEdit } = backupReminder;
   const { strokeChanged, commitStroke, changed, undo, redo } = useEditCommands({
     analytics, metric, markChanged, commitEdit, board, recordedCellsRef, countEdit, sessionUndo, sessionRedo, announce,
     setSelection: tools.setSelection, locked: knit.active,

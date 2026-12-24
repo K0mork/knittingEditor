@@ -659,6 +659,29 @@ describe('EditorView knitting mode', () => {
     await click('編集に戻る');
     expect(editor().tools.mode).toBe('draw');
   });
+
+  it('ignores Ctrl/Cmd+V in knitting mode for a block copied before entering and keeps the tool mode', async () => {
+    const { container, click, editor } = await renderEditor({}, { knitting: {} });
+    const board = editor().session.board!;
+    await act(async () => {
+      board.place(0, 0, 'knit', '#123456');
+      editor().edits.changed();
+      editor().range.setSelection({ top: 0, left: 0, bottom: 0, right: 0 });
+    });
+    await act(async () => { editor().range.copySelection(); });
+    expect(editor().tools.mode).toBe('paste');
+    await click('編む');
+    await waitUntil(() => container.querySelector('.knit-row-controls') !== null);
+    expect(editor().tools.mode).toBe('draw');
+    const before = board.valueAt(0, 0);
+    for (const modifier of [{ ctrlKey: true }, { metaKey: true }]) {
+      await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'v', ...modifier })); });
+    }
+    await click('編集に戻る');
+    expect(editor().tools.mode).toBe('draw');
+    expect(board.valueAt(0, 0)).toBe(before);
+    expect(container.querySelector('.paste-actions')).toBeNull();
+  });
 });
 
 describe('EditorView knit rows', () => {
@@ -881,5 +904,22 @@ describe('EditorView knit full screen', () => {
     canvas.setPointerCapture = () => {};
     await tap(canvas, 300);
     expect(editor().knitting.row).toBe(1);
+  });
+
+  it('never reports the mode as inactive while entering and leaving full screen', async () => {
+    const onActiveChange = vi.fn();
+    const { container, click, editor } = await renderEditor({}, { knitting: { onActiveChange } });
+    await click('編む');
+    await waitUntil(() => container.querySelector('.knit-row-controls') !== null);
+    expect(onActiveChange).toHaveBeenLastCalledWith(true);
+    const callsAfterEntering = onActiveChange.mock.calls.length;
+    await click('全画面');
+    expect(editor().knitting.fullScreen.active).toBe(true);
+    expect(onActiveChange.mock.calls.slice(callsAfterEntering)).not.toContainEqual([false]);
+    await act(async () => { container.querySelector<HTMLButtonElement>('button[aria-label="全画面を終える"]')!.click(); });
+    expect(editor().knitting.active).toBe(true);
+    expect(onActiveChange.mock.calls.slice(callsAfterEntering)).not.toContainEqual([false]);
+    await click('編集に戻る');
+    expect(onActiveChange).toHaveBeenLastCalledWith(false);
   });
 });

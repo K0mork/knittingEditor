@@ -145,21 +145,51 @@ function nextUpdatedAt(previous: number): number {
   return isRepresentableDateTime(previous) && isRepresentableDateTime(next) ? Math.max(Date.now(), next) : Date.now();
 }
 
+export type SaveKnitRows = (storedRows: KnitRows | undefined, isNewDocument: boolean) => KnitRows | undefined;
+
+export interface SaveKnitOptions {
+  /** 保存済みの段番号を同じトランザクションで読む必要があるか。 */
+  needsStoredRows: () => boolean;
+  /** 保存する段番号を返す。読む必要が無いときと、読めなかったときは、`storedRows`は`undefined`。 */
+  rows: SaveKnitRows;
+}
+
 /**
  * 盤面を保存する。`knitRows`を渡すと、編んでいる段の番号も同じトランザクションで保存する。
  * 段を追加・削除した盤面と段番号の片方だけが残ると、違う段から再開してしまうため。
- * 盤面と同じ時点の値になるよう、盤面を写すときに呼ぶ。
+ * `SaveKnitOptions`を渡すと、必要なら`settings`から保存済みの段番号を同じトランザクションで読む。
+ * 段番号を読めなくても、編み図は保存する。段番号の記録は変えず、次に読めたときに段の増減へ追従させる。
  */
 export async function saveDocument(
   document: Pick<ChartDocument, 'id' | 'name' | 'createdAt' | 'updatedAt'> & Partial<Pick<ChartDocument, 'backgroundColor'>>,
   board: Board,
-  knitRows?: () => KnitRows | undefined,
+  knitRows?: SaveKnitRows | SaveKnitOptions,
 ): Promise<ChartDocument> {
+  const knit = typeof knitRows === 'function' ? { needsStoredRows: () => false, rows: knitRows } : knitRows;
   const db = await database();
   const transaction = db.transaction(['documents', 'settings'], 'readwrite');
   let saved!: ChartDocument;
   await finishTransaction(transaction, () => new Promise<void>((resolve, reject) => {
     const store = transaction.objectStore('documents');
+    const settings = transaction.objectStore('settings');
+    // 段番号を先に読んでおき、盤面を写すのと同じ時点で段番号を決める。結果は要求した順に届く。
+    let storedRows: KnitRows | undefined;
+    const readStoredRow = (access: keyof KnitRows, key: string) => {
+      const read = unwrap(settings).get(key);
+      read.onerror = (event) => {
+        event.preventDefault();
+        storedRows = undefined;
+      };
+      read.onsuccess = () => {
+        const value = (read.result as SettingsRecord | undefined)?.value;
+        if (storedRows && typeof value === 'number') storedRows[access] = value;
+      };
+    };
+    if (knit?.needsStoredRows()) {
+      storedRows = {};
+      readStoredRow('pro', knitProgressKey(document.id));
+      readStoredRow('trial', knitTrialProgressKey(document.id));
+    }
     const request = unwrap(store).get(document.id);
     request.onerror = () => reject(request.error);
     // 読み出しのイベント内で書き込みを予約し、トランザクションが有効な間に判定と保存を行う。
@@ -175,8 +205,7 @@ export async function saveDocument(
         };
         delete saved.guideLines;
         if (board.lines.length) saved.guideLines = board.lines.map((line) => ({ ...line }));
-        const settings = transaction.objectStore('settings');
-        const rows = knitRowRecords(saved.id, knitRows?.() ?? {});
+        const rows = knitRowRecords(saved.id, knit?.rows(storedRows, conflict) ?? {});
         const writes = [store.put(saved), ...rows.map((record) => settings.put(record))];
         if (conflict) writes.push(settings.put({ key: 'activeDocumentId', value: saved.id }));
         void Promise.all(writes).then(() => resolve(), reject);
