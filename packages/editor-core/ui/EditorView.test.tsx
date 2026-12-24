@@ -908,12 +908,12 @@ describe('EditorView knit full screen', () => {
 
   it('never reports the mode as inactive while entering and leaving full screen', async () => {
     const onActiveChange = vi.fn();
-    const { container, click, editor } = await renderEditor({}, { knitting: { onActiveChange, chooseFullScreenOrientation: true } });
+    const { container, click, editor } = await renderEditor({}, { knitting: { onActiveChange } });
     await click('編む');
     await waitUntil(() => container.querySelector('.knit-row-controls') !== null);
     expect(onActiveChange).toHaveBeenLastCalledWith(true);
     const callsAfterEntering = onActiveChange.mock.calls.length;
-    await click('全画面（縦）');
+    await click('全画面');
     expect(editor().knitting.fullScreen.active).toBe(true);
     expect(onActiveChange.mock.calls.slice(callsAfterEntering)).not.toContainEqual([false]);
     await act(async () => { container.querySelector<HTMLButtonElement>('button[aria-label="全画面を終える"]')!.click(); });
