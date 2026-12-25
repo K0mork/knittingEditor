@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 const FOCUSABLE_SELECTOR = 'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])';
 
@@ -11,13 +11,22 @@ const modalStack: HTMLElement[] = [];
 export function useModalFocus<T extends HTMLElement>(onEscape: () => void, initialSelector?: string) {
   const ref = useRef<T | null>(null);
   const escapeRef = useRef(onEscape);
+  const previousRef = useRef<HTMLElement | undefined>(undefined);
   escapeRef.current = onEscape;
+
+  // ダイアログの中へフォーカスを移す前に、開く前の要素を覚える。
+  // 中の入力欄をレイアウト時にフォーカスしても、戻り先が中の要素にならないようにする。
+  useLayoutEffect(() => {
+    previousRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
+  }, []);
 
   useEffect(() => {
     const root = ref.current;
     if (!root) return;
     modalStack.push(root);
-    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
+    // 案内から次の案内へ替わったときは、前の案内がここまでに開く前の要素へ戻しているので、それを引き継ぐ。
+    const active = document.activeElement;
+    const previous = active instanceof HTMLElement && !root.contains(active) ? active : previousRef.current;
     const focusable = () => Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR))
       .filter((element) => !element.hidden && element.getClientRects().length > 0);
     const initial = initialSelector ? root.querySelector<HTMLElement>(initialSelector) : undefined;
@@ -71,15 +80,17 @@ export function useModalFocus<T extends HTMLElement>(onEscape: () => void, initi
 
 /**
  * ドロワーを開いたときは見出しへ、閉じたときは開いたボタンへフォーカスを戻す。
- * `rememberTrigger`はパネルを開く直前に呼ぶ。
+ * `rememberTrigger`はパネルを開く直前に呼ぶ。WebKitはクリックしたボタンへフォーカスを移さないので、
+ * 押したボタンを渡す。
  */
 export function usePanelFocus<T extends HTMLElement>(open: boolean) {
   const panelRef = useRef<T | null>(null);
   const returnFocusRef = useRef<HTMLElement | undefined>(undefined);
   const wasOpenRef = useRef(false);
 
-  const rememberTrigger = useCallback(() => {
-    if (document.activeElement instanceof HTMLElement) returnFocusRef.current = document.activeElement;
+  const rememberTrigger = useCallback((trigger?: HTMLElement) => {
+    const opener = trigger ?? document.activeElement;
+    if (opener instanceof HTMLElement) returnFocusRef.current = opener;
   }, []);
 
   useEffect(() => {

@@ -11,7 +11,8 @@ export interface EditorPanelState {
   panel: EditorPanel | undefined;
   panelRef: RefObject<HTMLElement | null>;
   setPanel: Dispatch<SetStateAction<EditorPanel | undefined>>;
-  togglePanel: (nextPanel: EditorPanel) => void;
+  /** `trigger`は押したボタン。閉じたときのフォーカスの戻り先にする。 */
+  togglePanel: (nextPanel: EditorPanel, trigger?: HTMLElement) => void;
   closePanel: () => void;
 }
 
@@ -20,9 +21,9 @@ export function useEditorPanel({ analytics }: EditorPanelOptions): EditorPanelSt
   const [panel, setPanel] = useState<EditorPanel>();
   const { panelRef, rememberTrigger } = usePanelFocus<HTMLElement>(panel !== undefined);
 
-  const togglePanel = (nextPanel: EditorPanel) => {
+  const togglePanel = (nextPanel: EditorPanel, trigger?: HTMLElement) => {
     const opening = panel !== nextPanel;
-    if (opening) rememberTrigger();
+    if (opening) rememberTrigger(trigger);
     setPanel(opening ? nextPanel : undefined);
     if (opening) analytics.track('feature_opened', { feature_name: nextPanel });
   };
