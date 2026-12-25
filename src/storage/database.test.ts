@@ -109,6 +109,24 @@ describe('legacy migration transaction', () => {
     expect(second.activeId).toBe(documents[0].id);
   });
 
+  it('opens saved charts even when the completion flag cannot be written', async () => {
+    localStorage.clear();
+    const { initializeStorage: initialize, shared } = await load();
+    const existing = await shared.createDocument('保存済みの編み図', 1, 1);
+    const original = IDBObjectStore.prototype.put;
+    const put = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (this: IDBObjectStore, value, key) {
+      if (this.name === 'settings') throw new DOMException('injected', 'QuotaExceededError');
+      return original.call(this, value, key);
+    });
+    try {
+      expect((await initialize()).activeId).toBe(existing.id);
+    } finally { put.mockRestore(); }
+    expect(await shared.getSetting('legacyMigrationComplete')).toBeUndefined();
+    await initialize();
+    expect(await shared.getSetting('legacyMigrationComplete')).toBe(true);
+    expect((await shared.listDocuments()).map((item) => item.id)).toEqual([existing.id]);
+  });
+
   it('records completion without adding a chart when there is no legacy data', async () => {
     localStorage.clear();
     const { migrateLegacyData, shared } = await load();
