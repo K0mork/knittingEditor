@@ -22,7 +22,8 @@ export async function migrateLegacyData(): Promise<boolean> {
   if (await getSetting<boolean>(MIGRATION_COMPLETE_KEY)) return false;
   const raw = localStorage.getItem(LEGACY_KEY);
   if (!raw) {
-    await setSetting(MIGRATION_COMPLETE_KEY, true);
+    // 印を書けなくても編み図を開けるようにする。印は次の起動で付け直す。
+    await setSetting(MIGRATION_COMPLETE_KEY, true).catch(() => undefined);
     return false;
   }
   try {

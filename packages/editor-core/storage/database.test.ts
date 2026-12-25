@@ -206,6 +206,29 @@ describe('document persistence', () => {
     expect(initialized.documents.map((document) => document.id)).toContain(first.id);
   });
 
+  it.each([
+    ['the remembered chart', true],
+    ['the latest chart when the remembered one is gone', false],
+  ])('opens %s even when settings cannot be written', async (_label, remembered) => {
+    await clearStorage();
+    const first = await createDocument('先に作った編み図');
+    const second = await createDocument('後に作った編み図');
+    await setSetting('activeDocumentId', remembered ? first.id : 'deleted');
+    const before = await listDocuments();
+    const original = IDBObjectStore.prototype.put;
+    const spy = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (this: IDBObjectStore, value, key) {
+      if (this.name === 'settings') throw new DOMException('injected', 'QuotaExceededError');
+      return original.call(this, value, key);
+    });
+    try {
+      const initialized = await initializeStorage();
+      expect(initialized.activeId).toBe(remembered ? first.id : before[0].id);
+      expect(initialized.documents.map((item) => item.id).sort()).toEqual([first.id, second.id].sort());
+    } finally { spy.mockRestore(); }
+    expect(await listDocuments()).toEqual(before);
+    expect(await getSetting('activeDocumentId')).toBe(remembered ? first.id : 'deleted');
+  });
+
   it('creates new charts at 150 rows by 60 columns without resizing existing charts', async () => {
     // バックアップしていない、ブラウザのストレージにだけある以前の既定の大きさの編み図。
     const existing = await createDocument('以前の既定の大きさ', 20, 20);

@@ -144,6 +144,25 @@ test('ストレージにだけある編み図とブロックを起動・切り�
   }
 });
 
+for (const [label, remembered, name] of [
+  ['最後に開いた編み図を', 'stored-chart-wide', '保存済みの横長模様'],
+  ['最後に開いた編み図の記録が古くても、残っている編み図を', 'deleted-chart', '保存済みの'],
+]) {
+  test(`端末に書き込めないときも${label}開き、保存済みの編み図とブロックを変えない`, async ({ page }) => {
+    await seedStoredCharts(page, { documents: storedDocuments, blocks: storedBlocks, activeDocumentId: remembered });
+    // 空き容量不足と同じく、読み取りはでき、書き込みだけがすべて失敗する状態にする。
+    await page.addInitScript(() => {
+      IDBObjectStore.prototype.put = () => { throw new DOMException('injected', 'QuotaExceededError'); };
+    });
+    await page.goto('/');
+    await expect(page.locator('.app-document-name')).toContainText(name);
+    // 開けないと書き出せなかったバックアップへ進める。
+    await page.getByRole('button', { name: '出力', exact: true }).click();
+    await expect(page.getByRole('button', { name: /バックアップ/ }).first()).toBeEnabled();
+    await expectPreserved(page, remembered);
+  });
+}
+
 test('範囲の消去は開いている編み図だけを変え、ストレージにだけあるほかの編み図とブロックを変えない', async ({ page }) => {
   await page.setViewportSize({ width: 1200, height: 900 });
   await seedStoredCharts(page, { documents: storedDocuments, blocks: storedBlocks, activeDocumentId: 'stored-chart-wide' });

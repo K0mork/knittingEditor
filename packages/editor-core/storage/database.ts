@@ -281,7 +281,8 @@ export async function initializeStorage(): Promise<{ documents: ChartDocument[];
   if (documents.length === 0) documents = [await createDocument()];
   const remembered = await getSetting<string>('activeDocumentId');
   const activeId = documents.some((item) => item.id === remembered) ? remembered! : documents[0].id;
-  await setSetting('activeDocumentId', activeId);
+  // 空き容量不足などで書けなくても、読めた編み図は開く。ここで止めると、バックアップも書き出せなくなる。
+  if (activeId !== remembered) await setSetting('activeDocumentId', activeId).catch(() => undefined);
   return { documents, activeId };
 }
 
