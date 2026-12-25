@@ -58,6 +58,14 @@ describe('AppDialog', () => {
     expect(view.container.querySelector('[role="dialog"]')).toBeNull();
   });
 
+  it.each([['消去', { confirmLabel: '消去' }], ['決定', undefined]])('describes the confirm button by its label: %s', async (label, options) => {
+    const view = await renderDialog();
+    await act(async () => { void view.api().askConfirm('盤面をすべて消去しますか？', options); });
+    expect(view.button(label).className).toBe('primary');
+    expect(view.container.querySelector('#app-dialog-description')!.textContent)
+      .toBe(`入力を確認して${label}またはキャンセルを選択してください。Escapeでキャンセルできます。`);
+  });
+
   it.each(['「春のセーター」', 'ブロック「模様」'])('labels irreversible deletion and initially focuses cancel: %s', async (name) => {
     const view = await renderDialog();
     const resolved = vi.fn();

@@ -147,7 +147,7 @@ it('moves drawer focus to its heading, preserves user input focus, and returns t
   const { container } = view;
   function Drawer({ open }: { open: boolean }) {
     const { panelRef, rememberTrigger } = usePanelFocus<HTMLElement>(open);
-    return <><button onClick={rememberTrigger}>開く</button>{open && <section ref={panelRef}>
+    return <><button onClick={() => rememberTrigger()}>開く</button>{open && <section ref={panelRef}>
       <h2 tabIndex={-1}>設定</h2><input /></section>}</>;
   }
   const render = async (open: boolean) => { await view.render(<Drawer open={open} />); };
@@ -174,6 +174,33 @@ it('moves drawer focus to its heading, preserves user input focus, and returns t
     // 開くフレームを待つ前に閉じても、見出しへ移動する処理が残らない。
     await render(true);
     await render(false);
+    await frame();
+    expect(document.activeElement).toBe(trigger);
+  } finally {
+    await view.unmount();
+    vi.useRealTimers();
+  }
+});
+
+it('returns drawer focus to the given trigger when the click did not focus it', async () => {
+  vi.useFakeTimers();
+  const view = createTestRoot();
+  function Drawer({ open }: { open: boolean }) {
+    const { panelRef, rememberTrigger } = usePanelFocus<HTMLElement>(open);
+    return <><button onClick={(event) => rememberTrigger(event.currentTarget)}>開く</button>{open && <section ref={panelRef}>
+      <h2 tabIndex={-1}>設定</h2></section>}</>;
+  }
+  const frame = async () => { await act(async () => { vi.advanceTimersByTime(20); }); };
+  try {
+    await view.render(<Drawer open={false} />);
+    const trigger = view.container.querySelector('button')!;
+    // WebKitと同じく、クリックしてもフォーカスはbodyに残る。
+    await act(async () => trigger.click());
+    expect(document.activeElement).toBe(document.body);
+    await view.render(<Drawer open />);
+    await frame();
+    expect(document.activeElement).toBe(view.container.querySelector('h2'));
+    await view.render(<Drawer open={false} />);
     await frame();
     expect(document.activeElement).toBe(trigger);
   } finally {

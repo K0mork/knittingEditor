@@ -37,6 +37,7 @@ function AppDialog({ request, onResolve }: {
   const [value, setValue] = useState(request.kind === 'prompt' ? request.defaultValue : '');
   useEffect(() => { setValue(request.kind === 'prompt' ? request.defaultValue : ''); }, [request]);
   const destructive = request.kind === 'confirm' && request.options?.destructive === true;
+  const confirmLabel = (request.kind === 'confirm' && request.options?.confirmLabel) || (destructive ? '削除' : '決定');
   const dialogRef = useModalFocus<HTMLElement>(() => onResolve(request.kind === 'prompt' ? null : false), request.kind === 'prompt' ? 'input' : destructive ? 'button' : 'button.primary');
   // WKWebViewは、利用者のタップの処理の中でフォーカスした入力欄にしかキーボードを出さない（#148）。
   // `useModalFocus`は次のフレームでフォーカスするので、タップの処理が終わったあとになり、キーボードが
@@ -63,11 +64,11 @@ function AppDialog({ request, onResolve }: {
       <h2 id="app-dialog-title">{request.title}</h2>
       <p id="app-dialog-description" className={destructive ? undefined : 'visually-hidden'}>{destructive
         ? 'この操作は元に戻せません。'
-        : '入力を確認して決定またはキャンセルを選択してください。Escapeでキャンセルできます。'}</p>
+        : `入力を確認して${confirmLabel}またはキャンセルを選択してください。Escapeでキャンセルできます。`}</p>
       {request.kind === 'prompt' && <input ref={inputRef} aria-label="入力" value={value} onChange={(event) => setValue(event.target.value)} />}
       <div className="app-dialog-actions">
         <button autoFocus={destructive} onClick={() => onResolve(request.kind === 'prompt' ? null : false)}>キャンセル</button>
-        <button className={destructive ? 'danger' : 'primary'} autoFocus={request.kind === 'confirm' && !destructive} onClick={() => onResolve(request.kind === 'prompt' ? value : true)}>{(request.kind === 'confirm' && request.options?.confirmLabel) || (destructive ? '削除' : '決定')}</button>
+        <button className={destructive ? 'danger' : 'primary'} autoFocus={request.kind === 'confirm' && !destructive} onClick={() => onResolve(request.kind === 'prompt' ? value : true)}>{confirmLabel}</button>
       </div>
     </section>
   </div>;

@@ -71,15 +71,17 @@ export function useModalFocus<T extends HTMLElement>(onEscape: () => void, initi
 
 /**
  * ドロワーを開いたときは見出しへ、閉じたときは開いたボタンへフォーカスを戻す。
- * `rememberTrigger`はパネルを開く直前に呼ぶ。
+ * `rememberTrigger`はパネルを開く直前に呼ぶ。WebKitはクリックしたボタンへフォーカスを移さないので、
+ * 押したボタンを渡す。
  */
 export function usePanelFocus<T extends HTMLElement>(open: boolean) {
   const panelRef = useRef<T | null>(null);
   const returnFocusRef = useRef<HTMLElement | undefined>(undefined);
   const wasOpenRef = useRef(false);
 
-  const rememberTrigger = useCallback(() => {
-    if (document.activeElement instanceof HTMLElement) returnFocusRef.current = document.activeElement;
+  const rememberTrigger = useCallback((trigger?: HTMLElement) => {
+    const opener = trigger ?? document.activeElement;
+    if (opener instanceof HTMLElement) returnFocusRef.current = opener;
   }, []);
 
   useEffect(() => {
