@@ -137,7 +137,7 @@ export function EditorView({ editor, renderTitle, onGuideClick, requestRestore, 
       {renderTitle(documentStatus)}
       <div className="header-actions">
         <a className="header-guide" href="/guide/" onClick={onGuideClick}>使い方</a>
-        <button className="header-document" aria-controls="app-drawer" aria-expanded={panel === 'documents'} onClick={() => panels.togglePanel('documents')}>編み図</button>
+        <button className="header-document" aria-controls="app-drawer" aria-expanded={panel === 'documents'} onClick={(event) => panels.togglePanel('documents', event.currentTarget)}>編み図</button>
       </div>
     </header>
 
@@ -180,7 +180,7 @@ export function EditorView({ editor, renderTitle, onGuideClick, requestRestore, 
       <p className="visually-hidden" role="status" aria-live="polite" aria-atomic="true">{tools.modeLabel}モード。{selection ? '選択範囲あり' : '選択範囲なし'}</p>
 
       <nav className="action-bar" aria-label="操作メニュー">
-        {ACTION_BAR_PANELS.map((item) => <button key={item.panel} aria-controls="app-drawer" aria-expanded={panel === item.panel} onClick={() => panels.togglePanel(item.panel)}>{item.label}</button>)}
+        {ACTION_BAR_PANELS.map((item) => <button key={item.panel} aria-controls="app-drawer" aria-expanded={panel === item.panel} onClick={(event) => panels.togglePanel(item.panel, event.currentTarget)}>{item.label}</button>)}
         {/* 上の道具列は狭い画面で余白が無いので、親指の届く操作メニューに置く。盤面には重ねない。 */}
         <HistoryButtons className={panel === 'grid' ? 'history-tools grid-panel-open' : 'history-tools'}
           undoTitle={history.undo} redoTitle={history.redo} canUndo={session.canUndo} canRedo={session.canRedo}
